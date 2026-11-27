@@ -1,0 +1,60 @@
+//
+//  Level+Random.swift
+//  Copyright © 2026 Theseus.
+//
+
+import LevelModel
+
+/// A small deterministic PRNG for test fixtures (independent of the
+/// generator's, so fixtures never change when the generator does).
+public struct FixtureRandom {
+    private var state: UInt64
+
+    public init(seed: UInt64) {
+        self.state = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+    }
+
+    public mutating func next() -> UInt64 {
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        var value = state
+        value ^= value >> 33
+        value &*= 0xFF51_AFD7_ED55_8CCD
+        value ^= value >> 33
+        return value
+    }
+
+    public mutating func below(_ bound: Int) -> Int {
+        Int(next() % UInt64(bound))
+    }
+
+    public mutating func chance(_ probability: Double) -> Bool {
+        Double(next() >> 11) * 0x1.0P-53 < probability
+    }
+}
+
+public extension Level {
+    /// A valid random level: entrance on the west edge, exit on the east
+    /// edge, the Minotaur anywhere else, interior walls at `density`.
+    static func random(width: Int, height: Int, density: Double, seed: UInt64) -> Level {
+        var rng = FixtureRandom(seed: seed)
+        var edges = EdgeGrid(width: width, height: height)
+        for edge in edges.interiorEdges where rng.chance(density) {
+            edges.setWall(edge, true)
+        }
+        let entrance = Tile(x: 0, y: rng.below(height))
+        let exit = Tile(x: width - 1, y: rng.below(height))
+        var minotaur = entrance
+        while minotaur == entrance || minotaur == exit {
+            minotaur = Tile(x: rng.below(width), y: rng.below(height))
+        }
+        return Level(
+            id: "random-\(seed)",
+            width: width,
+            height: height,
+            entrance: Door(tile: entrance, side: .west),
+            exit: Door(tile: exit, side: .east),
+            minotaurStart: minotaur,
+            edges: edges,
+        )
+    }
+}

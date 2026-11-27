@@ -19,9 +19,10 @@ date and reasoning.
 | 2026-11-27 | Overworld = **three zoom tiers**: Crete map → biome map (all levels on one screen, freeform) → level. Back/Menu zooms out one tier; a win pans to the next level. No neighbor peeking during play. | [[zoom-overworld]] |
 | 2026-11-27 | **Fog-of-war unlocks with look-ahead**: solving can open several levels; never fully stuck; biomes gated by partial completion | [[zoom-overworld#Unlocks & fog of war]] |
 | 2026-11-27 | **Start and exit are always edge tiles with doors**. Win = step out through the exit door after surviving on the exit tile | [[core-rules#Entrance and exit]] |
-| 2026-11-27 | The exit step-out **counts as a move**; doors only on the left/right/top edges; **no legacy level import** | [[core-rules#Entrance and exit]] |
+| 2026-11-27 | The exit step-out **counts as a move**; **no legacy level import**. Doors on **any edge**, including the bottom (revised); entrance and exit chosen by the designer, may share a side, never moved by the generator | [[core-rules#Entrance and exit]] |
 | 2026-11-27 | No-op actions are ignored and not counted | [[rule-variants]] |
-| 2026-11-27 | Editor = **macOS app** (Xcode) on a local SwiftPM `TheseusCore`; milestone 1 = walls + doors only | [[editor-generator-plan]] |
+| 2026-11-27 | **WeatherShmeather architecture** (Velocity modules, XcodeGen, Inject, UIKit-hosted SwiftUI) for the editor, and as much as possible for the iOS and tvOS games (RealityKit display). The editor is a **Mac Catalyst** app. Milestone 1 = walls + doors only | [[editor-generator-plan]] |
+| 2026-11-27 | Engine core in **pure Swift** (no C), written with C-like semantics: flat value types, integer states, lookup tables, unsafe buffers in hot loops, no existentials or ARC there | [[editor-generator-plan]] |
 | 2026-11-27 | This repo is the **main hub**; `docs/` is the research wiki | see `CLAUDE.md` |
 | (all versions) | Minotaur rule: horizontal first, greedy, 2 steps, never harmed | [[minotaur-ai]] |
 | (all versions) | Win is deferred until after the Minotaur's reply | [[core-rules]] |

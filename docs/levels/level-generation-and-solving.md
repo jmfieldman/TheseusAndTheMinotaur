@@ -69,7 +69,7 @@ doubles cost.** Options for feature-rich levels:
 
 ## Constraints from game design (2026-11-27)
 
-- Theseus starts on an **edge tile** inside the entrance door; the **exit tile is an edge tile** inside the exit door ([[core-rules#Entrance and exit]]). Generators search over Minotaur start × door placement instead of every (T, M) pair.
+- Theseus starts on an **edge tile** inside the entrance door; the **exit tile is an edge tile** inside the exit door ([[core-rules#Entrance and exit]]). The designer picks both doors; generators search over soft walls and (unless pinned) the Minotaur's start.
 - Mechanics per level come from the biome unlock pool, weighted by affinity ([[biomes#Mechanic unlocks & affinity]]).
 - Biome maps hold about 12–15 levels, ordered by difficulty for the unlock window ([[zoom-overworld#Unlocks & fog of war]]).
 

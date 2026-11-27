@@ -1,0 +1,292 @@
+//
+//  BoardCanvas.swift
+//  Copyright © 2026 Theseus.
+//
+
+import LevelModel
+import SwiftUI
+
+/// Draws everything on the board except the actors: slab, floor, doors,
+/// overlays, walls and locks.
+struct BoardCanvas: View {
+    let snapshot: BoardSnapshot
+    let highlight: BoardHit?
+    let strokeEdges: [BoardEdge]
+    let strokeAddsWalls: Bool
+
+    var body: some View {
+        Canvas { context, size in
+            let geometry = BoardGeometry(size: size, columns: snapshot.width, rows: snapshot.height)
+            drawSlab(&context, geometry)
+            drawFloor(&context, geometry)
+            drawDoors(&context, geometry)
+            drawPaths(&context, geometry)
+            drawWalls(&context, geometry)
+            drawStroke(&context, geometry)
+            drawHighlight(&context, geometry)
+            drawHint(&context, geometry)
+            drawOutcome(&context, geometry)
+        }
+    }
+
+    private var wallThickness: (BoardGeometry) -> CGFloat {
+        { max(3, $0.tileSize * 0.13) }
+    }
+
+    // MARK: Slab and floor
+
+    private func drawSlab(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        let pad = geometry.tileSize * 0.18
+        let slab = geometry.gridRect.insetBy(dx: -pad, dy: -pad)
+        let path = Path(roundedRect: slab, cornerRadius: geometry.tileSize * 0.22)
+        context.drawLayer { layer in
+            layer.addFilter(.shadow(color: .black.opacity(0.35), radius: geometry.tileSize * 0.35, x: 0, y: geometry.tileSize * 0.18))
+            layer.fill(path, with: .color(BoardPalette.slab))
+        }
+        context.stroke(path, with: .color(BoardPalette.slabEdge), lineWidth: 1)
+    }
+
+    private func drawFloor(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        context.fill(Path(geometry.gridRect), with: .color(BoardPalette.grout))
+        let inset = max(0.5, geometry.tileSize * 0.015)
+        let radius = geometry.tileSize * 0.06
+        for y in 0 ..< snapshot.height {
+            for x in 0 ..< snapshot.width {
+                let tile = Tile(x: x, y: y)
+                let rect = geometry.rect(tile).insetBy(dx: inset, dy: inset)
+                let base = (x + y).isMultiple(of: 2) ? BoardPalette.floorDark : BoardPalette.floorLight
+                let tilePath = Path(roundedRect: rect, cornerRadius: radius)
+                context.fill(tilePath, with: .linearGradient(
+                    Gradient(colors: [base.opacity(0.92), base]),
+                    startPoint: CGPoint(x: rect.minX, y: rect.minY),
+                    endPoint: CGPoint(x: rect.maxX, y: rect.maxY),
+                ))
+                if tile == snapshot.exit.tile {
+                    context.fill(tilePath, with: .radialGradient(
+                        Gradient(colors: [BoardPalette.exitGlow.opacity(0.85), BoardPalette.exitGlow.opacity(0.15)]),
+                        center: CGPoint(x: rect.midX, y: rect.midY),
+                        startRadius: 0,
+                        endRadius: geometry.tileSize * 0.75,
+                    ))
+                } else if tile == snapshot.entrance.tile {
+                    context.fill(tilePath, with: .color(BoardPalette.entranceTint.opacity(0.22)))
+                }
+            }
+        }
+    }
+
+    // MARK: Doors
+
+    private func drawDoors(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        drawDoor(&context, geometry, snapshot.exit, color: BoardPalette.exitGlow, outward: true)
+        drawDoor(&context, geometry, snapshot.entrance, color: BoardPalette.entranceTint, outward: false)
+    }
+
+    private func drawDoor(_ context: inout GraphicsContext, _ geometry: BoardGeometry, _ door: Door, color: Color, outward: Bool) {
+        let (start, end) = geometry.segment(door.tile, door.side)
+        let mid = CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2)
+        let normal = geometry.outward(door.side)
+        let tile = geometry.tileSize
+        // A pool of light just outside the doorway.
+        let pool = CGRect(x: mid.x + normal.dx * tile * 0.32 - tile * 0.32, y: mid.y + normal.dy * tile * 0.32 - tile * 0.32, width: tile * 0.64, height: tile * 0.64)
+        context.fill(Path(ellipseIn: pool), with: .radialGradient(
+            Gradient(colors: [color.opacity(0.75), color.opacity(0)]),
+            center: CGPoint(x: pool.midX, y: pool.midY),
+            startRadius: 0,
+            endRadius: tile * 0.34,
+        ))
+        // A chevron pointing in (entrance) or out (exit).
+        let direction = outward ? 1.0 : -1.0
+        let tip = CGPoint(x: mid.x + normal.dx * tile * (outward ? 0.42 : 0.18), y: mid.y + normal.dy * tile * (outward ? 0.42 : 0.18))
+        let back = CGPoint(x: tip.x - normal.dx * tile * 0.16 * direction, y: tip.y - normal.dy * tile * 0.16 * direction)
+        let side = CGVector(dx: -normal.dy, dy: normal.dx)
+        var chevron = Path()
+        chevron.move(to: CGPoint(x: back.x + side.dx * tile * 0.14, y: back.y + side.dy * tile * 0.14))
+        chevron.addLine(to: tip)
+        chevron.addLine(to: CGPoint(x: back.x - side.dx * tile * 0.14, y: back.y - side.dy * tile * 0.14))
+        context.stroke(chevron, with: .color(color), style: StrokeStyle(lineWidth: max(2, tile * 0.07), lineCap: .round, lineJoin: .round))
+    }
+
+    // MARK: Paths and hints
+
+    private func drawPaths(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        let tile = geometry.tileSize
+        if snapshot.minotaurPath.count > 1 {
+            let path = polyline(snapshot.minotaurPath, geometry, offset: CGVector(dx: tile * 0.12, dy: tile * 0.12))
+            context.stroke(path, with: .color(BoardPalette.minotaurPath.opacity(0.55)), style: StrokeStyle(lineWidth: max(2, tile * 0.06), lineCap: .round, lineJoin: .round, dash: [tile * 0.12, tile * 0.1]))
+        }
+        if snapshot.theseusPath.count > 1 {
+            let path = polyline(snapshot.theseusPath, geometry, offset: CGVector(dx: -tile * 0.06, dy: -tile * 0.06))
+            context.stroke(path, with: .color(BoardPalette.theseusPath.opacity(0.7)), style: StrokeStyle(lineWidth: max(2.5, tile * 0.09), lineCap: .round, lineJoin: .round))
+            for (index, step) in snapshot.theseusPath.enumerated() where index > 0 {
+                let center = geometry.center(step)
+                let radius = tile * 0.07
+                let dot = CGRect(x: center.x - tile * 0.06 - radius, y: center.y - tile * 0.06 - radius, width: radius * 2, height: radius * 2)
+                context.fill(Path(ellipseIn: dot), with: .color(BoardPalette.theseusPath))
+            }
+        }
+    }
+
+    private func polyline(_ tiles: [Tile], _ geometry: BoardGeometry, offset: CGVector) -> Path {
+        var path = Path()
+        for (index, tile) in tiles.enumerated() {
+            let center = geometry.center(tile)
+            let point = CGPoint(x: center.x + offset.dx, y: center.y + offset.dy)
+            if index == 0 {
+                path.move(to: point)
+            } else {
+                path.addLine(to: point)
+            }
+        }
+        return path
+    }
+
+    private func drawHint(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        guard let hint = snapshot.hint, let theseus = snapshot.theseus else {
+            return
+        }
+
+        let center = geometry.center(theseus)
+        let tile = geometry.tileSize
+        switch hint {
+        case let .move(direction):
+            let normal = geometry.outward(direction)
+            let start = CGPoint(x: center.x + normal.dx * tile * 0.38, y: center.y + normal.dy * tile * 0.38)
+            let tip = CGPoint(x: center.x + normal.dx * tile * 0.92, y: center.y + normal.dy * tile * 0.92)
+            let side = CGVector(dx: -normal.dy, dy: normal.dx)
+            var arrow = Path()
+            arrow.move(to: start)
+            arrow.addLine(to: tip)
+            arrow.move(to: CGPoint(x: tip.x - normal.dx * tile * 0.18 + side.dx * tile * 0.16, y: tip.y - normal.dy * tile * 0.18 + side.dy * tile * 0.16))
+            arrow.addLine(to: tip)
+            arrow.addLine(to: CGPoint(x: tip.x - normal.dx * tile * 0.18 - side.dx * tile * 0.16, y: tip.y - normal.dy * tile * 0.18 - side.dy * tile * 0.16))
+            context.stroke(arrow, with: .color(BoardPalette.hint), style: StrokeStyle(lineWidth: max(3, tile * 0.09), lineCap: .round, lineJoin: .round))
+
+        case .wait:
+            let ring = CGRect(x: center.x - tile * 0.46, y: center.y - tile * 0.46, width: tile * 0.92, height: tile * 0.92)
+            context.stroke(Path(ellipseIn: ring), with: .color(BoardPalette.hint), style: StrokeStyle(lineWidth: max(2.5, tile * 0.07), dash: [tile * 0.1, tile * 0.08]))
+        }
+    }
+
+    // MARK: Walls
+
+    private func drawWalls(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        let thickness = wallThickness(geometry)
+        var wallPath = Path()
+        var lockedWalls: [BoardEdge] = []
+        var lockedOpen: [BoardEdge] = []
+        for edge in snapshot.edges.interiorEdges {
+            if snapshot.edges.hasWall(edge) {
+                let (start, end) = geometry.segment(edge.tile, edge.side)
+                wallPath.move(to: start)
+                wallPath.addLine(to: end)
+            }
+            if snapshot.showsLocks {
+                switch snapshot.edges.lock(edge) {
+                case .soft: break
+                case .wall: lockedWalls.append(edge)
+                case .open: lockedOpen.append(edge)
+                }
+            }
+        }
+        // Boundary, with gaps for the two doors.
+        for y in 0 ..< snapshot.height {
+            for x in 0 ..< snapshot.width {
+                let tile = Tile(x: x, y: y)
+                for side in Direction.allCases {
+                    let neighbor = tile.moved(side)
+                    let outside = neighbor.x < 0 || neighbor.y < 0 || neighbor.x >= snapshot.width || neighbor.y >= snapshot.height
+                    guard outside, Door(tile: tile, side: side) != snapshot.entrance, Door(tile: tile, side: side) != snapshot.exit else {
+                        continue
+                    }
+
+                    let (start, end) = geometry.segment(tile, side)
+                    wallPath.move(to: start)
+                    wallPath.addLine(to: end)
+                }
+            }
+        }
+        let style = StrokeStyle(lineWidth: thickness, lineCap: .round, lineJoin: .round)
+        context.stroke(wallPath.offsetBy(dx: 0, dy: thickness * 0.45), with: .color(BoardPalette.wallShadow), style: style)
+        context.stroke(wallPath, with: .color(BoardPalette.wallOutline), style: StrokeStyle(lineWidth: thickness + 2, lineCap: .round, lineJoin: .round))
+        context.stroke(wallPath, with: .color(BoardPalette.wall), style: style)
+
+        for edge in lockedWalls {
+            let (start, end) = geometry.segment(edge.tile, edge.side)
+            var segment = Path()
+            segment.move(to: start)
+            segment.addLine(to: end)
+            context.stroke(segment, with: .color(BoardPalette.lockBrass), style: StrokeStyle(lineWidth: max(1.5, thickness * 0.35), lineCap: .round))
+            let mid = CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2)
+            let rivet = CGRect(x: mid.x - thickness * 0.55, y: mid.y - thickness * 0.55, width: thickness * 1.1, height: thickness * 1.1)
+            context.fill(Path(ellipseIn: rivet), with: .color(BoardPalette.lockBrass))
+            context.stroke(Path(ellipseIn: rivet), with: .color(BoardPalette.wallOutline), lineWidth: 1)
+        }
+        for edge in lockedOpen {
+            let (start, end) = geometry.segment(edge.tile, edge.side)
+            var segment = Path()
+            segment.move(to: start)
+            segment.addLine(to: end)
+            context.stroke(segment, with: .color(BoardPalette.lockOpen.opacity(0.9)), style: StrokeStyle(lineWidth: max(1.5, thickness * 0.3), lineCap: .round, dash: [thickness * 0.6, thickness * 0.6]))
+            let mid = CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2)
+            let ring = CGRect(x: mid.x - thickness * 0.5, y: mid.y - thickness * 0.5, width: thickness, height: thickness)
+            context.stroke(Path(ellipseIn: ring), with: .color(BoardPalette.lockOpen), lineWidth: max(1.5, thickness * 0.25))
+        }
+    }
+
+    private func drawStroke(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        guard !strokeEdges.isEmpty else {
+            return
+        }
+
+        var path = Path()
+        for edge in strokeEdges {
+            let (start, end) = geometry.segment(edge.tile, edge.side)
+            path.move(to: start)
+            path.addLine(to: end)
+        }
+        let thickness = wallThickness(geometry)
+        let color = strokeAddsWalls ? BoardPalette.highlight : BoardPalette.minotaurPath
+        context.stroke(path, with: .color(color.opacity(0.75)), style: StrokeStyle(lineWidth: thickness * 1.3, lineCap: .round))
+    }
+
+    private func drawHighlight(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        guard let highlight else {
+            return
+        }
+
+        let thickness = wallThickness(geometry)
+        switch highlight {
+        case let .edge(tile, side, _):
+            let (start, end) = geometry.segment(tile, side)
+            var segment = Path()
+            segment.move(to: start)
+            segment.addLine(to: end)
+            context.stroke(segment, with: .color(BoardPalette.highlight.opacity(0.85)), style: StrokeStyle(lineWidth: thickness * 1.6, lineCap: .round))
+
+        case let .tile(tile):
+            let rect = geometry.rect(tile).insetBy(dx: geometry.tileSize * 0.08, dy: geometry.tileSize * 0.08)
+            context.stroke(Path(roundedRect: rect, cornerRadius: geometry.tileSize * 0.12), with: .color(BoardPalette.highlight), lineWidth: max(2, thickness * 0.5))
+        }
+    }
+
+    private func drawOutcome(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        guard let theseus = snapshot.theseus else {
+            return
+        }
+
+        let color: Color
+        switch snapshot.outcome {
+        case .ongoing: return
+        case .captured: color = BoardPalette.minotaurPath
+        case .escaped: color = BoardPalette.exitGlow
+        }
+        let rect = geometry.rect(theseus).insetBy(dx: -geometry.tileSize * 0.1, dy: -geometry.tileSize * 0.1)
+        context.fill(Path(ellipseIn: rect), with: .radialGradient(
+            Gradient(colors: [color.opacity(0.65), color.opacity(0)]),
+            center: CGPoint(x: rect.midX, y: rect.midY),
+            startRadius: 0,
+            endRadius: rect.width * 0.6,
+        ))
+    }
+}

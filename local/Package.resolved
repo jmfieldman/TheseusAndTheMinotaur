@@ -1,0 +1,41 @@
+{
+  "pins" : [
+    {
+      "identity" : "inject",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/jmfieldman/Inject",
+      "state" : {
+        "revision" : "725b74aba8da9371de61ac8aee494dc787175329",
+        "version" : "0.0.4"
+      }
+    },
+    {
+      "identity" : "sfsafesymbols",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/SFSafeSymbols/SFSafeSymbols",
+      "state" : {
+        "revision" : "e01b3d4f861412f8dcee8d93c417d2c2b0cdfd77",
+        "version" : "7.0.0"
+      }
+    },
+    {
+      "identity" : "swiftasyncex",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/jmfieldman/SwiftAsyncEx",
+      "state" : {
+        "revision" : "7029e171b399094ed6e896fc121855c1baa902c4",
+        "version" : "1.6.1"
+      }
+    },
+    {
+      "identity" : "swiftuiex",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/jmfieldman/SwiftUIEx",
+      "state" : {
+        "revision" : "d0ff08860240b6a53ac3b9dc5cee10e61d813da3",
+        "version" : "1.1.1"
+      }
+    }
+  ],
+  "version" : 2
+}

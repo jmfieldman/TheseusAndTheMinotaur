@@ -27,11 +27,35 @@ markdown pages linked with `[[wikilinks]]`.
 - Don't copy large chunks of the old repos into the wiki. Summarize and
   point to the source.
 
+## Code: read `docs/engineering/ARCHITECTURE.md` first
+
+The Swift code follows the WeatherShmeather architecture
+(`~/Development/WeatherShmeather/docs/engineering/IOS-ARCHITECTURE.md`):
+Velocity-generated modules, XcodeGen, `Inject`, and UIKit-hosted SwiftUI
+screens. Keep `docs/engineering/ARCHITECTURE.md` current when the
+architecture changes.
+
+- Build and test: `make modules` (after adding modules or changing imports),
+  `make project`, `make test` (Mac Catalyst), `make bench` (Release).
+- **Engine modules (`Modules/Engine/`) must stay pure Swift**: no UIKit, no
+  Inject, `Sendable` values. The games import them unchanged. Game rules live
+  only in `GameRules`; the solver and generator are built on its primitives.
+- **Performance style:** write hot paths close to C: integer states, flat
+  tables, unsafe buffers, no existentials or ARC in inner loops.
+- **Mechanics are added one at a time**, only after their rules are
+  discussed and agreed with the user (`docs/features/mechanic-ratings.md`).
+  Every mechanic needs rules tests and must keep the solver's
+  reference-solver cross-check passing.
+
 ## Repository layout
 
 | Path | What |
 |---|---|
-| `docs/` | research wiki (above) |
+| `docs/` | research wiki (above); `docs/engineering/` is the code guide |
+| `Modules/` | the Swift package: engine, foundation, managers, UI |
+| `Apps/LevelEditor/` | thin app shell for the Mac Catalyst level editor |
+| `Levels/` | level JSON files, read and written by the editor |
+| `research/` | throwaway experiments and benchmarks |
 | `SDL/` | **Abandoned** C11/SDL3/OpenGL voxel prototype, kept as reference. It has its own `SDL/CLAUDE.md` and design docs in `SDL/design/`. Don't extend it; port from it. Its git history is under the old root paths (moved in `03a872f`). |
 
 ## Related repositories (read-only references)

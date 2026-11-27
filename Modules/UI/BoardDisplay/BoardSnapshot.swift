@@ -1,0 +1,190 @@
+//
+//  BoardSnapshot.swift
+//  Copyright © 2026 Theseus.
+//
+
+import CoreGraphics
+import LevelModel
+
+/// Everything the board renderer draws, as plain values.
+public struct BoardSnapshot: Equatable, Sendable {
+    public var edges: EdgeGrid
+    public var entrance: Door
+    public var exit: Door
+    public var theseus: Tile?
+    public var minotaur: Tile?
+    public var isMinotaurPinned: Bool
+    /// Draw generator locks on walls and openings.
+    public var showsLocks: Bool
+    /// Theseus's tiles along a route (an optimal path overlay).
+    public var theseusPath: [Tile]
+    /// The Minotaur's tiles along the same route.
+    public var minotaurPath: [Tile]
+    /// A suggested next move from Theseus's tile.
+    public var hint: BoardHint?
+    public var outcome: BoardOutcome
+
+    public init(
+        edges: EdgeGrid,
+        entrance: Door,
+        exit: Door,
+        theseus: Tile?,
+        minotaur: Tile?,
+        isMinotaurPinned: Bool = false,
+        showsLocks: Bool = false,
+        theseusPath: [Tile] = [],
+        minotaurPath: [Tile] = [],
+        hint: BoardHint? = nil,
+        outcome: BoardOutcome = .ongoing,
+    ) {
+        self.edges = edges
+        self.entrance = entrance
+        self.exit = exit
+        self.theseus = theseus
+        self.minotaur = minotaur
+        self.isMinotaurPinned = isMinotaurPinned
+        self.showsLocks = showsLocks
+        self.theseusPath = theseusPath
+        self.minotaurPath = minotaurPath
+        self.hint = hint
+        self.outcome = outcome
+    }
+
+    /// A snapshot of a level at its starting position.
+    public init(level: Level, showsLocks: Bool = false) {
+        self.init(
+            edges: level.edges,
+            entrance: level.entrance,
+            exit: level.exit,
+            theseus: level.entrance.tile,
+            minotaur: level.minotaurStart,
+            isMinotaurPinned: level.isMinotaurStartPinned,
+            showsLocks: showsLocks,
+        )
+    }
+
+    public var width: Int {
+        edges.width
+    }
+
+    public var height: Int {
+        edges.height
+    }
+}
+
+public enum BoardHint: Equatable, Sendable {
+    case move(Direction)
+    case wait
+}
+
+public enum BoardOutcome: Equatable, Sendable {
+    case ongoing
+    case captured
+    case escaped
+}
+
+/// What a point on the board refers to, for editing.
+public enum BoardHit: Hashable, Sendable {
+    /// An edge of `tile` on `side`. `isBoundary` edges are on the board's rim.
+    case edge(tile: Tile, side: Direction, isBoundary: Bool)
+    case tile(Tile)
+
+    /// The tile the hit is on.
+    public var tile: Tile {
+        switch self {
+        case let .edge(tile, _, _): tile
+        case let .tile(tile): tile
+        }
+    }
+}
+
+/// Maps between board tiles and view coordinates. Tile `(0, 0)` is the
+/// bottom-left; a margin around the grid leaves room for the doors.
+public struct BoardGeometry: Equatable, Sendable {
+    public let size: CGSize
+    public let columns: Int
+    public let rows: Int
+    public let tileSize: CGFloat
+    public let origin: CGPoint
+
+    public init(size: CGSize, columns: Int, rows: Int) {
+        self.size = size
+        self.columns = columns
+        self.rows = rows
+        // One extra tile of margin (half on each side) for door markers.
+        let tile = min(size.width / (CGFloat(columns) + 1), size.height / (CGFloat(rows) + 1))
+        self.tileSize = max(tile.rounded(.down), 1)
+        let gridWidth = tileSize * CGFloat(columns)
+        let gridHeight = tileSize * CGFloat(rows)
+        self.origin = CGPoint(x: ((size.width - gridWidth) / 2).rounded(), y: ((size.height - gridHeight) / 2).rounded())
+    }
+
+    public var gridRect: CGRect {
+        CGRect(x: origin.x, y: origin.y, width: tileSize * CGFloat(columns), height: tileSize * CGFloat(rows))
+    }
+
+    /// The rectangle of a tile (row 0 at the bottom).
+    public func rect(_ tile: Tile) -> CGRect {
+        CGRect(
+            x: origin.x + CGFloat(tile.x) * tileSize,
+            y: origin.y + CGFloat(rows - 1 - tile.y) * tileSize,
+            width: tileSize,
+            height: tileSize,
+        )
+    }
+
+    public func center(_ tile: Tile) -> CGPoint {
+        let rect = rect(tile)
+        return CGPoint(x: rect.midX, y: rect.midY)
+    }
+
+    /// The segment along `side` of `tile`.
+    public func segment(_ tile: Tile, _ side: Direction) -> (CGPoint, CGPoint) {
+        let rect = rect(tile)
+        switch side {
+        case .north: return (CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY))
+        case .south: return (CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.maxY))
+        case .east: return (CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.maxY))
+        case .west: return (CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.minX, y: rect.maxY))
+        }
+    }
+
+    /// A unit vector pointing out of `side` in view space.
+    public func outward(_ side: Direction) -> CGVector {
+        switch side {
+        case .north: CGVector(dx: 0, dy: -1)
+        case .south: CGVector(dx: 0, dy: 1)
+        case .east: CGVector(dx: 1, dy: 0)
+        case .west: CGVector(dx: -1, dy: 0)
+        }
+    }
+
+    /// What `point` refers to: an edge if it's within `edgeSlop` (a share of
+    /// a tile) of one, otherwise the tile. `nil` outside the board.
+    public func hit(_ point: CGPoint, edgeSlop: CGFloat = 0.22) -> BoardHit? {
+        let localX = (point.x - origin.x) / tileSize
+        let localY = (point.y - origin.y) / tileSize
+        let slop = edgeSlop
+        guard localX > -slop, localY > -slop, localX < CGFloat(columns) + slop, localY < CGFloat(rows) + slop else {
+            return nil
+        }
+
+        let column = min(max(Int(localX.rounded(.down)), 0), columns - 1)
+        let rowFromTop = min(max(Int(localY.rounded(.down)), 0), rows - 1)
+        let tile = Tile(x: column, y: rows - 1 - rowFromTop)
+        let fx = localX - CGFloat(column)
+        let fy = localY - CGFloat(rowFromTop)
+        // Distance to each side of the tile, in tile units.
+        let candidates: [(Direction, CGFloat)] = [(.north, fy), (.south, 1 - fy), (.west, fx), (.east, 1 - fx)]
+        guard let nearest = candidates.min(by: { $0.1 < $1.1 }), nearest.1 < slop else {
+            return .tile(tile)
+        }
+
+        let neighbor = tile.moved(nearest.0)
+        let isBoundary = neighbor.x < 0 || neighbor.y < 0 || neighbor.x >= columns || neighbor.y >= rows
+        return .edge(tile: tile, side: nearest.0, isBoundary: isBoundary)
+    }
+}
+
+/// `LevelModel.Edge`, renamed because SwiftUI also declares an `Edge`.
+public typealias BoardEdge = LevelModel.Edge

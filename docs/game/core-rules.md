@@ -101,19 +101,18 @@ Decided details (2026-11-27):
 
 - **Stepping out counts as a move.** It's a real player action, so every
   optimal count includes it.
-- **Doors go only on the left, right or top (back) edges, never the bottom
-  (camera-facing) edge.**
+- **Doors may be on any edge, including the bottom** (revised; the earlier
+  "no bottom doors" decision was reversed the same day).
+- **The level designer chooses the entrance and exit.** They may be on the
+  same side. The generator never moves them.
 - **No legacy level import.** New mechanics mean new levels, so theseustv
   levels won't be converted.
 
-Still open: can the entrance and exit share a side? (SDL: different wall
-segments.)
-
 ### Generator impact
 
-- Theseus's start is now **fixed at the entrance tile**. "Hardest start"
-  search becomes a search over Minotaur start × door positions, a smaller
-  space than every (T, M) pair.
+- Theseus's start is **fixed at the entrance tile**, and both doors are
+  chosen by the designer. The generator searches over soft walls and
+  (unless pinned) the Minotaur's start.
 - Solver win states: "Theseus on the exit tile after surviving the
   Minotaur's reply". The optimal move count = turns to reach that + 1 (the step out).
 

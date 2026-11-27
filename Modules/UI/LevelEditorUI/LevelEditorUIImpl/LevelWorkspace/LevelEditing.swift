@@ -1,0 +1,267 @@
+//
+//  LevelEditing.swift
+//  Copyright © 2026 Theseus.
+//
+
+import BoardDisplay
+import GameRules
+import LevelModel
+import LevelSolver
+
+/// What a tap on the design board does.
+public enum EditTool: String, CaseIterable, Sendable {
+    case walls
+    case locks
+    case entrance
+    case exit
+    case minotaur
+
+    public var title: String {
+        switch self {
+        case .walls: "Walls"
+        case .locks: "Locks"
+        case .entrance: "Entrance"
+        case .exit: "Exit"
+        case .minotaur: "Minotaur"
+        }
+    }
+
+    public var help: String {
+        switch self {
+        case .walls: "Click or drag across edges to add or remove walls."
+        case .locks: "Click an edge to cycle: soft → locked wall → locked open."
+        case .entrance: "Click a boundary edge to place Theseus's entrance door."
+        case .exit: "Click a boundary edge to place the exit door."
+        case .minotaur: "Click a tile to place the Minotaur's start."
+        }
+    }
+}
+
+/// Pure level edits, kept apart from the screen model so they're tested as
+/// plain data.
+public enum LevelEditing {
+    public enum Outcome: Equatable {
+        case changed(Level)
+        case unchanged
+        case rejected(String)
+    }
+
+    /// Applies a click with `tool` at `hit`.
+    public static func apply(_ tool: EditTool, at hit: BoardHit, to level: Level) -> Outcome {
+        switch tool {
+        case .walls:
+            guard case let .edge(tile, side, isBoundary) = hit, !isBoundary else {
+                return .unchanged
+            }
+
+            let edge = Edge(tile: tile, side: side)
+            return setWall(edge, !level.edges.hasWall(edge), in: level)
+
+        case .locks:
+            guard case let .edge(tile, side, isBoundary) = hit, !isBoundary else {
+                return .unchanged
+            }
+
+            let edge = Edge(tile: tile, side: side)
+            var edited = level
+            let next: WallLock =
+                switch level.edges.lock(edge) {
+                case .soft: .wall
+                case .wall: .open
+                case .open: .soft
+                }
+            edited.edges.setLock(edge, next)
+            return .changed(edited)
+
+        case .entrance, .exit:
+            guard let door = door(for: hit, in: level) else {
+                return .rejected("Doors go on the board's outer edge.")
+            }
+
+            var edited = level
+            if tool == .entrance {
+                guard door.tile != level.exit.tile else {
+                    return .rejected("The entrance can't share the exit's tile.")
+                }
+
+                guard door.tile != level.minotaurStart else {
+                    return .rejected("The Minotaur starts on that tile.")
+                }
+
+                edited.entrance = door
+            } else {
+                guard door.tile != level.entrance.tile else {
+                    return .rejected("The exit can't share the entrance's tile.")
+                }
+
+                guard door.tile != level.minotaurStart else {
+                    return .rejected("The Minotaur starts on that tile.")
+                }
+
+                edited.exit = door
+            }
+            return edited == level ? .unchanged : .changed(edited)
+
+        case .minotaur:
+            let tile = hit.tile
+            guard tile != level.entrance.tile, tile != level.exit.tile else {
+                return .rejected("The Minotaur can't start on a door tile.")
+            }
+
+            guard tile != level.minotaurStart else {
+                return .unchanged
+            }
+
+            var edited = level
+            edited.minotaurStart = tile
+            return .changed(edited)
+        }
+    }
+
+    /// Sets every edge in a drag stroke to `present`.
+    public static func paint(_ edges: [Edge], present: Bool, in level: Level) -> Outcome {
+        var edited = level
+        for edge in edges where edited.edges.isInterior(edge) {
+            edited = (try? setWall(edge, present, in: edited).level) ?? edited
+        }
+        return edited == level ? .unchanged : .changed(edited)
+    }
+
+    /// Setting a wall against its lock clears the lock to `.soft`.
+    static func setWall(_ edge: Edge, _ present: Bool, in level: Level) -> Outcome {
+        guard level.edges.isInterior(edge), level.edges.hasWall(edge) != present else {
+            return .unchanged
+        }
+
+        var edited = level
+        if edited.edges.lock(edge) != .soft {
+            edited.edges.setLock(edge, .soft)
+        }
+        edited.edges.setWall(edge, present)
+        return .changed(edited)
+    }
+
+    /// The door a hit refers to: the boundary edge itself, or the nearest
+    /// boundary side of a boundary tile.
+    static func door(for hit: BoardHit, in level: Level) -> Door? {
+        switch hit {
+        case let .edge(tile, side, isBoundary):
+            if isBoundary {
+                return Door(tile: tile, side: side)
+            }
+            return level.boundarySides(of: tile).first.map { Door(tile: tile, side: $0) }
+
+        case let .tile(tile):
+            return level.boundarySides(of: tile).first.map { Door(tile: tile, side: $0) }
+        }
+    }
+
+    /// Resizes the board, moving anything that falls off back inside.
+    public static func resize(_ level: Level, width: Int, height: Int) -> Level {
+        let width = min(max(width, Level.minSide), Level.maxSide)
+        let height = min(max(height, Level.minSide), Level.maxSide)
+        var edited = level
+        edited.edges = level.edges.resized(width: width, height: height)
+        func clamp(_ tile: Tile) -> Tile {
+            Tile(x: min(tile.x, width - 1), y: min(tile.y, height - 1))
+        }
+        // Keeps a door on its side of the board, sliding it along that side.
+        func clampDoor(_ door: Door) -> Door {
+            var tile = clamp(door.tile)
+            switch door.side {
+            case .north: tile.y = height - 1
+            case .south: tile.y = 0
+            case .east: tile.x = width - 1
+            case .west: tile.x = 0
+            }
+            return Door(tile: tile, side: door.side)
+        }
+        edited.entrance = clampDoor(level.entrance)
+        edited.exit = clampDoor(level.exit)
+        if edited.exit.tile == edited.entrance.tile {
+            edited.exit = Door(tile: Tile(x: width - 1, y: height - 1), side: .east)
+            if edited.exit.tile == edited.entrance.tile {
+                edited.exit = Door(tile: Tile(x: width - 1, y: 0), side: .east)
+            }
+        }
+        edited.minotaurStart = clamp(level.minotaurStart)
+        if edited.minotaurStart == edited.entrance.tile || edited.minotaurStart == edited.exit.tile {
+            edited.minotaurStart = Tile(x: width / 2, y: height / 2)
+        }
+        return edited
+    }
+
+    /// A fresh, open level: entrance bottom-left, exit top-right, the
+    /// Minotaur in the middle.
+    public static func newLevel(id: String, width: Int = 8, height: Int = 8) -> Level {
+        Level(
+            id: id,
+            name: "",
+            width: width,
+            height: height,
+            entrance: Door(tile: Tile(x: 0, y: 0), side: .west),
+            exit: Door(tile: Tile(x: width - 1, y: height - 1), side: .east),
+            minotaurStart: Tile(x: width / 2, y: height / 2),
+        )
+    }
+}
+
+private extension LevelEditing.Outcome {
+    var level: Level {
+        get throws {
+            guard case let .changed(level) = self else {
+                throw OutcomeError.notChanged
+            }
+
+            return level
+        }
+    }
+}
+
+private enum OutcomeError: Error {
+    case notChanged
+}
+
+/// What the solver found for the design board's level.
+public struct DraftAnalysis: Equatable, Sendable {
+    public var summary: SolverSummary?
+    public var theseusPath: [Tile]
+    public var minotaurPath: [Tile]
+    public var startOptions: [MinotaurStartOption]
+    public var winnableStates: Int
+    public var totalStates: Int
+    public var solveMilliseconds: Double
+
+    public static let empty = DraftAnalysis(summary: nil, theseusPath: [], minotaurPath: [], startOptions: [], winnableStates: 0, totalStates: 0, solveMilliseconds: 0)
+
+    /// Solves `level` (if it's valid) and extracts what the editor shows.
+    public static func make(for level: Level, weights: InterestWeights) -> DraftAnalysis {
+        guard level.isValid else {
+            return .empty
+        }
+
+        let clock = ContinuousClock()
+        var table: SolveTable?
+        let elapsed = clock.measure {
+            table = LevelSolver.solve(level, weights: weights)
+        }
+        guard let table else {
+            return .empty
+        }
+
+        let compiled = table.level
+        var analysis = DraftAnalysis.empty
+        analysis.totalStates = compiled.tileCount * compiled.tileCount
+        analysis.winnableStates = table.winnableStateCount
+        analysis.solveMilliseconds = Double(elapsed.components.attoseconds) * 1E-15 + Double(elapsed.components.seconds) * 1000
+        analysis.startOptions = Array(table.minotaurStartOptions().prefix(6))
+        if let solution = table.startSolution {
+            analysis.summary = solution.summary
+            analysis.theseusPath = [compiled.tile(at: Int(solution.start.theseus))] + solution.records.map { compiled.tile(at: Int($0.theseusTo)) }
+            analysis.minotaurPath = [compiled.tile(at: Int(solution.start.minotaur))] + solution.records.flatMap {
+                [compiled.tile(at: Int($0.minotaurAfterStep1)), compiled.tile(at: Int($0.minotaurAfterStep2))]
+            }
+        }
+        return analysis
+    }
+}

@@ -64,3 +64,17 @@ DerivedData/
 
 # Claude Code
 .claude/plans/
+
+# ---- Apple / Velocity project (mirrors WeatherShmeather) ----
+DerivedData/
+.dependency_magnet
+/local/Packages
+.project-modules.yml
+.project-dependencies.yml
+*.xcodeproj/
+.cache/
+.sanitization/
+xcuserdata/
+*.hmap
+.swiftpm/
+.build/

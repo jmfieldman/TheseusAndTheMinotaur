@@ -64,7 +64,8 @@ work starts from known ground.
 ## Planning
 
 - [[apple-native-port]]: SceneKit vs RealityKit, proposed structure, port map
-- [[editor-generator-plan]]: **next up**, the Swift core, solver, editor and generator in phases
+- [[editor-generator-plan]]: the Swift core, solver, editor and generator in phases (phases 1–4 built)
+- Code architecture guide: `docs/engineering/ARCHITECTURE.md`
 - [[open-questions]]: decisions made and pending
 - [[glossary]]
 

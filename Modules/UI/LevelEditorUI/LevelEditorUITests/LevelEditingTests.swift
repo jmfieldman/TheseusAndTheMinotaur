@@ -1,0 +1,126 @@
+//
+//  LevelEditingTests.swift
+//  Copyright © 2026 Theseus.
+//
+
+import BoardDisplay
+import LevelEditorUIImpl
+import LevelModel
+import LevelModelTestHelpers
+import Testing
+
+struct LevelEditingTests {
+    private let base = LevelEditing.newLevel(id: "level-0001")
+
+    private func changed(_ outcome: LevelEditing.Outcome) throws -> Level {
+        guard case let .changed(level) = outcome else {
+            Issue.record("Expected a change, got \(outcome)")
+            throw EditingError.unchanged
+        }
+
+        return level
+    }
+
+    private enum EditingError: Error {
+        case unchanged
+    }
+
+    @Test func wallToolTogglesInteriorEdges() throws {
+        let hit = BoardHit.edge(tile: Tile(x: 2, y: 2), side: .east, isBoundary: false)
+        let added = try changed(LevelEditing.apply(.walls, at: hit, to: base))
+        #expect(added.edges.hasWall(at: Tile(x: 3, y: 2), side: .west))
+        let removed = try changed(LevelEditing.apply(.walls, at: hit, to: added))
+        #expect(!removed.edges.hasWall(at: Tile(x: 2, y: 2), side: .east))
+        #expect(LevelEditing.apply(.walls, at: .edge(tile: Tile(x: 0, y: 0), side: .west, isBoundary: true), to: base) == .unchanged)
+        #expect(LevelEditing.apply(.walls, at: .tile(Tile(x: 1, y: 1)), to: base) == .unchanged)
+    }
+
+    @Test func togglingALockedWallClearsTheLock() throws {
+        var level = base
+        let edge = Edge(tile: Tile(x: 1, y: 1), side: .north)
+        level.edges.setLock(edge, .wall)
+        let edited = try changed(LevelEditing.apply(.walls, at: .edge(tile: Tile(x: 1, y: 1), side: .north, isBoundary: false), to: level))
+        #expect(!edited.edges.hasWall(edge))
+        #expect(edited.edges.lock(edge) == .soft)
+    }
+
+    @Test func lockToolCycles() throws {
+        let hit = BoardHit.edge(tile: Tile(x: 1, y: 1), side: .north, isBoundary: false)
+        let edge = Edge(tile: Tile(x: 1, y: 1), side: .north)
+        let first = try changed(LevelEditing.apply(.locks, at: hit, to: base))
+        #expect(first.edges.lock(edge) == .wall)
+        #expect(first.edges.hasWall(edge))
+        let second = try changed(LevelEditing.apply(.locks, at: hit, to: first))
+        #expect(second.edges.lock(edge) == .open)
+        #expect(!second.edges.hasWall(edge))
+        let third = try changed(LevelEditing.apply(.locks, at: hit, to: second))
+        #expect(third.edges.lock(edge) == .soft)
+    }
+
+    @Test func doorsGoOnTheBoundaryOnly() throws {
+        let entrance = try changed(LevelEditing.apply(.entrance, at: .edge(tile: Tile(x: 3, y: 0), side: .south, isBoundary: true), to: base))
+        #expect(entrance.entrance == Door(tile: Tile(x: 3, y: 0), side: .south))
+        #expect(entrance.isValid)
+        // An interior edge of a boundary tile snaps to that tile's boundary side.
+        let snapped = try changed(LevelEditing.apply(.exit, at: .edge(tile: Tile(x: 7, y: 3), side: .west, isBoundary: false), to: base))
+        #expect(snapped.exit == Door(tile: Tile(x: 7, y: 3), side: .east))
+        if case .rejected = LevelEditing.apply(.entrance, at: .tile(Tile(x: 3, y: 3)), to: base) {} else {
+            Issue.record("Interior tiles can't hold doors")
+        }
+    }
+
+    @Test func doorsAndMinotaurCantOverlap() {
+        let onExit = LevelEditing.apply(.entrance, at: .edge(tile: base.exit.tile, side: .north, isBoundary: true), to: base)
+        #expect(onExit == .rejected("The entrance can't share the exit's tile."))
+        let minotaurOnDoor = LevelEditing.apply(.minotaur, at: .tile(base.entrance.tile), to: base)
+        #expect(minotaurOnDoor == .rejected("The Minotaur can't start on a door tile."))
+    }
+
+    @Test func paintSetsEveryEdgeInTheStroke() throws {
+        let edges = (0 ..< 4).map { Edge(tile: Tile(x: $0, y: 2), side: .north) }
+        let painted = try changed(LevelEditing.paint(edges, present: true, in: base))
+        #expect(edges.allSatisfy { painted.edges.hasWall($0) })
+        let erased = try changed(LevelEditing.paint(edges, present: false, in: painted))
+        #expect(erased.edges.wallCount == 0)
+        #expect(LevelEditing.paint(edges, present: false, in: base) == .unchanged)
+    }
+
+    @Test func resizeKeepsTheLevelValid() {
+        var level = base
+        level.edges.setWall(Edge(tile: Tile(x: 1, y: 1), side: .east), true)
+        for (width, height) in [(4, 4), (5, 9), (16, 16), (2, 30)] {
+            let resized = LevelEditing.resize(level, width: width, height: height)
+            #expect(resized.isValid, "\(width)×\(height): \(resized.issues)")
+            #expect((Level.minSide ... Level.maxSide).contains(resized.width))
+        }
+        #expect(LevelEditing.resize(level, width: 6, height: 6).edges.hasWall(at: Tile(x: 1, y: 1), side: .east))
+    }
+
+    @Test func newLevelsAreValid() {
+        #expect(LevelEditing.newLevel(id: "level-0001").isValid)
+        #expect(LevelEditing.newLevel(id: "level-0002", width: 4, height: 16).isValid)
+    }
+
+    @Test func analysisMatchesTheSolver() throws {
+        let level = Level.ascii([
+            "+-+-+-+-+",
+            "|     |M|",
+            "+ + + +-+",
+            "|       |",
+            "+ + + + +",
+            "|       |",
+            "+ + + + +",
+            "|T     E|",
+            "+-+-+-+-+",
+        ])
+        let analysis = DraftAnalysis.make(for: level, weights: .standard)
+        let summary = try #require(analysis.summary)
+        #expect(summary.moveCount == 4)
+        #expect(analysis.theseusPath == [Tile(x: 0, y: 0), Tile(x: 1, y: 0), Tile(x: 2, y: 0), Tile(x: 3, y: 0)])
+        #expect(analysis.minotaurPath.count == 1 + 2 * 3)
+        #expect(analysis.totalStates == 256)
+        var invalid = level
+        invalid.minotaurStart = invalid.entrance.tile
+        #expect(DraftAnalysis.make(for: invalid, weights: .standard) == .empty)
+    }
+}

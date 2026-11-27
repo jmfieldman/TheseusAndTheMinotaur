@@ -1,0 +1,71 @@
+include:
+  - .project-dependencies.yml
+
+name: Theseus
+
+options:
+  bundleIdPrefix: org.fieldman
+  createIntermediateGroups: true
+  groupSortPosition: top
+  indentWidth: 4
+  tabWidth: 4
+  usesTabs: false
+
+settings:
+  base:
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    DEVELOPMENT_TEAM: GGY9Q9R73R
+    IPHONEOS_DEPLOYMENT_TARGET: 26.0
+    TVOS_DEPLOYMENT_TARGET: 26.0
+    SWIFT_VERSION: 6.2
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    ENABLE_MODULE_VERIFIER: YES
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+    Release:
+      SWIFT_COMPILATION_MODE: wholemodule
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: RELEASE
+
+packages:
+  Modules:
+    path: Modules
+    group: ""
+
+targets:
+  # Mac Catalyst level editor (also runs on iPad). Unsandboxed so it can read
+  # and write the repo's Levels/ folder directly.
+  LevelEditor:
+    type: application
+    platform: iOS
+    dependencies:
+      - package: Modules
+        products:
+          - EditorSceneDelegation
+    sources:
+      - path: Apps/LevelEditor/AppDelegate.swift
+      - path: Apps/LevelEditor/SceneDelegate.swift
+    settings:
+      base:
+        INFOPLIST_FILE: Apps/LevelEditor/LevelEditor-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Apps/LevelEditor/LevelEditor.entitlements
+        PRODUCT_BUNDLE_IDENTIFIER: org.fieldman.theseus.level-editor
+        PRODUCT_NAME: Theseus Level Editor
+        TARGETED_DEVICE_FAMILY: "2,6"
+        SUPPORTS_MACCATALYST: YES
+        DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        CODE_SIGN_IDENTITY[sdk=macosx*]: "-"
+        OTHER_SWIFT_FLAGS: -Xcc -Wno-incomplete-umbrella
+
+schemes:
+  LevelEditor:
+    build:
+      preActions:
+        - script: |
+            ${WORKSPACE_PATH}/../../bin/scripts/prebuild.sh
+      targets:
+        LevelEditor: all
+    run:
+      config: Debug

@@ -1,0 +1,102 @@
+# Theseus build orchestration. Mirrors WeatherShmeather's Makefile; see
+# docs/engineering/ARCHITECTURE.md for when to run each target.
+
+# Run `make` after every pull or branch switch.
+dynamic:
+	@$(MAKE) pulldeps
+	@$(MAKE) format
+	@$(MAKE) project
+
+# Once per machine: tools, git hooks, then a normal `make`.
+bootstrap:
+	@git config --local core.hooksPath .githooks
+	@brew install --quiet mint
+	@mint bootstrap --link
+	@ln -sf ~/.mint/bin/swiftformat /opt/homebrew/bin/swiftformat-mint
+	@$(MAKE) modules
+	@$(MAKE) dynamic
+
+# Close the open project in Xcode, regenerate, and reopen.
+project:
+	@test $(shell osascript bin/kill-xcode.applescript "$(xcodeproj_path)" 2>/dev/null) && ($(MAKE) xcodegen && sleep 1 && open -g "$(xcodeproj_path)") || $(MAKE) xcodegen
+
+xcodegen:
+	@mint run xcodegen
+	@mkdir -p Theseus.xcodeproj/project.xcworkspace/xcshareddata
+	@cp bin/settings/WorkspaceSettings.xcsettings Theseus.xcodeproj/project.xcworkspace/xcshareddata/.
+
+format:
+	@echo "🔧 Formatting Swift files..."
+	@git status -s --porcelain '*.swift' | grep -v '^.D ' | sed s/^...// | sed 's/.* -> //' | grep -v -E '^(SDL|research|local)/' | tr '\n' '\0' | xargs -0 -r mint run swiftformat --quiet --config .swiftformat
+
+formatAll:
+	@echo "🔧 Formatting all Swift files..."
+	@mint run swiftformat --quiet --config .swiftformat .
+
+pulldeps:
+	@mint run velocity pull-dependencies --abort-if-unchanged --verbose
+	@mint run velocity generate-xcodegen-deps \
+		--dependency-output-path local \
+		--output-filename .project-dependencies.yml \
+		--verbose
+
+package:
+	@mint run velocity generate-package \
+		--regen-imports \
+		--warnings-as-errors \
+		--root-path Modules \
+		--platforms ".iOS(.v26), .tvOS(.v26), .macCatalyst(.v26)" \
+		--swift-tools-version 6.2 \
+		--dependency-output-path local \
+		--verbose
+	@mint run swiftformat --quiet Modules/Package.swift
+
+imports:
+	@mint run velocity generate-imports \
+		--search-path Modules
+
+injection:
+	@mint run velocity generate-inject \
+		--modules-path Modules \
+		--output-file Modules/Injection/Injection/Injection.swift \
+		--inject-main-actor \
+		--verbose
+	@mint run swiftformat --quiet Modules/Injection/Injection/Injection.swift
+
+modules:
+	@$(MAKE) imports
+	@$(MAKE) injection
+	@$(MAKE) resources
+	@$(MAKE) package
+
+resources:
+	@mint run velocity generate-resources \
+		--modules-path Modules \
+		--swift-package Modules \
+		--output-resource-manifest .cache/resource_manifest.txt
+	@$(MAKE) format
+
+# Run every module test target natively as Mac Catalyst (fast; no simulator).
+# Override TEST_DESTINATION to run on a simulator instead.
+test:
+	@cd Modules && xcodebuild test -quiet \
+		-scheme Modules-Package \
+		-destination '$(TEST_DESTINATION)' \
+		-collect-test-diagnostics never \
+		CODE_SIGNING_ALLOWED=NO
+
+# Engine performance benchmarks, built optimized (Release).
+bench:
+	@cd Modules && xcodebuild test -quiet \
+		-scheme Modules-Package \
+		-configuration Release \
+		-destination '$(TEST_DESTINATION)' \
+		-only-testing:LevelGeneratorTests/EngineBenchmarkTests \
+		CODE_SIGNING_ALLOWED=NO
+
+.PHONY: project xcodegen format formatAll modules package imports injection \
+		resources test bench pulldeps dynamic bootstrap
+
+xcodeproj_file := "Theseus.xcodeproj"
+xcodeproj_path := $(abspath $(xcodeproj_file))
+TEST_DESTINATION ?= platform=macOS,variant=Mac Catalyst
