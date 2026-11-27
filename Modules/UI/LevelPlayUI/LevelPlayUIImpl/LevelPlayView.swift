@@ -18,6 +18,8 @@ public struct LevelPlayView: HostedView {
     let viewModel: LevelPlayViewModel
 
     @State private var hardware = HardwareInputMonitor()
+    /// Debug: long-press the level name to compare with the plain SDL look.
+    @State private var showsWatercolor = ProcessInfo.processInfo.environment["THESEUS_WATERCOLOR"] != "0"
 
     public init(viewModel: LevelPlayViewModel) {
         self.viewModel = viewModel
@@ -59,6 +61,11 @@ public struct LevelPlayView: HostedView {
             Text(hud.levelName)
                 .font(.system(.title3, design: .serif, weight: .semibold))
                 .foregroundStyle(GameStyle.text)
+                #if DEBUG
+                .onLongPressGesture {
+                    showsWatercolor.toggle()
+                }
+                #endif
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text(hud.moveCount == 1 ? "1 move" : "\(hud.moveCount) moves")
@@ -77,7 +84,7 @@ public struct LevelPlayView: HostedView {
     // MARK: Board
 
     private var board: some View {
-        BoardSceneView(cue: viewModel.cue.value, speed: viewModel.playbackSpeed.value) { token in
+        BoardSceneView(cue: viewModel.cue.value, speed: viewModel.playbackSpeed.value, watercolor: showsWatercolor ? .standard : nil) { token in
             viewModel.cueFinishedTask.fire(token)
         }
         .aspectRatio(1, contentMode: .fit)

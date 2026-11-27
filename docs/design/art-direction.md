@@ -72,6 +72,16 @@ What makes them work:
   actors and pillars. Orthographic or nearly so.
 - **Heavy vignette** into the biome's dark color.
 
+## Decision (2026-11-27)
+
+**Watercolor, over cubic art.** "Voxel" meant that the art is *made of
+boxes*: walls, props and actors are assembled from cubes and blocks of
+varying sizes, not a uniform voxel grid. The whole scene is then shaded as
+watercolor, with dark pigment edges like the watercolor references. Walls
+are procedural (built from blocks, not a single mesh, as in the SDL
+diorama generator), and their style can vary per biome while staying
+readable as walls. The sections below are the reasoning that led here.
+
 ## The tension between them
 
 The two references pull in different directions:

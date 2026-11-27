@@ -51,26 +51,58 @@ Engine use is unchanged and read-only: `CompiledLevel.step` (through
 `TurnRecord`s, and the renderer asks `CompiledLevel.wallMask` which
 plate doors are shut.
 
-## Turn playback
+## Turn playback (ported from the SDL prototype, 2026-11-27)
 
-Logic resolves instantly; the board replays a timeline
-([[turn-resolution#Animation playback]]):
+Logic resolves instantly; the board replays a `Choreography` built from a
+`TurnRecord`. The motion is a port of the SDL animation code: the code, not
+its design docs, since the code is what was tuned by eye. File and line
+citations are in `BoardScene/Choreography.swift` and `Deform.swift`.
 
-1. Theseus hops (0.16 s).
-2. The environment: last turn's spike drops, the one he left rises.
-3. The Minotaur's steps, 0.22 s each, only the ones he actually takes.
-4. Death (squash, impale, stone) or, on a win, the walk out through the
-   exit door, which is the move the move count adds.
+- **Phases run strictly one after another** (`anim_queue.c`):
+  1. Theseus: a 0.15 s hop.
+  2. Effects: 0.10 s when he leaves or lands on a plate.
+  3. Environment: 0.25 s per spike change, otherwise a 0.10 s pause.
+  4. Minotaur: 0.15 s per step, with no pause between steps.
 
-The level opens with the Minotaur dropping in and Theseus walking in
-through the entrance. Undo plays the turn's timeline backward. A blocked
-move plays a small bump and passes no turn. A `Choreography` is a pure
-value, sampled each frame from a `SceneEvents.Update` subscription.
-Weight-plate doors and spikes ease toward the state the current pose
-implies; plates react when an actor passes the midpoint of a step.
+  A normal turn lasts 0.55 s.
+- **Theseus hop:**
+  - Ease-out-cubic travel along a parabolic arc that peaks at 0.09 tiles. SDL scaled the arc twice, and that is the height that shipped.
+  - Squash and flare by phase: squat (0–10%), stretch (to 50%), airborne, landing flare (85–100%).
+  - A forward-then-back lean along the move.
+  - Then a 0.18 s damped wobble (`0.04 sin(22t) e^(−18t)`).
+- **Deformation** is the SDL vertex deform (`renderer.c:78-93`):
+  - squash with volume kept
+  - base flare tapering to the top
+  - lean as a shear
+  - squish along a direction
+
+  It is anchored at the cube's base, on a 4×4-subdivided cube rebuilt each frame (`LowLevelMesh`).
+- **Minotaur roll:**
+  - An 8% anticipation squat.
+  - A 90° tip over his leading bottom edge (ease-out-quad), with a 0.10 arc and a gap-filling residual slide.
+  - Horns tuck in at the first step and regrow during the 0.20 s landing wobble (`0.06 sin(20t) e^(−14t)`).
+  - He faces his last move.
+  - Each landing raises a dust puff (8 billboards) and a small camera shake.
+- **Deaths** are the SDL voxel burst. Theseus splits into 64 cubes that fly, bounce (0.35 restitution) and settle. The kinds are:
+  - **squish:** caught by the Minotaur
+  - **walk-into:** bursts mid-hop, while the Minotaur recoils
+  - **spike:** a taffy stretch first
+
+  Every death also gets a 0.25 s shake. The simulation is precomputed, so undo rewinds it in 1.5 s.
+- **Win:** the exit hop (peak 0.3), the gate closing (0.30 s), then looping celebration hops. An optimal win adds a half spin.
+- **Undo** follows SDL reverse playback:
+  - Phases run in reverse order at twice the speed, with positions swapped.
+  - Curves still run forward.
+  - The Minotaur rolls backward.
+  - There is no dust or shake.
+- **Fast-forward** with a buffered press is 2× (the SDL default). Wobbles, dust and shake run on real time and outlive the turn, as in SDL.
+- **Not in SDL, added here:**
+  - The level intro: the Minotaur drops in with a thud, then Theseus hops in.
+  - A bump against walls, using SDL's groove-box bump, shortened to stop at the wall.
+- **Debug:** launch with `THESEUS_TIME_SCALE=0.1` for slow motion (SDL had this on its P key).
 
 **Input buffering:** presses during an animation are kept (last wins),
-the animation fast-forwards at 2.5×, and the kept action runs when it ends
+the animation fast-forwards, and the kept action runs when it ends
 ([[turn-resolution#Input buffering]]). Death and win messages appear only
 after their animation.
 
@@ -83,27 +115,51 @@ after their animation.
 | Undo | Undo button | Z / U | B |
 | Restart | Restart button | R | Y |
 
-## Look (placeholder)
+## Look (ported from the SDL diorama)
 
-A flat, matte diorama: checkered warm floor on a slab, pale walls about a
-third of a tile high with corner posts, a dark doorway outside the
-entrance and a gold step outside the exit (the exit tile is gold too).
-Spikes are steel cones that rise out of a dark plate; weight plates are
-purple discs; plate-linked walls are purple and sink into the floor when
-open; Medusa faces are green markers on their wall. Camera pitch is 68°
-(`BoardSceneController.pitchDegrees`); the references suggest 70–90°
-([[art-direction]]). Watercolor shading ([[watercolor-rendering]]) and
-biome dressing ([[biome-encroachment]]) are next-milestone work.
+The board is generated and **baked on the CPU at level load**, then shown
+with unlit materials (`BoardBlueprint`, `BoardBake`, `AtlasMesh`). The
+only custom Metal is the watercolor post-process, which needs the Xcode
+Metal Toolchain.
 
-RealityKit note: `OrthographicCameraComponent.scale` is **half** the
-visible extent along `scaleDirection`.
+- **Walls:** one box per tile edge, plus a corner block wherever a horizontal and a vertical wall meet. Segments are trimmed at corners.
+  - The surface is the SDL wall shader run per texel: full-height stone slabs of jittered width with mortar gaps, worn bevels, per-slab color variation and grain.
+  - The SDL vertex gradient darkens the floor seam and the top.
+  - Styles come from the SDL biome configs (`BoardStyle`: stone labyrinth, dark forest, mechanical halls, crystal caverns), so each biome's walls feel different.
+- **Floor:** a checker with seeded per-tile brightness jitter and an fbm wash. The floor lightmap adds wall shadows: padded, offset rectangles weighted by height, then a Gaussian blur.
+- **Light:** the SDL model.
+  - Ambient plus half-Lambert from a light behind and to the west.
+  - A warm point light at the exit.
+  - No specular.
+- **Trim:** door frames get pillars and a lintel. The exit gets a gold inlay. Bevel and grain come from the SDL AO atlas.
+- **Edge border ring:** made symmetric (the SDL ring left gaps).
+- **Step outside each door** for Theseus to stand on. This is an addition; SDL left the outside tile empty.
+- **Actors:**
+  - SDL sizes: Theseus 0.45, Minotaur 0.65 with white pyramid horns.
+  - SDL colors.
+  - Shading via a lookup texture (light × ground contact), so it stays right while they roll.
+  - Pre-blurred blob shadows.
+- **Features:** spike traps (a recessed panel with five holes, steel spikes that rise), weight plates (purple), plate doors (purple-tinted slabs that sink), Medusa faces (green masks).
+- **Camera:** 65° pitch (SDL default). Ortho half-height is 0.7 × the larger side, widened to fit.
+
+RealityKit notes:
+- `OrthographicCameraComponent.scale` is **half** the visible extent.
+- Texture `v` runs bottom-up.
+
+The **watercolor pass** runs on top of this as a RealityKit post-process
+effect (Metal kernel). It does wobble, a wash onto paper, pigment
+turbulence, granulation, edge pooling, ink lines and a deckled vignette
+([[watercolor-rendering#Implementation (2026-11-27)]]). Long-press the level
+name (Debug) to compare it with the plain SDL look. Biome dressing
+([[biome-encroachment]]) comes next. The decided look is watercolor over this
+cubic geometry, with dark pigment edges ([[art-direction#Decision (2026-11-27)]]).
 
 ## Not built yet
 
 - Overworld and the zoom tiers ([[zoom-overworld]]), level progression,
   stars storage, menus.
 - tvOS target and focus layout.
-- Watercolor pass, biomes, audio, particles.
+- Watercolor tuning per biome (warmer palettes), light washes. Biome dressing and decorations (SDL prefabs, lanterns), audio.
 - An app icon.
 
 Related: [[apple-native-port]] · [[ui-and-input]] · [[core-rules]] · [[open-questions]]

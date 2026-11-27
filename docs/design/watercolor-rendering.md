@@ -1,7 +1,7 @@
 ---
 title: Watercolor rendering
 tags: [design, visual, rendering, tech]
-status: research — not prototyped
+status: first pass built (2026-11-27), see Implementation
 ---
 
 # Watercolor rendering
@@ -87,5 +87,39 @@ reduced resolution.
 4. Add ink lines (item 5) on actors and walls.
 5. Toggle the post pass on and off over a voxel biome scene to judge the
    blend ([[art-direction#The tension between them]]).
+
+## Implementation (2026-11-27)
+
+The first pass is built. It is one compute kernel run as a RealityKit post-process effect:
+- `Modules/UI/BoardScene/BoardScene/Watercolor.metal`
+- `WatercolorEffect.swift`
+
+It runs on top of the SDL-ported board, which stays as the "plain" look ([[game-app]]). In order, the kernel does:
+
+1. **Wobble:** samples the frame along a low-frequency paper-noise offset (≈1.6 reference px).
+2. **Wash:** a transparent glaze toward warm paper (0.96, 0.93, 0.86), `paper × (1 − (1 − c)(1 − 0.72·w))`. Saturated colors resist it (`keepSaturated`), so Theseus, the Minotaur and the exit stay strong.
+3. **Pigment density** (Bousseau `c − (c − c²)(d − 1)`), where `d` adds:
+   - low-frequency turbulence (blotchy washes)
+   - paper granulation
+   - pooling at color edges (Sobel on luminance)
+4. **Ink:** thin, slightly broken dark lines where the luminance gradient is strong (silhouettes, wall slabs, plates).
+5. **Deckled vignette** at the frame edge.
+
+In watercolor mode the backdrop is drawn in the paper color, so the board sits on a sheet.
+
+`WatercolorStyle` holds the knobs. `WatercolorControl` switches styles live; `nil` passes the frame through. **Debug:** long-press the level name to toggle the plain SDL look. `THESEUS_WATERCOLOR=0` starts with it off.
+
+**RealityKit findings**
+
+- `content.renderingEffects.customPostProcessing` can be set **once**, when the `RealityView` is made. Setting it again later traps inside `ARView.renderCallbacks`. So the effect reads its settings from a shared control object.
+- **The post-process depth texture reads as zero** (seen in the iOS 26/27 Simulator), so nothing uses depth: ink comes from color edges, as this page suggested.
+- `.metal` files in a SwiftPM target compile to `default.metallib` in the module bundle automatically (`Bundle.module`). This needs the Xcode Metal Toolchain.
+- Recreating a `RealityView` (for example with `.id`) and moving the scene root into it renders nothing. Keep one view.
+
+**Not done yet**
+- Per-biome watercolor palettes. The SDL stone palette washes to a cool grey; the references are warmer.
+- Lantern light washes (decal quads).
+- Pre-painting the static board once at higher quality.
+- The optional boil (`boils`) exists but is off.
 
 Related: [[art-direction]] · [[visual-style]] · [[apple-native-port]]

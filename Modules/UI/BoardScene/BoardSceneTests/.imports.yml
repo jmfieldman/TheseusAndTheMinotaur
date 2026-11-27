@@ -1,6 +1,8 @@
 - BoardScene
+- Foundation
 - GameRules
 - LevelModel
 - LevelModelTestHelpers
+- Metal
 - Testing
 - simd

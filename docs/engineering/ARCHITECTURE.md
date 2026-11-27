@@ -84,7 +84,7 @@ Modules/
 ├── UI/
 │   ├── BoardDisplay/                 the editor's 2D board renderer (Canvas + animated actors)
 │   ├── LevelEditorUI/                buildersAuto: LevelWorkspaceScreen
-│   ├── BoardScene/                   game: RealityKit board, pure turn choreography (+ tests)
+│   ├── BoardScene/                   game: SDL-ported board (CPU-baked atlas), actor deform, choreography (+ tests)
 │   ├── GameInput/                    game: semantic actions, input buffer, swipe/keyboard/gamepad (+ tests)
 │   └── LevelPlayUI/                  game: LevelPlayScreen (API, Impl, Tests; registered by hand)
 └── Injection/Injection/Injection.swift   generated
@@ -316,7 +316,7 @@ Swift Testing throughout, run as Mac Catalyst with `make test`.
 | `LevelGenerationManagerTests` | Runs to completion, matches the engine, cancels |
 | `LevelEditorUITests` | `LevelEditing` rules; the screen model through its view model with mock managers |
 | `GameInputTests` | input buffer (last press wins), action mapping, swipe classification, key and pad bindings |
-| `BoardSceneTests` | board geometry orientation; choreography order (Theseus, spikes, Minotaur), deaths, the exit walk, undo as reverse, intro, bump |
+| `BoardSceneTests` | grid/world spaces; SDL deform math and wobbles; hop curve, squash phases and lean; phase order and durations; the Minotaur roll (pivot, horns, landings); spikes; undo (order, 2×, rewound deaths); voxel death determinism; escape and gate; bump; facing; wall blueprint (corners, trims, doors); lightmap; noise and easing; wall slab pattern |
 | `LevelPlayUITests` | the play screen model: intro cue, buffering and fast-forward, blocked moves, undo, death revealed after its animation, missing levels |
 
 ## Checklists

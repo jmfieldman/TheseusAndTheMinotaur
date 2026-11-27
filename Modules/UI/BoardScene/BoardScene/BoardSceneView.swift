@@ -26,21 +26,27 @@ public struct BoardCue: Equatable, Sendable {
 public struct BoardSceneView: View {
     let cue: BoardCue?
     let speed: Double
+    let watercolor: WatercolorStyle?
     let onFinished: (Int) -> Void
 
     @State private var controller = BoardSceneController()
     @State private var loadedStage: BoardStage?
     @State private var subscription: EventSubscription?
+    @State private var watercolorControl = WatercolorControl()
 
-    public init(cue: BoardCue?, speed: Double, onFinished: @escaping (Int) -> Void) {
+    /// `watercolor` paints the frame (`nil` shows the plain SDL look).
+    public init(cue: BoardCue?, speed: Double, watercolor: WatercolorStyle? = .standard, onFinished: @escaping (Int) -> Void) {
         self.cue = cue
         self.speed = speed
+        self.watercolor = watercolor
         self.onFinished = onFinished
     }
 
     public var body: some View {
         RealityView { content in
             content.camera = .virtual
+            // Installed once: setting it again later traps in RealityKit.
+            content.renderingEffects.customPostProcessing = .effect(WatercolorEffect(control: watercolorControl))
             content.add(controller.root)
             let controller = controller
             subscription = content.subscribe(to: SceneEvents.Update.self) { event in
@@ -50,6 +56,7 @@ public struct BoardSceneView: View {
                 }
             }
         }
+        .background(Color(red: Double(SceneLighting.background.x), green: Double(SceneLighting.background.y), blue: Double(SceneLighting.background.z)))
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
         } action: { size in
@@ -69,6 +76,10 @@ public struct BoardSceneView: View {
         }
         .onChange(of: speed, initial: true) {
             controller.speed = speed
+        }
+        .onChange(of: watercolor, initial: true) {
+            watercolorControl.style = watercolor
+            controller.setBackdrop(watercolor?.paper ?? SceneLighting.background)
         }
     }
 }

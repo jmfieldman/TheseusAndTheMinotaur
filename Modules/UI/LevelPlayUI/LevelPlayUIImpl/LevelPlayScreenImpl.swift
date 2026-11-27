@@ -48,8 +48,8 @@ public final class LevelPlayScreenModel: HostingScreenModel {
     private var token = 0
 
     /// How much a buffered press speeds up the rest of the animation
-    /// (`docs/game/turn-resolution.md#Input buffering`, default 2×).
-    static let fastForward = 2.5
+    /// (`docs/game/turn-resolution.md#Input buffering`, SDL default 2×).
+    static let fastForward = 2.0
 
     public private(set) lazy var viewModel = LevelPlayViewModel(
         cue: Property(mirroring: cue),
@@ -118,13 +118,15 @@ public final class LevelPlayScreenModel: HostingScreenModel {
             }
 
             let previous = session.state
+            let facing = Choreographer.minotaurFacing(after: session.records[..<session.cursor], in: stage)
             switch session.perform(ruleAction) {
             case let .turn(_, record):
-                play(Choreographer.turn(record, in: stage))
+                let optimal = stage.level.solverSummary.map { session.moveCount <= $0.moveCount } ?? false
+                play(Choreographer.turn(record, facing: facing, isOptimal: optimal, in: stage))
 
             case .blocked:
                 if let direction = ruleAction.direction {
-                    play(Choreographer.bump(previous, toward: direction, in: stage))
+                    play(Choreographer.bump(previous, toward: direction, facing: facing, in: stage))
                 }
 
             case .noOp:
@@ -139,7 +141,8 @@ public final class LevelPlayScreenModel: HostingScreenModel {
                 return
             }
 
-            play(Choreographer.turn(record, in: stage).reversed())
+            let facing = Choreographer.minotaurFacing(after: session.records[..<session.cursor], in: stage)
+            play(Choreographer.undo(record, facingBefore: facing, in: stage))
 
         case .reset:
             guard session.canUndo || session.status != .ongoing else {

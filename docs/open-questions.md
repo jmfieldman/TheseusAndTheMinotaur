@@ -35,6 +35,7 @@ date and reasoning.
 | 2026-11-27 | Game modules register their own injections in the game's bootstrap, so the game never links the editor (the generated `Injection.swift` stays editor-only) | [[game-app]] |
 | 2026-11-27 | iPhone input: on-screen D-pad plus Wait/Undo/Reset buttons, swipes on the board, hardware keyboard in the Simulator. Inputs during animation are buffered (last press wins, fast-forward) | [[game-app]], [[ui-and-input]] |
 | 2026-11-27 | First slice plays levels bundled read-only from `Levels/`; progress storage comes later | [[game-app]] |
+| 2026-11-27 | **Look: watercolor over cubic art.** Everything is built from boxes (cubic, not uniform voxels), shaded as watercolor with dark pigment edges like the references. Walls are procedural (built from blocks, not one mesh) and their style can vary per biome. The game's actor motion follows the SDL prototype's squash, stretch and hop timing | [[art-direction]], [[game-app]] |
 | 2026-11-27 | This repo is the **main hub**; `docs/` is the research wiki | see `CLAUDE.md` |
 | (all versions) | Minotaur rule: horizontal first, greedy, 2 steps, never harmed | [[minotaur-ai]] |
 | (all versions) | Win is deferred until after the Minotaur's reply | [[core-rules]] |
@@ -70,7 +71,7 @@ date and reasoning.
 
 ## Open: visuals
 
-- [ ] **Watercolor vs voxel biome vs a blend** ([[art-direction#The tension between them]]). Prototype both with a toggleable watercolor pass.
+- [x] ~~Watercolor vs voxel biome vs a blend~~: both. Cubic, block-built art rendered as watercolor with dark edges (decided 2026-11-27).
 - [ ] Camera pitch: the Nov 2026 references are 70–90° (near top-down); the SDL docs said 30–40° and the SDL code 65°.
 
 - [ ] Camera: fixed ortho (SDL decision) vs gently following perspective

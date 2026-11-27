@@ -96,8 +96,9 @@ struct LevelPlayScreenModelTests {
         try await viewModel.actionTask.run(.move(.south))
         await settle()
         let cue = try #require(viewModel.cue.value)
-        #expect(cue.choreography.minotaurMoves.isEmpty)
-        #expect(cue.choreography.theseusMoves.count == 2)
+        #expect(cue.choreography.minotaurStepCount == 0)
+        #expect(cue.choreography.theseusMoveCount == 0)
+        #expect(cue.choreography.duration == Choreographer.bumpDuration)
         #expect(viewModel.hud.value.moveCount == 0)
         #expect(viewModel.hud.value.canUndo == false)
     }

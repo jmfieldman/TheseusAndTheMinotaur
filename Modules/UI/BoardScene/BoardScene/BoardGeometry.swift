@@ -6,28 +6,34 @@
 import LevelModel
 import simd
 
-/// Where things sit in the 3D scene. One tile is one world unit; the board
-/// is centered on the origin with its floor's top at `y = 0`. East is `+x`
-/// and north is `-z`, so with the camera south of the board looking north,
-/// north is up the screen (as in the editor).
+/// The board's coordinate spaces.
+///
+/// **Grid space** is the SDL prototype's: one tile is one unit, `y` is up,
+/// the floor's top is `y = 0`, tile `(c, r)` covers `x ∈ [c, c+1]`,
+/// `z ∈ [r, r+1]`, and `+z` is north. Everything procedural (walls, floor,
+/// shadows, lighting, motion) is computed here so the SDL math ports as is.
+///
+/// **World space** is RealityKit's: the same with `z` negated, so north
+/// points away from a camera that sits south of the board and east is
+/// screen right.
 public struct BoardGeometry: Equatable, Sendable {
     public let width: Int
     public let height: Int
 
-    /// Wall height, about a third of a tile so walls never hide actors
-    /// (`docs/design/visual-style.md#Geometry`).
-    public static let wallHeight: Float = 0.34
-    public static let wallThickness: Float = 0.12
+    /// SDL constants (`SDL/src/render/diorama_gen.c:14-21`).
+    public static let wallHeight: Float = 0.30
+    public static let wallThickness: Float = 0.20
+    public static let floorThickness: Float = 0.15
 
     public init(width: Int, height: Int) {
         self.width = width
         self.height = height
     }
 
-    /// The center of a tile's top face. Tiles outside the grid (one step
-    /// beyond a door) are allowed.
+    /// The center of a tile's top face in grid space. Tiles outside the
+    /// grid (one step beyond a door) are allowed.
     public func center(x: Int, y: Int) -> SIMD3<Float> {
-        SIMD3(Float(x) - Float(width - 1) / 2, 0, Float(height - 1) / 2 - Float(y))
+        SIMD3(Float(x) + 0.5, 0, Float(y) + 0.5)
     }
 
     public func center(_ tile: Tile) -> SIMD3<Float> {
@@ -39,13 +45,25 @@ public struct BoardGeometry: Equatable, Sendable {
         center(door.tile.moved(door.side))
     }
 
-    /// The midpoint of a tile's side, on the floor.
-    public func edgeCenter(_ tile: Tile, side: Direction) -> SIMD3<Float> {
-        center(tile) + Self.offset(side) * 0.5
+    /// The grid-space center of the whole board.
+    public var boardCenter: SIMD3<Float> {
+        SIMD3(Float(width) / 2, 0, Float(height) / 2)
     }
 
-    /// A unit step in `direction`, in world space.
+    /// A unit step in `direction`, in grid space.
     public static func offset(_ direction: Direction) -> SIMD3<Float> {
-        SIMD3(Float(direction.dx), 0, -Float(direction.dy))
+        SIMD3(Float(direction.dx), 0, Float(direction.dy))
+    }
+
+    /// Grid space to RealityKit world space.
+    @inline(__always)
+    public static func world(_ p: SIMD3<Float>) -> SIMD3<Float> {
+        SIMD3(p.x, p.y, -p.z)
+    }
+
+    /// A grid-space rotation as a world-space rotation (mirroring `z`).
+    @inline(__always)
+    public static func world(_ q: simd_quatf) -> simd_quatf {
+        simd_quatf(ix: -q.imag.x, iy: -q.imag.y, iz: q.imag.z, r: q.real)
     }
 }

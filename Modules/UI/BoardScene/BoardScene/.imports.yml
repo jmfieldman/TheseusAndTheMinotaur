@@ -1,5 +1,8 @@
+- CoreGraphics
+- Foundation
 - GameRules
 - LevelModel
+- Metal
 - RealityKit
 - SwiftUI
 - UIKit
