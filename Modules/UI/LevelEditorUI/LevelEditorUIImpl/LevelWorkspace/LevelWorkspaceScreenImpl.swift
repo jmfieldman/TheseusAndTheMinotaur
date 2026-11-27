@@ -94,6 +94,7 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
         toggleSolutionTask: .weak(self) { `self`, shows in self.showsSolutionOnDesign.value = shows },
         clearWallsTask: .weak(self) { `self` in self.clearSoftWalls() },
         playTask: .weak(self) { `self`, action in self.perform(action) },
+        playBestTask: .weak(self) { `self` in self.performBest() },
         undoTask: .weak(self) { `self` in self.undo() },
         redoTask: .weak(self) { `self` in self.redo() },
         restartTask: .weak(self) { `self` in self.restart() },
@@ -278,6 +279,27 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
     }
 
     // MARK: Play board
+
+    /// Plays the solver's best move, so the solution can be stepped through.
+    private func performBest() {
+        guard let session = play.value.session else {
+            return
+        }
+
+        guard let action = solveTable?.bestAction(from: session.state) else {
+            updatePlay { state in
+                state.lastEvent =
+                    switch session.status {
+                    case .escaped: "Theseus has escaped."
+                    case .captured, .impaled: "Theseus is dead. Undo or restart."
+                    case .ongoing: "No winning move from here. Undo or restart."
+                    }
+            }
+            return
+        }
+
+        perform(action)
+    }
 
     private func perform(_ action: Action) {
         guard var session = play.value.session else {

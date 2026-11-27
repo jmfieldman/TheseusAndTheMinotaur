@@ -129,6 +129,35 @@ struct LevelWorkspaceScreenModelTests {
         #expect(viewModel.play.value.hint == expected)
     }
 
+    @Test func bestMoveStepsThroughTheSolution() async throws {
+        // Put the Minotaur on the start that makes the longest solvable level.
+        let draft = CompiledLevel(viewModel.draft.value)
+        let start = try #require(LevelSolver.solve(draft).minotaurStartOptions().first)
+        try await viewModel.useMinotaurStartTask.run(start.tile)
+        await settle()
+        let level = CompiledLevel(viewModel.draft.value)
+        let table = LevelSolver.solve(level, weights: viewModel.configuration.value.weights)
+        let solution = try #require(table.startSolution)
+        #expect(!solution.actions.isEmpty)
+        var expected = solution.start
+        for (index, action) in solution.actions.enumerated() {
+            try await viewModel.playBestTask.run()
+            await settle()
+            if case let .turn(next, _) = level.step(expected, action) {
+                expected = next
+            }
+            let session = try #require(viewModel.play.value.session)
+            #expect(session.turnsTaken == index + 1)
+            #expect(session.state == expected)
+        }
+        #expect(viewModel.play.value.session?.status == .escaped)
+        // At the exit there's nothing left to play.
+        try await viewModel.playBestTask.run()
+        await settle()
+        #expect(viewModel.play.value.session?.turnsTaken == solution.actions.count)
+        #expect(viewModel.play.value.lastEvent == "Theseus has escaped.")
+    }
+
     @Test func editingResetsThePlayBoard() async throws {
         try await viewModel.playTask.run(.wait)
         try await viewModel.resizeTask.run(BoardSize(width: 8, height: 7))

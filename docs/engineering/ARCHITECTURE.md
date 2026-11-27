@@ -235,7 +235,7 @@ Batched gestures fire one task: a wall-painting drag sends one
 |---|---|
 | Library sidebar | Saved levels (size, optimal moves, interest, a generated badge) plus the unsaved draft. New (⌘N) and Duplicate (⌘D). |
 | Design board | The stored level. Tools: walls (click or drag-paint), locks (edges cycle soft → locked wall → locked open; tile centers toggle a feature lock), spikes, entrance, exit, Minotaur. Resize, pin the Minotaur, solution overlay, solver statistics, ranked Minotaur starts. Save (⌘S), revert, delete. |
-| Play board | A forked `GameSession` of the design level: keyboard play (arrows/WASD, space waits, Z/Y undo/redo, R restart, H hint, P route), animated hops and Minotaur steps, timeline scrubber, hint arrow, best-route overlay. It never changes the design. |
+| Play board | A forked `GameSession` of the design level: keyboard play (arrows/WASD, space waits, Z/Y undo/redo, R restart, H hint, N best move, P route), animated hops and Minotaur steps, timeline scrubber, hint arrow, a Best move button that plays the solver's next move (click repeatedly to watch the solution), best-route overlay. It never changes the design. |
 | Generator | Seed, population, generations, minimum moves, Minotaur-active and decision-share floors, per-feature min/max limits (spikes), Minotaur and choice interest weights. Run (⌘G) and stop (⌘.), live progress, and a candidate gallery: preview on the design board, or adopt into the draft. |
 
 Pure editing rules live in `LevelEditing` (a content builder in

@@ -105,8 +105,10 @@ public final class LevelWorkspaceViewModel {
     public let toggleSolutionTask: SerialTask<Bool, Void>
     public let clearWallsTask: SerialTask<Void, Void>
 
-    // Play intents
+    /// Play intents
     public let playTask: SerialTask<Action, Void>
+    /// Plays the solver's best move from the current state.
+    public let playBestTask: SerialTask<Void, Void>
     public let undoTask: SerialTask<Void, Void>
     public let redoTask: SerialTask<Void, Void>
     public let restartTask: SerialTask<Void, Void>
@@ -155,6 +157,7 @@ public final class LevelWorkspaceViewModel {
         toggleSolutionTask: SerialTask<Bool, Void> = SerialTask { _ in },
         clearWallsTask: SerialTask<Void, Void> = SerialTask {},
         playTask: SerialTask<Action, Void> = SerialTask { _ in },
+        playBestTask: SerialTask<Void, Void> = SerialTask {},
         undoTask: SerialTask<Void, Void> = SerialTask {},
         redoTask: SerialTask<Void, Void> = SerialTask {},
         restartTask: SerialTask<Void, Void> = SerialTask {},
@@ -200,6 +203,7 @@ public final class LevelWorkspaceViewModel {
         self.toggleSolutionTask = toggleSolutionTask
         self.clearWallsTask = clearWallsTask
         self.playTask = playTask
+        self.playBestTask = playBestTask
         self.undoTask = undoTask
         self.redoTask = redoTask
         self.restartTask = restartTask

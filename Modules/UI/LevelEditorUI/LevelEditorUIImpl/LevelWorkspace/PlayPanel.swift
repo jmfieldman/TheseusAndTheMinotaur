@@ -132,6 +132,7 @@ struct PlayPanel: View {
             case "y": viewModel.redoTask.fire()
             case "r": viewModel.restartTask.fire()
             case "h": viewModel.toggleHintTask.fire(!play.showsHint)
+            case "n": viewModel.playBestTask.fire()
             case "p": viewModel.togglePathTask.fire(!play.showsPath)
             default: return .ignored
             }
@@ -152,11 +153,14 @@ struct PlayPanel: View {
                     ToolButton("Hint", symbol: .lightbulbFill, isSelected: play.showsHint, tint: DesignTokens.positive) {
                         viewModel.toggleHintTask.fire(!play.showsHint)
                     }
+                    ToolButton("Best move", symbol: .forwardFrameFill, tint: DesignTokens.positive) {
+                        viewModel.playBestTask.fire()
+                    }
                     ToolButton("Best route", symbol: .pointTopleftDownToPointBottomrightCurvepath, isSelected: play.showsPath, tint: DesignTokens.theseus) {
                         viewModel.togglePathTask.fire(!play.showsPath)
                     }
                 }
-                Text("Click the board, then use arrows or WASD · space waits · Z/Y undo/redo · R restart · H hint · P route")
+                Text("Click the board, then use arrows or WASD · space waits · Z/Y undo/redo · R restart · H hint · N best move · P route")
                     .textStyle(.caption)
                     .fixedSize(horizontal: false, vertical: true)
             }
