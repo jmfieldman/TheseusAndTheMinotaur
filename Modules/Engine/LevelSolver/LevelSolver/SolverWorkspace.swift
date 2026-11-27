@@ -35,6 +35,8 @@ public final class SolverWorkspace: @unchecked Sendable {
     private(set) var width = 0
     /// 1, or 5 when the level has spikes.
     public private(set) var auxCount = 1
+    /// The level last solved (for replaying routes).
+    private(set) var level: CompiledLevel?
 
     var stateCount: Int {
         auxCount * tileCount * tileCount
@@ -112,6 +114,7 @@ public final class SolverWorkspace: @unchecked Sendable {
 
     /// Makes room for `level`.
     func prepare(for level: CompiledLevel) {
+        self.level = level
         tileCount = level.tileCount
         width = level.width
         auxCount = level.hasSpikes ? 5 : 1
@@ -184,23 +187,31 @@ public final class SolverWorkspace: @unchecked Sendable {
     }
 
     /// Totals along the chosen optimal route from `state`. With
-    /// `reachability`, also scans every state reachable from `state` and adds
-    /// the lostness points to the interest (the generator skips that scan
-    /// while comparing Minotaur starts, then adds it for the winner).
-    public func routeStatistics(from state: GameState, weights: InterestWeights, reachability: Bool = true) -> RouteStatistics? {
+    /// `levelWide`, also scans every state reachable from `state` (lostness)
+    /// and replays the route to see which elements it uses (unused elements
+    /// are docked), adjusting the interest. The generator skips that while
+    /// comparing Minotaur starts, then adds it for the winner.
+    public func routeStatistics(from state: GameState, weights: InterestWeights, levelWide: Bool = true) -> RouteStatistics? {
         guard var index = stateIndex(state), dist[index] != Self.unreachable else {
             return nil
         }
 
         var statistics = RouteStatistics(turns: Int(dist[index]), interest: Int(interest[index]))
         let start = index
+        var actions: [Action] = []
         while dist[index] > 0 {
             let action = Int(best[index])
             statistics.add(edgeInfo: edgeInfo[index * 5 + action], choice: choice[index])
+            if levelWide {
+                actions.append(Action(rawValue: UInt8(action)) ?? .wait)
+            }
             index = Int(next[index * 5 + action])
         }
-        if reachability {
-            statistics.addReachability(self.reachability(from: start), weights: weights)
+        if levelWide {
+            statistics.addReachability(reachability(from: start), weights: weights)
+            if let level {
+                statistics.addUsage(ElementUsage.measure(level, start: state, actions: actions), weights: weights)
+            }
         }
         return statistics
     }
@@ -276,6 +287,10 @@ public struct RouteStatistics: Hashable, Sendable {
     public var reachability = Reachability(states: 0, doomed: 0)
     /// Interest from lostness (already included in `interest`).
     public var lostnessPoints = 0
+    /// Which elements the route uses.
+    public var usage = ElementUsage()
+    /// Points taken off for unused elements (already subtracted from `interest`).
+    public var unusedPoints = 0
 
     public init(turns: Int, interest: Int) {
         self.turns = turns
@@ -298,6 +313,12 @@ public struct RouteStatistics: Hashable, Sendable {
             trapOptions += ChoiceInfo.traps(choice)
         }
         add(edgeInfo: info)
+    }
+
+    mutating func addUsage(_ usage: ElementUsage, weights: InterestWeights) {
+        self.usage = usage
+        unusedPoints = weights.unusedPoints(usage)
+        interest -= unusedPoints
     }
 
     mutating func addReachability(_ reachability: Reachability, weights: InterestWeights) {

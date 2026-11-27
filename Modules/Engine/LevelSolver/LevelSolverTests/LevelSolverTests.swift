@@ -242,8 +242,10 @@ struct LevelSolverTests {
             let statistics = solution.statistics
             let weights = table.weights
             let choices = statistics.decisionTurns * weights.decision + statistics.trapOptions * weights.trapOption
-            #expect(interest + choices + statistics.lostnessPoints == statistics.interest)
-            #expect(table.interest(from: state).map { $0 + statistics.lostnessPoints } == statistics.interest)
+            let levelWide = statistics.lostnessPoints - statistics.unusedPoints
+            #expect(interest + choices + levelWide == statistics.interest)
+            #expect(table.interest(from: state).map { $0 + levelWide } == statistics.interest)
+            #expect(statistics.unusedPoints == table.weights.unusedPoints(statistics.usage))
         }
     }
 

@@ -118,6 +118,27 @@ states doomed. At these defaults the choice terms dominate long routes
 (48 × 3 + 21 × 2 is about half the score), so `decision` is the first dial
 to try lowering if levels feel too open.
 
+## Unused elements (added 2026-11-27)
+
+Elements the best route never uses are clutter, so interest is docked for
+each one (the user's proposal, 2026-11-27). Code:
+`Modules/Engine/LevelSolver/LevelSolver/ElementUsage.swift`, which replays
+the route through the rules.
+
+| Element | Used when | Dial (default) |
+|---|---|---|
+| Spike | raised, it blocks or diverts a Minotaur step | `unusedSpike` (6) |
+| Weight plate | someone passes one of its doors while the plate holds it open, or its doors/gates change a Minotaur step (blocked, diverted, let through) | `unusedPlate` (10) |
+
+- Locked elements count too: a layout that makes use of the designer's
+  spike scores better than one that ignores it.
+- Merely stepping on a plate or a spike doesn't count; the element has to
+  change what someone can do.
+- Like lostness, the penalty is computed only for the generator's winning
+  Minotaur start. The Design panel shows "unused elements"; `SolverSummary`
+  stores `unusedSpikes` and `unusedPlates`.
+- Interest can now go below zero for a level full of useless elements.
+
 ## Open points
 
 - "At least 3 options" is a guess; an alternative is to count only

@@ -42,6 +42,12 @@ public struct InterestWeights: Hashable, Codable, Sendable {
     /// Points per 10% of the states reachable from the start that are
     /// doomed (can never win): how easily a player gets lost.
     public var lostness: Int
+    /// Points *taken off* for each spike the best route never uses (it never
+    /// blocks or diverts the Minotaur). See ``ElementUsage``.
+    public var unusedSpike: Int
+    /// Points taken off for each plate the best route never uses (no one
+    /// passes an opened door, and its doors never change a Minotaur step).
+    public var unusedPlate: Int
 
     public init(
         minotaurMoved: Int = 2,
@@ -53,6 +59,8 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         trapOption: Int = 2,
         junctionOptions: Int = 3,
         lostness: Int = 2,
+        unusedSpike: Int = 6,
+        unusedPlate: Int = 10,
     ) {
         self.minotaurMoved = minotaurMoved
         self.minotaurBlockedStep = minotaurBlockedStep
@@ -63,12 +71,14 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         self.trapOption = trapOption
         self.junctionOptions = junctionOptions
         self.lostness = lostness
+        self.unusedSpike = unusedSpike
+        self.unusedPlate = unusedPlate
     }
 
     public static let standard = InterestWeights()
 
     /// Only the Minotaur terms (the scoring before decision terms existed).
-    public static let minotaurOnly = InterestWeights(decision: 0, trapOption: 0, lostness: 0)
+    public static let minotaurOnly = InterestWeights(decision: 0, trapOption: 0, lostness: 0, unusedSpike: 0, unusedPlate: 0)
 
     private enum CodingKeys: String, CodingKey {
         case minotaurMoved
@@ -80,6 +90,8 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         case trapOption
         case junctionOptions
         case lostness
+        case unusedSpike
+        case unusedPlate
     }
 
     public init(from decoder: any Decoder) throws {
@@ -94,6 +106,8 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         self.trapOption = try container.decodeIfPresent(Int.self, forKey: .trapOption) ?? defaults.trapOption
         self.junctionOptions = try container.decodeIfPresent(Int.self, forKey: .junctionOptions) ?? defaults.junctionOptions
         self.lostness = try container.decodeIfPresent(Int.self, forKey: .lostness) ?? defaults.lostness
+        self.unusedSpike = try container.decodeIfPresent(Int.self, forKey: .unusedSpike) ?? defaults.unusedSpike
+        self.unusedPlate = try container.decodeIfPresent(Int.self, forKey: .unusedPlate) ?? defaults.unusedPlate
     }
 
     /// The decision points for a state with packed choice info (see `ChoiceInfo`).
@@ -103,6 +117,11 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         }
 
         return UInt32(max(0, decision + Int(choice & ChoiceInfo.trapMask) * trapOption))
+    }
+
+    /// Points taken off for elements the route never uses.
+    public func unusedPoints(_ usage: ElementUsage) -> Int {
+        max(0, usage.unusedSpikes) * unusedSpike + max(0, usage.unusedPlates) * unusedPlate
     }
 
     /// Lostness points for `doomed` of `reachable` states.

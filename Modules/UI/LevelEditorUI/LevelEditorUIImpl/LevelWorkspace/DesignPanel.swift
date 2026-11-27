@@ -217,6 +217,10 @@ struct DesignPanel: View {
                     StatTile("\(summary.trapOptions)", caption: "trap options")
                     StatTile("\(Int((Double(summary.doomedStates) / Double(max(summary.reachableStates, 1)) * 100).rounded()))%", caption: "reachable doomed")
                     StatTile(summary.reachableStates.formatted(), caption: "reachable states")
+                    if !level.features.plates.isEmpty || !level.features.tiles(with: .spikes).isEmpty {
+                        let unused = summary.unusedSpikes + summary.unusedPlates
+                        StatTile("\(unused)", caption: "unused elements", tint: unused > 0 ? DesignTokens.error : nil)
+                    }
                 }
                 minotaurStarts(analysis)
                 Text("Solved \(analysis.winnableStates.formatted()) of \(analysis.totalStates.formatted()) states in \(analysis.solveMilliseconds.formatted(.number.precision(.fractionLength(1)))) ms")

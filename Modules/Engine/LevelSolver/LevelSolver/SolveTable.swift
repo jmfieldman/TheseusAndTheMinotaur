@@ -101,6 +101,7 @@ public struct SolveTable: Sendable {
         if let start = indexer.index(state) {
             statistics.addReachability(reachability(fromIndex: start), weights: weights)
         }
+        statistics.addUsage(ElementUsage.measure(level, start: state, actions: actions), weights: weights)
         return Solution(start: state, actions: actions, records: records, statistics: statistics)
     }
 
@@ -208,6 +209,8 @@ public extension RouteStatistics {
             trapOptions: trapOptions,
             reachableStates: reachability.states,
             doomedStates: reachability.doomed,
+            unusedSpikes: usage.unusedSpikes,
+            unusedPlates: usage.unusedPlates,
         )
     }
 }

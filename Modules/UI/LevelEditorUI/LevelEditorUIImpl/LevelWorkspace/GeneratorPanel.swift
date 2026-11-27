@@ -19,18 +19,16 @@ struct GeneratorPanel: View {
     var body: some View {
         Panel("Generator", accessory: { runControls }) {
             HStack(alignment: .top, spacing: .l) {
-                // Full height when there's room; scrolls when the design
-                // panel above has grown.
-                ViewThatFits(in: .vertical) {
+                ScrollView(.vertical) {
                     settings
-                    ScrollView(.vertical) { settings }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(width: 560)
                 Divider().overlay(DesignTokens.separator)
                 results
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(width: 196)
             }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private var configuration: GeneratorConfiguration {
@@ -73,47 +71,46 @@ struct GeneratorPanel: View {
 
     // MARK: Settings
 
+    /// Every dial, in titled groups that wrap like text.
     private var settings: some View {
-        Grid(alignment: .leading, horizontalSpacing: .m, verticalSpacing: .xs) {
-            GridRow {
-                Text("Seed").textStyle(.label)
-                HStack(spacing: .xs) {
-                    SeedField(seed: configuration.seed) { seed in update { $0.seed = seed } }
-                    ToolButton("", symbol: .diceFill) {
-                        update { $0.seed = UInt64.random(in: 1 ... 999_999) }
+        VStack(alignment: .leading, spacing: .m) {
+            FlowLayout(spacing: .m, rowSpacing: .m) {
+                DialGroup("Run") {
+                    LabeledDial("seed") {
+                        HStack(spacing: .xs) {
+                            SeedField(seed: configuration.seed) { seed in update { $0.seed = seed } }
+                            ToolButton("", symbol: .diceFill) {
+                                update { $0.seed = UInt64.random(in: 1 ... 999_999) }
+                            }
+                        }
+                    }
+                    LabeledDial("population") {
+                        NumberStepper(value: configuration.populationSize, range: 8 ... 512, step: 8) { value in update { $0.populationSize = value } }
+                    }
+                    LabeledDial("generations") {
+                        NumberStepper(value: configuration.generations, range: 10 ... 5000, step: 10) { value in update { $0.generations = value } }
                     }
                 }
-                Text("Min moves").textStyle(.label)
-                NumberStepper(value: configuration.minTurns + 1, range: 2 ... 200) { moves in update { $0.minTurns = moves - 1 } }
-            }
-            GridRow {
-                Text("Population").textStyle(.label)
-                NumberStepper(value: configuration.populationSize, range: 8 ... 512, step: 8) { value in update { $0.populationSize = value } }
-                Text("Generations").textStyle(.label)
-                NumberStepper(value: configuration.generations, range: 10 ... 5000, step: 10) { value in update { $0.generations = value } }
-            }
-            GridRow {
-                Text("Minotaur active").textStyle(.label)
-                RatioSlider(value: configuration.minMinotaurActiveRatio) { value in update { $0.minMinotaurActiveRatio = value } }
-                Text("Decisions").textStyle(.label)
-                RatioSlider(value: configuration.minDecisionRatio) { value in update { $0.minDecisionRatio = value } }
-            }
-            GridRow {
-                Text("Spikes").textStyle(.label)
-                HStack(spacing: .s) {
+                DialGroup("Filters") {
+                    LabeledDial("min moves") {
+                        NumberStepper(value: configuration.minTurns + 1, range: 2 ... 200) { moves in update { $0.minTurns = moves - 1 } }
+                    }
+                    LabeledDial("Minotaur active") {
+                        RatioSlider(value: configuration.minMinotaurActiveRatio) { value in update { $0.minMinotaurActiveRatio = value } }
+                    }
+                    LabeledDial("decision turns") {
+                        RatioSlider(value: configuration.minDecisionRatio) { value in update { $0.minDecisionRatio = value } }
+                    }
+                }
+                DialGroup("Spikes", note: featureNote(.spikes, limit: configuration.featureLimits.spikes)) {
                     WeightStepper(label: "min", value: configuration.featureLimits.spikes.min) { value in
                         update { $0.featureLimits.spikes = FeatureLimit(min: value, max: max(value, $0.featureLimits.spikes.max)) }
                     }
                     WeightStepper(label: "max", value: configuration.featureLimits.spikes.max) { value in
                         update { $0.featureLimits.spikes = FeatureLimit(min: min(value, $0.featureLimits.spikes.min), max: value) }
                     }
-                    Text(featureNote(.spikes, limit: configuration.featureLimits.spikes)).textStyle(.caption).fixedSize(horizontal: false, vertical: true)
                 }
-                .gridCellColumns(3)
-            }
-            GridRow {
-                Text("Plates").textStyle(.label)
-                HStack(spacing: .s) {
+                DialGroup("Plates", note: featureNote(.plate, limit: configuration.featureLimits.plates)) {
                     WeightStepper(label: "min", value: configuration.featureLimits.plates.min, range: 0 ... 8) { value in
                         update { $0.featureLimits.plates = FeatureLimit(min: value, max: max(value, $0.featureLimits.plates.max)) }
                     }
@@ -127,32 +124,34 @@ struct GeneratorPanel: View {
                         update { $0.plateLinks = FeatureLimit(min: min(value, $0.plateLinks.min), max: value) }
                     }
                     WeightStepper(label: "reach", value: configuration.plateLinkReach, range: 0 ... 8) { value in update { $0.plateLinkReach = value } }
-                    Text(featureNote(.plate, limit: configuration.featureLimits.plates)).textStyle(.caption).fixedSize(horizontal: false, vertical: true)
                 }
-                .gridCellColumns(3)
-            }
-            GridRow {
-                Text("Minotaur interest").textStyle(.label)
-                HStack(spacing: .s) {
+                DialGroup("Minotaur interest") {
                     WeightStepper(label: "moved", value: configuration.weights.minotaurMoved) { value in update { $0.weights.minotaurMoved = value } }
                     WeightStepper(label: "trapped", value: configuration.weights.minotaurBlockedStep) { value in update { $0.weights.minotaurBlockedStep = value } }
                     WeightStepper(label: "wait", value: configuration.weights.wait) { value in update { $0.weights.wait = value } }
                     WeightStepper(label: "spike block", value: configuration.weights.minotaurSpikeBlock) { value in update { $0.weights.minotaurSpikeBlock = value } }
                     WeightStepper(label: "door step", value: configuration.weights.minotaurPlateStep) { value in update { $0.weights.minotaurPlateStep = value } }
-                    WeightStepper(label: "per move", value: configuration.turnBonus) { value in update { $0.turnBonus = value } }
                 }
-                .gridCellColumns(3)
-            }
-            GridRow {
-                Text("Choice interest").textStyle(.label)
-                HStack(spacing: .s) {
+                DialGroup("Choice interest") {
                     WeightStepper(label: "decision", value: configuration.weights.decision) { value in update { $0.weights.decision = value } }
                     WeightStepper(label: "trap option", value: configuration.weights.trapOption) { value in update { $0.weights.trapOption = value } }
                     WeightStepper(label: "lost /10%", value: configuration.weights.lostness) { value in update { $0.weights.lostness = value } }
                     WeightStepper(label: "junction ≥", value: configuration.weights.junctionOptions, range: 2 ... 4) { value in update { $0.weights.junctionOptions = value } }
                 }
-                .gridCellColumns(3)
+                DialGroup("Unused elements (−)") {
+                    WeightStepper(label: "spike", value: configuration.weights.unusedSpike, range: 0 ... 40) { value in update { $0.weights.unusedSpike = value } }
+                    WeightStepper(label: "plate", value: configuration.weights.unusedPlate, range: 0 ... 40) { value in update { $0.weights.unusedPlate = value } }
+                }
+                DialGroup("Length") {
+                    WeightStepper(label: "per move", value: configuration.turnBonus) { value in update { $0.turnBonus = value } }
+                }
             }
+            VStack(alignment: .leading, spacing: .xxs) {
+                Text("Evolves the soft walls, the unlocked spikes and plates (within the limits) and, unless pinned, the Minotaur's start toward the most interesting solvable layouts. Locked walls, openings, tiles and both doors never change; a locked plate keeps all its links, a locked linked edge keeps that link; features never stack.")
+                Text("Interest = Minotaur terms + choice terms + lostness − unused elements. A decision is a turn with at least \(configuration.weights.junctionOptions) ways to move (or where only waiting works) and a wrong option; a trap option survives the turn but can never win. A spike is used when, raised, it blocks or diverts the Minotaur; a plate when someone passes one of its opened doors or its doors change a Minotaur step.")
+            }
+            .textStyle(.caption)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -175,21 +174,18 @@ struct GeneratorPanel: View {
 
     // MARK: Results
 
+    /// A thin vertical strip of candidates, best first.
     @ViewBuilder
     private var results: some View {
         let candidates = viewModel.candidates.value
         if candidates.isEmpty {
-            VStack(alignment: .leading, spacing: .xs) {
-                Text("Evolves the soft walls, the unlocked spikes and plates (within the limits) and, unless pinned, the Minotaur's start toward the most interesting solvable layouts.")
-                    .textStyle(.callout)
-                Text("Locked walls, locked openings, locked tiles and both doors never change. A locked plate keeps all its links; a locked linked edge keeps that link. The generator never stacks two features on one tile.")
-                    .textStyle(.caption)
-                Text("Interest = Minotaur terms + choice terms. A decision is a turn with at least \(configuration.weights.junctionOptions) ways to move (or where only waiting works) and a wrong option. A trap option survives the turn but can never win. Lost scores the share of reachable states that are doomed. Levels below the Decisions share are rejected.")
-                    .textStyle(.caption)
-            }
+            Text("Generated levels appear here, best first.")
+                .textStyle(.caption)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            ScrollView(.horizontal, showsIndicators: true) {
-                HStack(spacing: .m) {
+            ScrollView(.vertical, showsIndicators: true) {
+                VStack(spacing: .s) {
                     ForEach(Array(candidates.enumerated()), id: \.offset) { index, candidate in
                         CandidateCard(
                             index: index,
@@ -200,8 +196,54 @@ struct GeneratorPanel: View {
                         )
                     }
                 }
-                .padding(.bottom, .xs)
+                .padding(.trailing, .xs)
             }
+        }
+    }
+}
+
+/// A titled box of related dials; groups flow and wrap in the settings area.
+private struct DialGroup<Content: View>: View {
+    let title: String
+    let note: String?
+    let content: Content
+
+    init(_ title: String, note: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.note = note
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: .s) {
+            Text(title).textStyle(.label)
+            HStack(alignment: .top, spacing: .s) {
+                content
+            }
+            if let note {
+                Text(note).textStyle(.caption).lineLimit(2)
+            }
+        }
+        .padding(.m)
+        .background(DesignTokens.insetBackground.opacity(0.6), in: .rect(cornerRadius: Radius.control))
+        .fixedSize()
+    }
+}
+
+/// A control with a caption underneath, matching ``WeightStepper``.
+private struct LabeledDial<Control: View>: View {
+    let label: String
+    let control: Control
+
+    init(_ label: String, @ViewBuilder control: () -> Control) {
+        self.label = label
+        self.control = control()
+    }
+
+    var body: some View {
+        VStack(spacing: .xxs) {
+            control
+            Text(label).textStyle(.caption).lineLimit(1).fixedSize()
         }
     }
 }
@@ -216,7 +258,7 @@ private struct CandidateCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: .xs) {
             BoardView(snapshot: BoardSnapshot(level: candidate.level))
-                .frame(width: 150, height: 150)
+                .frame(width: 164, height: 164)
                 .onTapGesture(perform: onPreview)
             HStack(spacing: .xs) {
                 Text("#\(index + 1)").textStyle(.heading)
@@ -231,7 +273,7 @@ private struct CandidateCard: View {
             }
         }
         .padding(.s)
-        .frame(width: 170)
+        .frame(width: 184)
         .background(isPreviewing ? DesignTokens.accentSoft : DesignTokens.raisedBackground, in: .rect(cornerRadius: Radius.control))
     }
 }
@@ -268,8 +310,10 @@ private struct RatioSlider: View {
         HStack(spacing: .xs) {
             Slider(value: Binding(get: { value }, set: { onChange(($0 * 20).rounded() / 20) }), in: 0 ... 1)
                 .tint(DesignTokens.accent)
+                .frame(width: 120)
             Text("≥\(Int(value * 100))%").textStyle(.mono).frame(width: 40)
         }
+        .frame(height: ControlHeight.compact)
     }
 }
 

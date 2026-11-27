@@ -178,6 +178,10 @@ public struct SolverSummary: Hashable, Codable, Sendable {
     public var reachableStates: Int
     /// Reachable states from which Theseus can never win.
     public var doomedStates: Int
+    /// Spikes the best route never uses.
+    public var unusedSpikes: Int
+    /// Weight plates the best route never uses.
+    public var unusedPlates: Int
 
     public init(
         turnsToExit: Int,
@@ -191,6 +195,8 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         trapOptions: Int = 0,
         reachableStates: Int = 0,
         doomedStates: Int = 0,
+        unusedSpikes: Int = 0,
+        unusedPlates: Int = 0,
     ) {
         self.turnsToExit = turnsToExit
         self.moveCount = turnsToExit + 1
@@ -204,6 +210,8 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         self.trapOptions = trapOptions
         self.reachableStates = reachableStates
         self.doomedStates = doomedStates
+        self.unusedSpikes = unusedSpikes
+        self.unusedPlates = unusedPlates
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -219,6 +227,8 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         case trapOptions
         case reachableStates
         case doomedStates
+        case unusedSpikes
+        case unusedPlates
     }
 
     public init(from decoder: any Decoder) throws {
@@ -235,6 +245,8 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         self.trapOptions = try container.decodeIfPresent(Int.self, forKey: .trapOptions) ?? 0
         self.reachableStates = try container.decodeIfPresent(Int.self, forKey: .reachableStates) ?? 0
         self.doomedStates = try container.decodeIfPresent(Int.self, forKey: .doomedStates) ?? 0
+        self.unusedSpikes = try container.decodeIfPresent(Int.self, forKey: .unusedSpikes) ?? 0
+        self.unusedPlates = try container.decodeIfPresent(Int.self, forKey: .unusedPlates) ?? 0
     }
 }
 
