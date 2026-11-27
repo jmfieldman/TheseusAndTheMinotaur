@@ -1,10 +1,13 @@
 ---
 title: Apple-native port
 tags: [tech, plan]
-status: research — no code yet
+status: RealityKit chosen; first game slice built (see game-app)
 ---
 
 # Apple-native port
+
+> **Update 2026-11-27:** RealityKit is chosen, and the first playable
+> iPhone slice exists. See [[game-app]].
 
 **Direction (2026-11-27):** stop the SDL/OpenGL engine and build an
 Apple-only game. The user's working assumption is **SceneKit**. This repo is

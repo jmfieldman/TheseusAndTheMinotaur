@@ -30,16 +30,20 @@ date and reasoning.
 | 2026-11-27 | **Unused elements are penalized**: a spike that never blocks the Minotaur, a plate whose doors no one passes and that never changes a Minotaur step | [[decision-interest#Unused elements (added 2026-11-27)]] |
 | 2026-11-27 | **Weight plates**: down while occupied (Theseus or Minotaur); link interior edges whose wall bit is the rest state (door/gate); doors react before every movement; one plate per edge; never the entrance/exit door. Locked plate locks all its links; a locked linked edge locks that link; the generator manages unlocked plates, links and door/gate states | [[weight-plate]] |
 | 2026-11-27 | Interest also scores **the player's decisions**: decision turns, trap options, lostness, plus a minimum decision share; every term is a Generator-panel dial, defaults tuned by feel | [[decision-interest]] |
+| 2026-11-27 | **RealityKit** renders the game (SceneKit is soft-deprecated); orthographic `OrthographicCameraComponent` through `RealityView` with `.virtual` camera | [[apple-native-port]], [[game-app]] |
+| 2026-11-27 | **iPhone first** (iOS 26 floor, portrait). tvOS comes later; the code keeps it possible (no touch-only logic below the view layer, RealityKit and `GCController` both run on tvOS 26) | [[game-app]] |
+| 2026-11-27 | Game modules register their own injections in the game's bootstrap, so the game never links the editor (the generated `Injection.swift` stays editor-only) | [[game-app]] |
+| 2026-11-27 | iPhone input: on-screen D-pad plus Wait/Undo/Reset buttons, swipes on the board, hardware keyboard in the Simulator. Inputs during animation are buffered (last press wins, fast-forward) | [[game-app]], [[ui-and-input]] |
+| 2026-11-27 | First slice plays levels bundled read-only from `Levels/`; progress storage comes later | [[game-app]] |
 | 2026-11-27 | This repo is the **main hub**; `docs/` is the research wiki | see `CLAUDE.md` |
 | (all versions) | Minotaur rule: horizontal first, greedy, 2 steps, never harmed | [[minotaur-ai]] |
 | (all versions) | Win is deferred until after the Minotaur's reply | [[core-rules]] |
 
 ## Open: platform & tech
 
-- [ ] **SceneKit vs RealityKit.** SceneKit is soft-deprecated (WWDC25).
-  See [[apple-native-port#⚠️ SceneKit status]].
-- [ ] Target platforms: iOS, iPadOS, tvOS, macOS? visionOS?
-- [ ] Minimum OS versions.
+- [x] ~~SceneKit vs RealityKit~~: RealityKit (decided 2026-11-27).
+- [ ] Target platforms beyond iPhone: iPadOS, tvOS (planned), macOS? visionOS?
+- [x] ~~Minimum OS versions~~: iOS 26 (and tvOS 26 when it arrives), matching the package floor.
 
 ## Open: rules
 

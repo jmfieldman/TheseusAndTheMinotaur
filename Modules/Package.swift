@@ -12,9 +12,12 @@ let package = Package(
     products: [
         .library(name: "AppEnvironment", targets: ["AppEnvironment"]),
         .library(name: "BoardDisplay", targets: ["BoardDisplay"]),
+        .library(name: "BoardScene", targets: ["BoardScene"]),
         .library(name: "DesignSystem", targets: ["DesignSystem"]),
         .library(name: "EditorSceneDelegation", targets: ["EditorSceneDelegation"]),
+        .library(name: "GameInput", targets: ["GameInput"]),
         .library(name: "GameRules", targets: ["GameRules"]),
+        .library(name: "GameSceneDelegation", targets: ["GameSceneDelegation"]),
         .library(name: "Injection", targets: ["Injection"]),
         .library(name: "LevelEditorUIImpl", targets: ["LevelEditorUIImpl"]),
         .library(name: "LevelEditorUI", targets: ["LevelEditorUI"]),
@@ -27,6 +30,8 @@ let package = Package(
         .library(name: "LevelLibraryManagerTestHelpers", targets: ["LevelLibraryManagerTestHelpers"]),
         .library(name: "LevelModel", targets: ["LevelModel"]),
         .library(name: "LevelModelTestHelpers", targets: ["LevelModelTestHelpers"]),
+        .library(name: "LevelPlayUIImpl", targets: ["LevelPlayUIImpl"]),
+        .library(name: "LevelPlayUI", targets: ["LevelPlayUI"]),
         .library(name: "LevelSolver", targets: ["LevelSolver"]),
         .library(name: "Logging", targets: ["Logging"]),
     ],
@@ -57,6 +62,30 @@ let package = Package(
             swiftSettings: [.treatAllWarnings(as: .error)],
         ),
         .target(
+            name: "BoardScene",
+            dependencies: [
+                "GameRules",
+                "LevelModel",
+            ],
+            path: "UI/BoardScene/BoardScene",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .testTarget(
+            name: "BoardSceneTests",
+            dependencies: [
+                "BoardScene",
+                "GameRules",
+                "LevelModel",
+                "LevelModelTestHelpers",
+            ],
+            path: "UI/BoardScene/BoardSceneTests",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
             name: "DesignSystem",
             dependencies: [
                 .product(name: "SFSafeSymbols", package: "SFSafeSymbols"),
@@ -81,6 +110,29 @@ let package = Package(
             swiftSettings: [.treatAllWarnings(as: .error)],
         ),
         .target(
+            name: "GameInput",
+            dependencies: [
+                "GameRules",
+                "LevelModel",
+            ],
+            path: "UI/GameInput/GameInput",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .testTarget(
+            name: "GameInputTests",
+            dependencies: [
+                "GameInput",
+                "GameRules",
+                "LevelModel",
+            ],
+            path: "UI/GameInput/GameInputTests",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
             name: "GameRules",
             dependencies: [
                 "LevelModel",
@@ -98,6 +150,22 @@ let package = Package(
                 "LevelModelTestHelpers",
             ],
             path: "Engine/GameRules/GameRulesTests",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "GameSceneDelegation",
+            dependencies: [
+                "AppEnvironment",
+                "LevelLibraryManager",
+                "LevelLibraryManagerImpl",
+                "LevelPlayUI",
+                "LevelPlayUIImpl",
+                "Logging",
+                .product(name: "Inject", package: "Inject"),
+            ],
+            path: "Foundation/GameSceneDelegation",
             exclude: [
             ],
             swiftSettings: [.treatAllWarnings(as: .error)],
@@ -331,6 +399,54 @@ let package = Package(
                 "LevelModelTestHelpers",
             ],
             path: "Engine/LevelModel/LevelModelTests",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "LevelPlayUIImpl",
+            dependencies: [
+                "BoardScene",
+                "GameInput",
+                "GameRules",
+                "LevelLibraryManager",
+                "LevelModel",
+                "LevelPlayUI",
+                "Logging",
+                .product(name: "Inject", package: "Inject"),
+                .product(name: "SFSafeSymbols", package: "SFSafeSymbols"),
+                .product(name: "SwiftAsyncEx", package: "SwiftAsyncEx"),
+                .product(name: "SwiftUIEx", package: "SwiftUIEx"),
+            ],
+            path: "UI/LevelPlayUI/LevelPlayUIImpl",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "LevelPlayUI",
+            dependencies: [
+                .product(name: "Inject", package: "Inject"),
+            ],
+            path: "UI/LevelPlayUI/LevelPlayUI",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .testTarget(
+            name: "LevelPlayUITests",
+            dependencies: [
+                "BoardScene",
+                "GameInput",
+                "GameRules",
+                "LevelLibraryManager",
+                "LevelLibraryManagerTestHelpers",
+                "LevelModel",
+                "LevelModelTestHelpers",
+                "LevelPlayUIImpl",
+                .product(name: "Inject", package: "Inject"),
+            ],
+            path: "UI/LevelPlayUI/LevelPlayUITests",
             exclude: [
             ],
             swiftSettings: [.treatAllWarnings(as: .error)],

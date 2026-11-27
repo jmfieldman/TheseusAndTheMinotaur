@@ -68,6 +68,7 @@ work starts from known ground.
 - [[apple-native-port]]: SceneKit vs RealityKit, proposed structure, port map
 - [[editor-generator-plan]]: the Swift core, solver, editor and generator in phases (phases 1–4 built)
 - Code architecture guide: `docs/engineering/ARCHITECTURE.md`
+- [[game-app]]: the iPhone game (RealityKit board, input, turn playback); tvOS later
 - [[open-questions]]: decisions made and pending
 - [[glossary]]
 

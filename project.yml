@@ -61,7 +61,44 @@ targets:
         CODE_SIGN_IDENTITY[sdk=macosx*]: "-"
         OTHER_SWIFT_FLAGS: -Xcc -Wno-incomplete-umbrella
 
+  # The game (iPhone for now; tvOS later). Plays the levels in Levels/,
+  # bundled read-only. See docs/engineering/game-app.md.
+  Theseus:
+    type: application
+    platform: iOS
+    dependencies:
+      - package: Modules
+        products:
+          - GameSceneDelegation
+    sources:
+      - path: Apps/Game/AppDelegate.swift
+      - path: Apps/Game/SceneDelegate.swift
+      - path: Apps/Game/Assets.xcassets
+      - path: Levels
+        type: folder
+        buildPhase: resources
+    settings:
+      base:
+        INFOPLIST_FILE: Apps/Game/Game-Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: org.fieldman.theseus
+        PRODUCT_NAME: Theseus
+        # No app icon yet.
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+        OTHER_SWIFT_FLAGS: -Xcc -Wno-incomplete-umbrella
+
 schemes:
+  Theseus:
+    build:
+      preActions:
+        - script: |
+            ${WORKSPACE_PATH}/../../bin/scripts/prebuild.sh
+      targets:
+        Theseus: all
+    run:
+      config: Debug
   LevelEditor:
     build:
       preActions:

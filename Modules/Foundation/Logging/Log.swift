@@ -11,6 +11,7 @@ public enum LogContext: String, Sendable, CaseIterable {
     case library
     case generator
     case editor
+    case game
 }
 
 public enum LogLevel: Sendable {
