@@ -266,6 +266,8 @@ public struct RouteStatistics: Hashable, Sendable {
     public var minotaurBlockedSteps = 0
     public var waits = 0
     public var minotaurSpikeBlocks = 0
+    /// Minotaur steps changed by weight-plate doors.
+    public var minotaurPlateSteps = 0
     /// Route turns where the player faced a real choice.
     public var decisionTurns = 0
     /// Trap options passed up at decision turns.
@@ -305,14 +307,15 @@ public struct RouteStatistics: Hashable, Sendable {
     }
 
     mutating func add(edgeInfo info: UInt8) {
-        if info & EdgeInfo.stepsMask != 0 {
+        if info & EdgeInfo.blockedMask != 0b10 {
             minotaurActiveTurns += 1
         }
-        minotaurBlockedSteps += Int((info >> EdgeInfo.blockedShift) & 0b11)
+        minotaurBlockedSteps += Int(info & EdgeInfo.blockedMask)
         if info & EdgeInfo.waitBit != 0 {
             waits += 1
         }
         minotaurSpikeBlocks += Int((info >> EdgeInfo.spikeShift) & 0b11)
+        minotaurPlateSteps += Int((info >> EdgeInfo.plateShift) & 0b11)
     }
 }
 

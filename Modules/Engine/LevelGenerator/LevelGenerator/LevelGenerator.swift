@@ -220,6 +220,10 @@ struct Problem: Sendable {
         let tileB: Int
         let bitB: UInt8
         let edge: Edge
+
+        var linked: PlateTable.LinkedEdge {
+            PlateTable.LinkedEdge(tileA: tileA, bitA: bitA, tileB: tileB, bitB: bitB)
+        }
     }
 
     let base: Level
@@ -227,29 +231,55 @@ struct Problem: Sendable {
     let softEdges: [SoftEdge]
     /// Wall masks with every soft edge open (boundary and locked walls set).
     let fixedMasks: [UInt8]
-    /// Tile feature flags with every generator-managed spike removed (locked
-    /// spikes and tiles the generator can't touch keep theirs).
+    /// Tile feature flags with every generator-managed spike and plate
+    /// removed (locked tiles keep theirs).
     let tileFlags: [UInt8]
-    /// Compact tiles where the generator may place or remove a spike: not
-    /// locked, not a door tile, and holding no other feature (the generator
-    /// never stacks features; `docs/features/feature-locks-and-limits.md`).
+    /// Compact tiles where the generator may place or remove a spike or a
+    /// plate: not locked, not a door tile, and holding no locked or other
+    /// feature (the generator never stacks features;
+    /// `docs/features/feature-locks-and-limits.md`).
     let spikeTiles: [Int]
+    /// `isFreeTile[tile]`: the tile is in `spikeTiles`.
+    let isFreeTile: [Bool]
     /// Genome bit of the first spike tile; edge bits come first.
     let spikeBase: Int
     /// Allowed count of generator-managed spikes.
     let spikeRange: ClosedRange<Int>
+    /// Locked plates: fixed tile, links and rest states.
+    let fixedPlates: [(tile: Int, edges: [PlateTable.LinkedEdge])]
+    /// Unlocked plates with locked links occupy the first genome plate
+    /// slots; they keep their tile and these links.
+    let pinnedLinks: [[Edge]]
+    /// Allowed count of generator-managed plates (pinned ones included).
+    let plateRange: ClosedRange<Int>
+    /// Allowed count of generator-managed links per plate.
+    let linkRange: ClosedRange<Int>
     let baseGenome: Genome
     let entrance: Int
     let exit: Int
     let pinnedMinotaur: Int?
 
+    var pinnedCount: Int {
+        pinnedLinks.count
+    }
+
     init(base: Level, configuration: GeneratorConfiguration) {
         self.base = base
         self.configuration = configuration
+        let width = base.width
+        let features = base.features
+
+        // Edges linked to locked plates are fixed, like locked walls.
+        var fixedLinkEdges = Set<Edge>()
+        for plate in features.plates where features.isLocked(plate) {
+            fixedLinkEdges.formUnion(features.links(of: plate))
+        }
+
         var softEdges: [SoftEdge] = []
+        var softIndex: [Edge: Int] = [:]
         var baseGenome = Genome()
         var openEdges = base.edges
-        for edge in base.edges.interiorEdges where base.edges.lock(edge) == .soft {
+        for edge in base.edges.interiorEdges where base.edges.lock(edge) == .soft && !fixedLinkEdges.contains(edge) {
             guard softEdges.count < Genome.maxBits else {
                 break
             }
@@ -258,44 +288,97 @@ struct Problem: Sendable {
                 baseGenome[softEdges.count] = true
             }
             let neighbor = edge.neighbor
+            softIndex[edge] = softEdges.count
             softEdges.append(SoftEdge(
-                tileA: edge.tile.x + edge.tile.y * base.width,
+                tileA: edge.tile.x + edge.tile.y * width,
                 bitA: edge.side.bit,
-                tileB: neighbor.x + neighbor.y * base.width,
+                tileB: neighbor.x + neighbor.y * width,
                 bitB: edge.side.opposite.bit,
                 edge: edge,
             ))
             openEdges.setWall(edge, false)
         }
-        // Spike tiles follow the edge bits.
+
+        // Free tiles (spike bits follow the edge bits; plates use the same tiles).
         var spikeTiles: [Int] = []
-        var openFeatures = base.features
+        var isFreeTile = [Bool](repeating: false, count: base.width * base.height)
+        var openFeatures = features
         for y in 0 ..< base.height {
             for x in 0 ..< base.width {
                 let tile = Tile(x: x, y: y)
-                let others = base.features[tile].subtracting(.spikes)
-                guard !base.features.isLocked(tile), tile != base.entrance.tile, tile != base.exit.tile, others.isEmpty,
+                let others = features[tile].subtracting([.spikes, .plate])
+                guard !features.isLocked(tile), tile != base.entrance.tile, tile != base.exit.tile, others.isEmpty,
                       softEdges.count + spikeTiles.count < Genome.maxBits
                 else {
                     continue
                 }
 
-                if base.features[tile].contains(.spikes) {
+                if features[tile].contains(.spikes), !features[tile].contains(.plate) {
                     baseGenome[softEdges.count + spikeTiles.count] = true
-                    openFeatures[tile] = []
                 }
-                spikeTiles.append(x + y * base.width)
+                openFeatures[tile] = []
+                isFreeTile[x + y * width] = true
+                spikeTiles.append(x + y * width)
             }
         }
+
+        // Plates: locked ones are fixed; unlocked ones become genes, those
+        // with a locked link pinned in the first slots.
+        var fixedPlates: [(tile: Int, edges: [PlateTable.LinkedEdge])] = []
+        var pinned: [(gene: PlateGene, links: [Edge])] = []
+        var free: [PlateGene] = []
+        for plate in features.plates {
+            let compact = plate.x + plate.y * width
+            if features.isLocked(plate) {
+                fixedPlates.append((compact, features.links(of: plate).map { PlateTable.LinkedEdge($0, width: width) }))
+                continue
+            }
+
+            guard isFreeTile[compact] else {
+                continue
+            }
+
+            var gene = PlateGene()
+            gene.tile = UInt8(compact)
+            var lockedLinks: [Edge] = []
+            for edge in features.links(of: plate) {
+                if let index = softIndex[edge] {
+                    gene.addLink(UInt16(index))
+                } else {
+                    lockedLinks.append(edge)
+                }
+            }
+            if lockedLinks.isEmpty {
+                free.append(gene)
+            } else {
+                pinned.append((gene, lockedLinks))
+            }
+        }
+        let genes = Array((pinned.map(\.gene) + free).prefix(Genome.maxPlates))
+        for (slot, gene) in genes.enumerated() {
+            baseGenome.plates[slot] = gene
+        }
+        baseGenome.plateCount = genes.count
+
         var openLevel = base
         openLevel.edges = openEdges
         openLevel.features = openFeatures
         self.softEdges = softEdges
         self.spikeTiles = spikeTiles
+        self.isFreeTile = isFreeTile
         self.spikeBase = softEdges.count
         let limit = configuration.featureLimits.spikes
         let upper = min(max(limit.max, 0), spikeTiles.count)
         self.spikeRange = min(max(limit.min, 0), upper) ... upper
+        self.fixedPlates = fixedPlates
+        self.pinnedLinks = Array(pinned.map(\.links).prefix(Genome.maxPlates))
+        let pinnedCount = min(pinned.count, Genome.maxPlates)
+        let plates = configuration.featureLimits.plates
+        let plateUpper = max(min(plates.max, Genome.maxPlates, spikeTiles.count), pinnedCount)
+        self.plateRange = min(max(plates.min, pinnedCount), plateUpper) ... plateUpper
+        let links = configuration.plateLinks
+        let linkUpper = min(max(links.max, 0), PlateGene.maxLinks)
+        self.linkRange = min(max(links.min, 0), linkUpper) ... linkUpper
         self.baseGenome = baseGenome
         let compiled = CompiledLevel(openLevel)
         self.fixedMasks = compiled.wallMasks
@@ -320,7 +403,21 @@ struct Problem: Sendable {
         for (offset, tile) in spikeTiles.enumerated() where genome[spikeBase + offset] {
             flags[tile] |= TileFeatures.spikes.rawValue
         }
-        return CompiledLevel(width: base.width, height: base.height, wallMasks: masks, tileFlags: flags, entrance: entrance, exit: exit, minotaurStart: minotaur)
+        var plates: PlateTable?
+        if !fixedPlates.isEmpty || genome.plateCount > 0 {
+            var entries = fixedPlates
+            for slot in 0 ..< genome.plateCount {
+                let gene = genome.plates[slot]
+                var edges = slot < pinnedCount ? pinnedLinks[slot].map { PlateTable.LinkedEdge($0, width: base.width) } : []
+                for index in 0 ..< Int(gene.linkCount) {
+                    edges.append(softEdges[Int(gene.links[index])].linked)
+                }
+                entries.append((Int(gene.tile), edges))
+                flags[Int(gene.tile)] |= TileFeatures.plate.rawValue
+            }
+            plates = PlateTable(tileCount: base.width * base.height, plates: entries)
+        }
+        return CompiledLevel(width: base.width, height: base.height, wallMasks: masks, tileFlags: flags, plates: plates, entrance: entrance, exit: exit, minotaurStart: minotaur)
     }
 
     // MARK: Genome operators
@@ -329,10 +426,21 @@ struct Problem: Sendable {
         (0 ..< spikeTiles.count).count(where: { genome[spikeBase + $0] })
     }
 
-    /// Random walls at the configured density and a random spike count
-    /// within the limits.
+    /// Random walls at the configured density, and random spike and plate
+    /// counts within the limits.
     func randomGenome(rng: inout SplitMix64) -> Genome {
         var genome = Genome.random(bitCount: softEdges.count, density: configuration.initialWallDensity, using: &rng)
+        // Pinned plates are always present.
+        for slot in 0 ..< pinnedCount {
+            genome.plates[slot] = baseGenome.plates[slot]
+        }
+        genome.plateCount = pinnedCount
+        // No draw when the count is fixed, so plate-free runs keep the same
+        // random sequence (and results) as before plates existed.
+        let plateTarget = plateRange.count > 1 ? plateRange.lowerBound + rng.below(plateRange.count) : plateRange.lowerBound
+        while genome.plateCount < plateTarget {
+            addPlate(&genome, rng: &rng)
+        }
         let target = spikeRange.lowerBound + rng.below(spikeRange.count)
         for _ in 0 ..< target {
             addSpike(&genome, rng: &rng)
@@ -340,13 +448,17 @@ struct Problem: Sendable {
         return genome
     }
 
-    /// Flips a few soft walls, and sometimes adds, removes or moves a spike.
+    /// Flips a few soft walls (including plate doors and gates), and
+    /// sometimes adds, removes or moves a spike, a plate or a plate link.
     func mutate(_ genome: inout Genome, rng: inout SplitMix64) {
         if !softEdges.isEmpty {
             let flips = 1 + rng.below(max(configuration.maxMutationFlips, 1))
             for _ in 0 ..< flips {
                 genome.flip(rng.below(softEdges.count))
             }
+        }
+        if plateRange.upperBound > 0, rng.unit() < 0.5 {
+            mutatePlates(&genome, rng: &rng)
         }
         guard spikeRange.upperBound > 0, rng.unit() < 0.5 else {
             return
@@ -366,25 +478,210 @@ struct Problem: Sendable {
         }
     }
 
-    /// Brings the spike count back inside the limits (crossover can push it
-    /// out), adding or removing at random.
+    private func mutatePlates(_ genome: inout Genome, rng: inout SplitMix64) {
+        let movable = genome.plateCount - pinnedCount
+        switch rng.below(6) {
+        case 0 where genome.plateCount < plateRange.upperBound:
+            addPlate(&genome, rng: &rng)
+
+        case 1 where genome.plateCount > plateRange.lowerBound && movable > 0:
+            removePlate(&genome, slot: pinnedCount + rng.below(movable))
+
+        case 2 where movable > 0:
+            // Move: links out of reach are dropped and topped up by repair.
+            if let tile = randomFreePlateTile(genome, rng: &rng) {
+                genome.plates[pinnedCount + rng.below(movable)].tile = UInt8(tile)
+            }
+
+        case 3 where genome.plateCount > 0:
+            let slot = rng.below(genome.plateCount)
+            addLink(&genome, slot: slot, rng: &rng)
+
+        case 4 where genome.plateCount > 0:
+            let slot = rng.below(genome.plateCount)
+            if genome.plates[slot].linkCount > 0 {
+                genome.plates[slot].removeLink(at: rng.below(Int(genome.plates[slot].linkCount)))
+            }
+
+        default:
+            guard genome.plateCount > 0 else {
+                return
+            }
+
+            let slot = rng.below(genome.plateCount)
+            if genome.plates[slot].linkCount > 0 {
+                genome.plates[slot].removeLink(at: rng.below(Int(genome.plates[slot].linkCount)))
+                addLink(&genome, slot: slot, rng: &rng)
+            }
+        }
+    }
+
+    /// Restores every invariant crossover and mutation can break: plates on
+    /// free, distinct tiles; links within reach and on one plate each;
+    /// plate, link and spike counts within the limits; no spike under a plate.
     func repair(_ genome: inout Genome, rng: inout SplitMix64) {
+        if plateRange.upperBound > 0 || genome.plateCount > 0 {
+            repairPlates(&genome, rng: &rng)
+        }
+        repairSpikes(&genome, rng: &rng)
+    }
+
+    private func repairPlates(_ genome: inout Genome, rng: inout SplitMix64) {
+        // Plates on free, distinct tiles (pinned slots keep their tile).
+        for slot in 0 ..< pinnedCount {
+            genome.plates[slot].tile = baseGenome.plates[slot].tile
+        }
+        if genome.plateCount < pinnedCount {
+            for slot in genome.plateCount ..< pinnedCount {
+                genome.plates[slot] = baseGenome.plates[slot]
+            }
+            genome.plateCount = pinnedCount
+        }
+        var slot = pinnedCount
+        while slot < genome.plateCount {
+            let tile = Int(genome.plates[slot].tile)
+            let clash = (0 ..< slot).contains { Int(genome.plates[$0].tile) == tile }
+            if !isFreeTile[tile] || clash {
+                removePlate(&genome, slot: slot)
+            } else {
+                slot += 1
+            }
+        }
+
+        // Links within reach, each on one plate.
+        var used = [Bool](repeating: false, count: softEdges.count)
+        for slot in 0 ..< genome.plateCount {
+            var index = 0
+            while index < Int(genome.plates[slot].linkCount) {
+                let link = Int(genome.plates[slot].links[index])
+                if link >= softEdges.count || used[link] || !inReach(link, of: Int(genome.plates[slot].tile)) {
+                    genome.plates[slot].removeLink(at: index)
+                } else {
+                    used[link] = true
+                    index += 1
+                }
+            }
+        }
+
+        // Counts.
+        while genome.plateCount > plateRange.upperBound, genome.plateCount > pinnedCount {
+            removePlate(&genome, slot: pinnedCount + rng.below(genome.plateCount - pinnedCount))
+        }
+        while genome.plateCount < plateRange.lowerBound {
+            guard addPlate(&genome, rng: &rng) else {
+                break
+            }
+        }
+        for slot in 0 ..< genome.plateCount {
+            while Int(genome.plates[slot].linkCount) > linkRange.upperBound {
+                genome.plates[slot].removeLink(at: rng.below(Int(genome.plates[slot].linkCount)))
+            }
+            while Int(genome.plates[slot].linkCount) < linkRange.lowerBound {
+                guard addLink(&genome, slot: slot, rng: &rng) else {
+                    break
+                }
+            }
+        }
+    }
+
+    private func repairSpikes(_ genome: inout Genome, rng: inout SplitMix64) {
+        // Spikes: never under a plate, and within the limits.
+        for slot in 0 ..< genome.plateCount {
+            if let offset = spikeTiles.firstIndex(of: Int(genome.plates[slot].tile)) {
+                genome[spikeBase + offset] = false
+            }
+        }
         var count = spikeCount(genome)
         while count > spikeRange.upperBound {
             removeSpike(&genome, rng: &rng)
             count -= 1
         }
         while count < spikeRange.lowerBound {
-            addSpike(&genome, rng: &rng)
+            guard addSpike(&genome, rng: &rng) else {
+                break
+            }
+
             count += 1
         }
     }
 
-    private func addSpike(_ genome: inout Genome, rng: inout SplitMix64) {
-        let free = (0 ..< spikeTiles.count).filter { !genome[spikeBase + $0] }
-        if !free.isEmpty {
-            genome[spikeBase + free[rng.below(free.count)]] = true
+    /// Whether soft edge `link` is within the link reach of `tile`.
+    private func inReach(_ link: Int, of tile: Int) -> Bool {
+        let soft = softEdges[link]
+        let width = base.width
+        let x = tile % width, y = tile / width
+        let distanceA = abs(soft.tileA % width - x) + abs(soft.tileA / width - y)
+        let distanceB = abs(soft.tileB % width - x) + abs(soft.tileB / width - y)
+        return min(distanceA, distanceB) <= max(configuration.plateLinkReach, 0)
+    }
+
+    private func plateTiles(_ genome: Genome) -> Set<Int> {
+        Set((0 ..< genome.plateCount).map { Int(genome.plates[$0].tile) })
+    }
+
+    private func randomFreePlateTile(_ genome: Genome, rng: inout SplitMix64) -> Int? {
+        let taken = plateTiles(genome)
+        let free = spikeTiles.enumerated().filter { !taken.contains($0.element) && !genome[spikeBase + $0.offset] }.map(\.element)
+        return free.isEmpty ? nil : free[rng.below(free.count)]
+    }
+
+    @discardableResult
+    private func addPlate(_ genome: inout Genome, rng: inout SplitMix64) -> Bool {
+        guard genome.plateCount < Genome.maxPlates, let tile = randomFreePlateTile(genome, rng: &rng) else {
+            return false
         }
+
+        var gene = PlateGene()
+        gene.tile = UInt8(tile)
+        genome.plates[genome.plateCount] = gene
+        genome.plateCount += 1
+        let target = linkRange.lowerBound + rng.below(linkRange.count)
+        for _ in 0 ..< target {
+            addLink(&genome, slot: genome.plateCount - 1, rng: &rng)
+        }
+        return true
+    }
+
+    private func removePlate(_ genome: inout Genome, slot: Int) {
+        for index in slot ..< genome.plateCount - 1 {
+            genome.plates[index] = genome.plates[index + 1]
+        }
+        genome.plateCount -= 1
+    }
+
+    /// Links a random soft edge within reach that no plate uses yet.
+    @discardableResult
+    private func addLink(_ genome: inout Genome, slot: Int, rng: inout SplitMix64) -> Bool {
+        guard Int(genome.plates[slot].linkCount) < PlateGene.maxLinks else {
+            return false
+        }
+
+        let tile = Int(genome.plates[slot].tile)
+        var candidates: [Int] = []
+        for link in 0 ..< softEdges.count where inReach(link, of: tile) {
+            let taken = (0 ..< genome.plateCount).contains { genome.plates[$0].hasLink(UInt16(link)) }
+            if !taken {
+                candidates.append(link)
+            }
+        }
+        guard !candidates.isEmpty else {
+            return false
+        }
+
+        genome.plates[slot].addLink(UInt16(candidates[rng.below(candidates.count)]))
+        return true
+    }
+
+    @discardableResult
+    private func addSpike(_ genome: inout Genome, rng: inout SplitMix64) -> Bool {
+        let taken = plateTiles(genome)
+        let free = (0 ..< spikeTiles.count).filter { !genome[spikeBase + $0] && !taken.contains(spikeTiles[$0]) }
+        guard !free.isEmpty else {
+            return false
+        }
+
+        genome[spikeBase + free[rng.below(free.count)]] = true
+        return true
     }
 
     private func removeSpike(_ genome: inout Genome, rng: inout SplitMix64) {
@@ -484,6 +781,24 @@ struct Problem: Sendable {
                 level.features[position].insert(.spikes)
             } else {
                 level.features[position].remove(.spikes)
+            }
+        }
+        // Plates: unlocked ones are replaced by the genes (removing a plate
+        // removes its links); pinned genes get their locked links back.
+        for plate in base.features.plates where !base.features.isLocked(plate) {
+            level.features[plate].remove(.plate)
+        }
+        let genome = candidate.genome
+        for slot in 0 ..< genome.plateCount {
+            let gene = genome.plates[slot]
+            let tile = Tile(x: Int(gene.tile) % base.width, y: Int(gene.tile) / base.width)
+            level.features[tile].insert(.plate)
+            let pinned = slot < pinnedCount ? pinnedLinks[slot] : []
+            for edge in pinned {
+                level.features.setLink(edge, to: tile)
+            }
+            for index in 0 ..< Int(gene.linkCount) {
+                level.features.setLink(softEdges[Int(gene.links[index])].edge, to: tile)
             }
         }
         level.minotaurStart = Tile(x: candidate.minotaur % base.width, y: candidate.minotaur / base.width)

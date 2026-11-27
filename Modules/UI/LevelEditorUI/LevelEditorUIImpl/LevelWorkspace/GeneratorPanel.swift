@@ -7,6 +7,7 @@ import BoardDisplay
 import DesignSystem
 import LevelGenerationManager
 import LevelGenerator
+import LevelModel
 import LevelSolver
 import SFSafeSymbols
 import SwiftUI
@@ -106,7 +107,27 @@ struct GeneratorPanel: View {
                     WeightStepper(label: "max", value: configuration.featureLimits.spikes.max) { value in
                         update { $0.featureLimits.spikes = FeatureLimit(min: min(value, $0.featureLimits.spikes.min), max: value) }
                     }
-                    Text(spikeNote).textStyle(.caption).fixedSize(horizontal: false, vertical: true)
+                    Text(featureNote(.spikes, limit: configuration.featureLimits.spikes)).textStyle(.caption).fixedSize(horizontal: false, vertical: true)
+                }
+                .gridCellColumns(3)
+            }
+            GridRow {
+                Text("Plates").textStyle(.label)
+                HStack(spacing: .s) {
+                    WeightStepper(label: "min", value: configuration.featureLimits.plates.min, range: 0 ... 8) { value in
+                        update { $0.featureLimits.plates = FeatureLimit(min: value, max: max(value, $0.featureLimits.plates.max)) }
+                    }
+                    WeightStepper(label: "max", value: configuration.featureLimits.plates.max, range: 0 ... 8) { value in
+                        update { $0.featureLimits.plates = FeatureLimit(min: min(value, $0.featureLimits.plates.min), max: value) }
+                    }
+                    WeightStepper(label: "links min", value: configuration.plateLinks.min, range: 0 ... 4) { value in
+                        update { $0.plateLinks = FeatureLimit(min: value, max: max(value, $0.plateLinks.max)) }
+                    }
+                    WeightStepper(label: "links max", value: configuration.plateLinks.max, range: 0 ... 4) { value in
+                        update { $0.plateLinks = FeatureLimit(min: min(value, $0.plateLinks.min), max: value) }
+                    }
+                    WeightStepper(label: "reach", value: configuration.plateLinkReach, range: 0 ... 8) { value in update { $0.plateLinkReach = value } }
+                    Text(featureNote(.plate, limit: configuration.featureLimits.plates)).textStyle(.caption).fixedSize(horizontal: false, vertical: true)
                 }
                 .gridCellColumns(3)
             }
@@ -117,6 +138,7 @@ struct GeneratorPanel: View {
                     WeightStepper(label: "trapped", value: configuration.weights.minotaurBlockedStep) { value in update { $0.weights.minotaurBlockedStep = value } }
                     WeightStepper(label: "wait", value: configuration.weights.wait) { value in update { $0.weights.wait = value } }
                     WeightStepper(label: "spike block", value: configuration.weights.minotaurSpikeBlock) { value in update { $0.weights.minotaurSpikeBlock = value } }
+                    WeightStepper(label: "door step", value: configuration.weights.minotaurPlateStep) { value in update { $0.weights.minotaurPlateStep = value } }
                     WeightStepper(label: "per move", value: configuration.turnBonus) { value in update { $0.turnBonus = value } }
                 }
                 .gridCellColumns(3)
@@ -134,13 +156,12 @@ struct GeneratorPanel: View {
         }
     }
 
-    /// Explains what the generator will do with the draft's spikes.
-    private var spikeNote: String {
+    /// Explains what the generator will do with the draft's features of one kind.
+    private func featureNote(_ kind: TileFeatures, limit: FeatureLimit) -> String {
         let level = viewModel.draft.value
-        let spikes = level.features.tiles(with: .spikes)
-        let locked = spikes.count(where: { level.features.isLocked($0) })
-        let unlocked = spikes.count - locked
-        let limit = configuration.featureLimits.spikes
+        let tiles = level.features.tiles(with: kind)
+        let locked = tiles.count(where: { level.features.isLocked($0) })
+        let unlocked = tiles.count - locked
         var parts: [String] = []
         if locked > 0 {
             parts.append("\(locked) locked kept")
@@ -159,9 +180,9 @@ struct GeneratorPanel: View {
         let candidates = viewModel.candidates.value
         if candidates.isEmpty {
             VStack(alignment: .leading, spacing: .xs) {
-                Text("Evolves the soft walls, the unlocked spikes (within the limits) and, unless pinned, the Minotaur's start toward the most interesting solvable layouts.")
+                Text("Evolves the soft walls, the unlocked spikes and plates (within the limits) and, unless pinned, the Minotaur's start toward the most interesting solvable layouts.")
                     .textStyle(.callout)
-                Text("Locked walls, locked openings, locked tiles and both doors never change. The generator never stacks two features on one tile.")
+                Text("Locked walls, locked openings, locked tiles and both doors never change. A locked plate keeps all its links; a locked linked edge keeps that link. The generator never stacks two features on one tile.")
                     .textStyle(.caption)
                 Text("Interest = Minotaur terms + choice terms. A decision is a turn with at least \(configuration.weights.junctionOptions) ways to move (or where only waiting works) and a wrong option. A trap option survives the turn but can never win. Lost scores the share of reachable states that are doomed. Levels below the Decisions share are rejected.")
                     .textStyle(.caption)

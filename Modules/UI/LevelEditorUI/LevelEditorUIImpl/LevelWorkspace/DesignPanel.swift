@@ -104,6 +104,9 @@ struct DesignPanel: View {
     private var board: some View {
         let level = viewModel.designLevel.value
         var snapshot = BoardSnapshot(level: level, showsLocks: true)
+        if viewModel.tool.value == .plates, !isPreviewing {
+            snapshot.selectedPlate = viewModel.selectedPlate.value
+        }
         if viewModel.showsSolutionOnDesign.value, !isPreviewing {
             snapshot.theseusPath = viewModel.analysis.value.theseusPath
             snapshot.minotaurPath = viewModel.analysis.value.minotaurPath
@@ -146,6 +149,7 @@ struct DesignPanel: View {
         case (.walls, .edge(_, _, false)), (.locks, .edge(_, _, false)), (.locks, .tile): return hover
         case (.entrance, .edge(_, _, true)), (.exit, .edge(_, _, true)): return hover
         case (.minotaur, _), (.spikes, _): return .tile(hover.tile)
+        case (.plates, .edge(_, _, false)), (.plates, .tile): return hover
         default: return nil
         }
     }
@@ -202,6 +206,9 @@ struct DesignPanel: View {
                     StatTile("\(summary.waits)", caption: "waits")
                     if !level.features.tiles(with: .spikes).isEmpty {
                         StatTile("\(summary.minotaurSpikeBlocks)", caption: "spike blocks", tint: DesignTokens.error)
+                    }
+                    if !level.features.plates.isEmpty {
+                        StatTile("\(summary.minotaurPlateSteps)", caption: "door steps", tint: DesignTokens.plate)
                     }
                 }
                 HStack(spacing: .s) {
@@ -309,6 +316,7 @@ extension EditTool {
         case .walls: .squareGrid3x3
         case .locks: .lockFill
         case .spikes: .triangleFill
+        case .plates: .insetFilledSquare
         case .entrance: .arrowRightToLine
         case .exit: .doorLeftHandOpen
         case .minotaur: .pawprintFill
@@ -320,6 +328,7 @@ extension EditTool {
         case .walls: DesignTokens.accent
         case .locks: DesignTokens.warning
         case .spikes: DesignTokens.error
+        case .plates: DesignTokens.plate
         case .entrance: DesignTokens.theseus
         case .exit: DesignTokens.warning
         case .minotaur: DesignTokens.minotaur

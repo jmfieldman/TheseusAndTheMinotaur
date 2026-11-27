@@ -1,7 +1,7 @@
 ---
 title: Feature locks & generator limits
 tags: [features, generator, editor, design]
-status: implemented for spikes 2026-11-27; multi-tile design proposed
+status: implemented for spikes and weight plates 2026-11-27; multi-tile design proposed
 ---
 
 # Feature locks & generator limits
@@ -47,6 +47,16 @@ Generator, per kind:
   restores the count to `min … max` by removing or adding at random. This
   keeps every candidate legal without special crossover operators.
 - **Diversity** counts feature bits too.
+
+## Weight plates (implemented 2026-11-27)
+
+Plates are a single tile plus links to edges, so they got a small instance
+form early: the genome carries up to 8 plate genes (tile + links). A
+**locked plate** keeps its tile, links and their rest states; a **locked
+linked edge** keeps that one link (and pins the plate's tile); everything
+else about unlocked plates belongs to the generator within
+`featureLimits.plates`, `plateLinks` and `plateLinkReach`. See
+[[weight-plate]].
 
 ## Multi-tile features (proposed; not built)
 

@@ -30,6 +30,14 @@ public struct BoardSnapshot: Equatable, Sendable {
     /// Tiles whose features the generator may not change (drawn when
     /// `showsLocks`).
     public var lockedTiles: [Tile]
+    /// Weight plates, in tint order.
+    public var plates: [Tile]
+    /// Each plate's linked edges. `edges` holds their current state.
+    public var plateLinks: [PlateLink]
+    /// Plates someone stands on (drawn sunk).
+    public var pressedPlates: Set<Tile>
+    /// The plate the plate tool is linking to (drawn with a ring).
+    public var selectedPlate: Tile?
 
     public init(
         edges: EdgeGrid,
@@ -46,6 +54,10 @@ public struct BoardSnapshot: Equatable, Sendable {
         spikes: [Tile] = [],
         raisedSpike: Tile? = nil,
         lockedTiles: [Tile] = [],
+        plates: [Tile] = [],
+        plateLinks: [PlateLink] = [],
+        pressedPlates: Set<Tile> = [],
+        selectedPlate: Tile? = nil,
     ) {
         self.edges = edges
         self.entrance = entrance
@@ -61,6 +73,10 @@ public struct BoardSnapshot: Equatable, Sendable {
         self.spikes = spikes
         self.raisedSpike = raisedSpike
         self.lockedTiles = lockedTiles
+        self.plates = plates
+        self.plateLinks = plateLinks
+        self.pressedPlates = pressedPlates
+        self.selectedPlate = selectedPlate
     }
 
     /// A snapshot of a level at its starting position.
@@ -75,7 +91,24 @@ public struct BoardSnapshot: Equatable, Sendable {
             showsLocks: showsLocks,
             spikes: level.features.tiles(with: .spikes),
             lockedTiles: level.features.lockedTiles,
+            plates: level.features.plates,
+            plateLinks: level.features.links,
         )
+    }
+
+    /// Presses the plates under the actors (as the rules do) and flips
+    /// their linked edges, so `edges` shows the doors as they are now.
+    public mutating func pressPlates() {
+        let occupied = Set([theseus, minotaur].compactMap(\.self))
+        pressedPlates = Set(plates.filter { occupied.contains($0) })
+        for link in plateLinks where pressedPlates.contains(link.plate) {
+            edges.setWall(link.edge, !edges.hasWall(link.edge))
+        }
+    }
+
+    /// The tint index of the plate on `tile`.
+    public func plateIndex(_ tile: Tile) -> Int? {
+        plates.firstIndex(of: tile)
     }
 
     public var width: Int {

@@ -18,6 +18,7 @@ public enum LevelIssue: Hashable, Sendable, CustomStringConvertible {
     case featureOnEntrance
     case featureOnExit
     case featureGridMismatch
+    case tooManyPlates(Int)
 
     public var description: String {
         switch self {
@@ -36,11 +37,16 @@ public enum LevelIssue: Hashable, Sendable, CustomStringConvertible {
         case .featureOnEntrance: "The entrance tile can't hold spikes or other features"
         case .featureOnExit: "The exit tile can't hold spikes or other features"
         case .featureGridMismatch: "The feature grid doesn't match the board size"
+        case let .tooManyPlates(count): "\(count) weight plates; at most \(Level.maxPlates) are allowed"
         }
     }
 }
 
 public extension Level {
+    /// The most weight plates a level may have (the rules engine indexes
+    /// them in a byte table).
+    static let maxPlates = 32
+
     /// Every rule the level breaks; empty when the level is playable.
     var issues: [LevelIssue] {
         var issues: [LevelIssue] = []
@@ -81,6 +87,10 @@ public extension Level {
             }
             if !features[exit.tile].isEmpty {
                 issues.append(.featureOnExit)
+            }
+            let plates = features.plates.count
+            if plates > Self.maxPlates {
+                issues.append(.tooManyPlates(plates))
             }
         }
         return issues

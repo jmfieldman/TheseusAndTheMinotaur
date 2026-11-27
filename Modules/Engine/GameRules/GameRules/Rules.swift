@@ -76,6 +76,9 @@ public struct TurnRecord: Hashable, Sendable {
     public let minotaurBlockedSteps: UInt8
     /// Minotaur steps that raised spikes blocked or diverted.
     public let minotaurSpikeBlocks: UInt8
+    /// Minotaur steps that weight-plate doors or gates changed (blocked,
+    /// diverted, or let through).
+    public let minotaurPlateSteps: UInt8
     /// The raised spike before the turn (lowered this turn), or -1.
     public let spikeBefore: Int16
     /// The raised spike after the turn, or -1.
@@ -92,6 +95,7 @@ public struct TurnRecord: Hashable, Sendable {
         minotaurSteps: UInt8,
         minotaurBlockedSteps: UInt8,
         minotaurSpikeBlocks: UInt8 = 0,
+        minotaurPlateSteps: UInt8 = 0,
         spikeBefore: Int16 = -1,
         spikeAfter: Int16 = -1,
         status: GameStatus,
@@ -105,6 +109,7 @@ public struct TurnRecord: Hashable, Sendable {
         self.minotaurSteps = minotaurSteps
         self.minotaurBlockedSteps = minotaurBlockedSteps
         self.minotaurSpikeBlocks = minotaurSpikeBlocks
+        self.minotaurPlateSteps = minotaurPlateSteps
         self.spikeBefore = spikeBefore
         self.spikeAfter = spikeAfter
         self.status = status
@@ -124,9 +129,12 @@ public enum StepResult: Hashable, Sendable {
     case turn(GameState, TurnRecord)
 }
 
-/// The Minotaur's reply to Theseus's position, packed for table storage:
-/// bits 0–7 the Minotaur's new tile, bit 8 capture, bits 9–10 steps taken,
-/// bits 11–12 steps forfeited, bits 13–14 steps blocked or diverted by spikes.
+/// The Minotaur's reply to Theseus's position, packed into 16 bits for
+/// table storage: bits 0–7 the Minotaur's new tile, bit 8 capture, bits
+/// 9–10 the steps forfeited (or, on a capture, the steps taken), bits 11–12
+/// steps blocked or diverted by spikes, bits 13–14 steps changed by
+/// weight-plate doors. Without a capture both steps are always tried, so
+/// steps taken = 2 − forfeited; with one he forfeits none.
 public struct MinotaurReply: Hashable, Sendable {
     public let raw: UInt16
 
@@ -136,8 +144,9 @@ public struct MinotaurReply: Hashable, Sendable {
     }
 
     @inlinable
-    public init(minotaur: Int, captured: Bool, steps: Int, blockedSteps: Int, spikeBlocks: Int = 0) {
-        self.raw = UInt16(minotaur) | (captured ? 0x100 : 0) | UInt16(steps << 9) | UInt16(blockedSteps << 11) | UInt16(spikeBlocks << 13)
+    public init(minotaur: Int, captured: Bool, steps: Int, blockedSteps: Int, spikeBlocks: Int = 0, plateSteps: Int = 0) {
+        let counted = captured ? steps : blockedSteps
+        self.raw = UInt16(minotaur) | (captured ? 0x100 : 0) | UInt16(counted << 9) | UInt16(spikeBlocks << 11) | UInt16(plateSteps << 13)
     }
 
     @inlinable public var minotaur: Int {
@@ -149,14 +158,19 @@ public struct MinotaurReply: Hashable, Sendable {
     }
 
     @inlinable public var steps: Int {
-        Int((raw >> 9) & 0b11)
+        let counted = Int((raw >> 9) & 0b11)
+        return captured ? counted : 2 - counted
     }
 
     @inlinable public var blockedSteps: Int {
-        Int((raw >> 11) & 0b11)
+        captured ? 0 : Int((raw >> 9) & 0b11)
     }
 
     @inlinable public var spikeBlocks: Int {
+        Int((raw >> 11) & 0b11)
+    }
+
+    @inlinable public var plateSteps: Int {
         Int((raw >> 13) & 0b11)
     }
 }
@@ -178,21 +192,31 @@ public extension CompiledLevel {
     }
 
     /// Where Theseus would land moving `direction` from `tile`, or `nil` if a
-    /// wall (or the boundary) blocks him. Ignores spikes.
+    /// wall (or the boundary) blocks him. Ignores spikes, and plates (see
+    /// ``theseusMove(from:_:minotaur:)``).
     @inlinable
     func theseusMove(from tile: Int, _ direction: Direction) -> Int? {
         wallMasks[tile] & direction.bit == 0 ? tile + offset(direction) : nil
     }
 
-    /// Where Theseus lands taking `action` from `tile` while `raisedSpike`
-    /// is up (-1 for none), or `nil` if a wall or the raised spike blocks him.
+    /// Where Theseus would land moving `direction` from `tile` with the
+    /// Minotaur on `minotaur` (plates under either of them flip their
+    /// doors), or `nil` if a wall blocks him. Ignores spikes.
     @inlinable
-    func theseusLanding(from tile: Int, _ action: Action, raisedSpike: Int) -> Int? {
+    func theseusMove(from tile: Int, _ direction: Direction, minotaur: Int) -> Int? {
+        wallMask(tile, theseus: tile, minotaur: minotaur) & direction.bit == 0 ? tile + offset(direction) : nil
+    }
+
+    /// Where Theseus lands taking `action` from `tile` while `raisedSpike`
+    /// is up (-1 for none) and the Minotaur stands on `minotaur`, or `nil`
+    /// if a wall, a plate door or the raised spike blocks him.
+    @inlinable
+    func theseusLanding(from tile: Int, _ action: Action, raisedSpike: Int, minotaur: Int) -> Int? {
         guard let direction = action.direction else {
             return tile
         }
 
-        guard let landed = theseusMove(from: tile, direction), landed != raisedSpike else {
+        guard let landed = theseusMove(from: tile, direction, minotaur: minotaur), landed != raisedSpike else {
             return nil
         }
 
@@ -208,10 +232,16 @@ public extension CompiledLevel {
 
     /// One Minotaur step: toward Theseus's column if the way is open, else
     /// toward his row, else nowhere. `blocked` is a tile he can't enter
-    /// (raised spikes; -1 for none). Returns his tile afterward.
+    /// (raised spikes; -1 for none). Walls include the doors of plates the
+    /// two of them stand on right now. Returns his tile afterward.
     @inlinable
     func minotaurStep(minotaur: Int, theseus: Int, blocked: Int = -1) -> Int {
-        let mask = wallMasks[minotaur]
+        minotaurStep(minotaur: minotaur, theseus: theseus, blocked: blocked, mask: wallMask(minotaur, theseus: theseus, minotaur: minotaur))
+    }
+
+    /// One Minotaur step against an explicit wall `mask` for his tile.
+    @inlinable @inline(__always)
+    func minotaurStep(minotaur: Int, theseus: Int, blocked: Int, mask: UInt8) -> Int {
         let mx = columns[minotaur], tx = columns[theseus]
         if tx < mx, mask & Direction.west.bit == 0, minotaur - 1 != blocked {
             return minotaur - 1
@@ -231,16 +261,23 @@ public extension CompiledLevel {
 
     /// The Minotaur's full two-step reply to Theseus standing on `theseus`,
     /// with `blocked` (raised spikes) impassable. Stops early on capture.
-    @inlinable
+    @inlinable @inline(__always)
     func minotaurReply(minotaur: Int, theseus: Int, blocked: Int = -1) -> MinotaurReply {
         var current = minotaur
         var steps = 0
         var forfeited = 0
         var spikeBlocks = 0
+        var plateSteps = 0
+        // Plate-free levels (most of them) skip the door bookkeeping.
+        let hasPlates = plates.count > 0
         for _ in 0 ..< 2 {
-            let next = minotaurStep(minotaur: current, theseus: theseus, blocked: blocked)
-            if blocked >= 0, next != minotaurStep(minotaur: current, theseus: theseus) {
+            let mask = hasPlates ? wallMask(current, theseus: theseus, minotaur: current) : wallMasks[current]
+            let next = minotaurStep(minotaur: current, theseus: theseus, blocked: blocked, mask: mask)
+            if blocked >= 0, next != minotaurStep(minotaur: current, theseus: theseus, blocked: -1, mask: mask) {
                 spikeBlocks += 1
+            }
+            if hasPlates, mask != wallMasks[current], next != minotaurStep(minotaur: current, theseus: theseus, blocked: blocked, mask: wallMasks[current]) {
+                plateSteps += 1
             }
             if next == current {
                 forfeited += 1
@@ -248,32 +285,33 @@ public extension CompiledLevel {
                 steps += 1
                 current = next
                 if current == theseus {
-                    return MinotaurReply(minotaur: current, captured: true, steps: steps, blockedSteps: forfeited, spikeBlocks: spikeBlocks)
+                    return MinotaurReply(minotaur: current, captured: true, steps: steps, blockedSteps: forfeited, spikeBlocks: spikeBlocks, plateSteps: plateSteps)
                 }
             }
         }
-        return MinotaurReply(minotaur: current, captured: false, steps: steps, blockedSteps: forfeited, spikeBlocks: spikeBlocks)
+        return MinotaurReply(minotaur: current, captured: false, steps: steps, blockedSteps: forfeited, spikeBlocks: spikeBlocks, plateSteps: plateSteps)
     }
 
     /// Applies one action. This is the single source of truth for the game's
     /// turn: the solver's tables, the editor's play board and the game all
     /// agree with it (the solver tests check that).
     ///
-    /// Order: Theseus moves (walls and raised spikes block); walking into the
-    /// Minotaur is capture. Environment: last turn's spike drops, and the
-    /// spike Theseus started on (if any) rises; rising under him (a wait) is
-    /// death. Then the Minotaur takes two steps, with raised spikes blocking.
+    /// Order: Theseus moves (walls, plate doors and raised spikes block);
+    /// walking into the Minotaur is capture. Environment: last turn's spike
+    /// drops, and the spike Theseus started on (if any) rises; rising under
+    /// him (a wait) is death. Then the Minotaur takes two steps, with raised
+    /// spikes blocking. Plate doors are re-read before every movement, with
+    /// the actors where they stand at that moment.
     func step(_ state: GameState, _ action: Action) -> StepResult {
         guard status(of: state) == .ongoing else {
             return .gameOver
         }
 
         let from = Int(state.theseus)
-        guard let to = theseusLanding(from: from, action, raisedSpike: Int(state.raisedSpike)) else {
+        let minotaur = Int(state.minotaur)
+        guard let to = theseusLanding(from: from, action, raisedSpike: Int(state.raisedSpike), minotaur: minotaur) else {
             return .blocked
         }
-
-        let minotaur = Int(state.minotaur)
 
         // Walking into the Minotaur: captured before anything else happens.
         if to == minotaur {
@@ -319,6 +357,7 @@ public extension CompiledLevel {
             minotaurSteps: UInt8(reply?.steps ?? 0),
             minotaurBlockedSteps: UInt8(reply?.blockedSteps ?? 0),
             minotaurSpikeBlocks: UInt8(reply?.spikeBlocks ?? 0),
+            minotaurPlateSteps: UInt8(reply?.plateSteps ?? 0),
             spikeBefore: before.raisedSpike,
             spikeAfter: after.raisedSpike,
             status: status,

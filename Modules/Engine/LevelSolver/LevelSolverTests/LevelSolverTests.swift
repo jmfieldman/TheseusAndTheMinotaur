@@ -108,6 +108,7 @@ private struct ReferenceSolver {
             + Int(record.minotaurBlockedSteps) * weights.minotaurBlockedStep
             + (record.action == .wait ? weights.wait : 0)
             + Int(record.minotaurSpikeBlocks) * weights.minotaurSpikeBlock
+            + Int(record.minotaurPlateSteps) * weights.minotaurPlateStep
     }
 }
 
@@ -183,12 +184,15 @@ struct LevelSolverTests {
     func matchesReferenceSolver(seed: Int) {
         let size = 4 + seed % 3
         let spikes = seed % 2 == 0 ? 0 : 1 + seed % 5
-        let level = CompiledLevel(Level.random(width: size, height: size + (seed % 2), density: 0.25 + Double(seed % 4) * 0.08, seed: UInt64(seed), spikes: spikes))
+        // A third of the levels get weight plates (some alongside spikes).
+        let plates = seed % 3 == 0 ? 1 + seed % 4 : 0
+        let level = CompiledLevel(Level.random(width: size, height: size + (seed % 2), density: 0.25 + Double(seed % 4) * 0.08, seed: UInt64(seed), spikes: spikes, plates: plates))
         let weights = InterestWeights(
             minotaurMoved: 1 + seed % 2,
             minotaurBlockedStep: 3,
             wait: seed % 3,
             minotaurSpikeBlock: 2 + seed % 4,
+            minotaurPlateStep: 1 + seed % 5,
             decision: 1 + seed % 4,
             trapOption: seed % 3,
             junctionOptions: 2 + seed % 3,
@@ -213,7 +217,7 @@ struct LevelSolverTests {
     /// exactly the promised number of turns, and its interest adds up.
     @Test(arguments: 0 ..< 20)
     func routesReplayThroughTheRules(seed: Int) throws {
-        let level = CompiledLevel(Level.random(width: 6, height: 6, density: 0.3, seed: UInt64(100 + seed), spikes: seed % 4))
+        let level = CompiledLevel(Level.random(width: 6, height: 6, density: 0.3, seed: UInt64(100 + seed), spikes: seed % 4, plates: seed % 3))
         let table = LevelSolver.solve(level)
         for state in allStates(level) where level.status(of: state) == .ongoing {
             guard let turns = table.turnsToExit(from: state) else {

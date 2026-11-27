@@ -42,6 +42,12 @@ public struct GeneratorConfiguration: Hashable, Codable, Sendable {
     /// How many unlocked (generator-managed) features of each kind the
     /// generator may place. Locked features are extra and never change.
     public var featureLimits: FeatureLimits
+    /// How many generator-managed links each generator-managed weight plate
+    /// gets (at most 4).
+    public var plateLinks: FeatureLimit
+    /// A generated link must touch a tile at most this far (Manhattan
+    /// distance) from its plate; 0 means an edge of the plate's own tile.
+    public var plateLinkReach: Int
 
     public init(
         seed: UInt64 = 1,
@@ -60,6 +66,8 @@ public struct GeneratorConfiguration: Hashable, Codable, Sendable {
         resultCount: Int = 8,
         minimumWallDifference: Int = 4,
         featureLimits: FeatureLimits = FeatureLimits(),
+        plateLinks: FeatureLimit = FeatureLimit(min: 1, max: 2),
+        plateLinkReach: Int = 3,
     ) {
         self.seed = seed
         self.populationSize = populationSize
@@ -77,6 +85,8 @@ public struct GeneratorConfiguration: Hashable, Codable, Sendable {
         self.resultCount = resultCount
         self.minimumWallDifference = minimumWallDifference
         self.featureLimits = featureLimits
+        self.plateLinks = plateLinks
+        self.plateLinkReach = plateLinkReach
     }
 }
 
@@ -95,8 +105,11 @@ public struct FeatureLimit: Hashable, Codable, Sendable {
 /// (`docs/features/feature-locks-and-limits.md`).
 public struct FeatureLimits: Hashable, Codable, Sendable {
     public var spikes: FeatureLimit
+    /// Weight plates (`docs/features/weight-plate.md`).
+    public var plates: FeatureLimit
 
-    public init(spikes: FeatureLimit = FeatureLimit()) {
+    public init(spikes: FeatureLimit = FeatureLimit(), plates: FeatureLimit = FeatureLimit()) {
         self.spikes = spikes
+        self.plates = plates
     }
 }

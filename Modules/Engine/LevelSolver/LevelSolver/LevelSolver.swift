@@ -15,7 +15,9 @@ import LevelModel
 ///    the state's raised spike blocking him, computed with the rules
 ///    engine's own `minotaurReply`.
 /// 2. **Landing table.** Theseus's wall-only move per tile and action, from
-///    the rules engine's `theseusMove`.
+///    the rules engine's `theseusMove`. With weight plates his walls also
+///    depend on where the Minotaur stands, so landings are computed per
+///    state instead.
 /// 3. **Forward edges.** For each non-terminal state and each action, the
 ///    successor state, or none if the action is blocked (wall or raised
 ///    spike), suicidal (into the Minotaur, or waiting on a spike), captured,
@@ -83,6 +85,7 @@ public enum LevelSolver {
 
         // 3. Forward edges, and in-degree counts for the reverse CSR.
         inStart.initialize(repeating: 0, count: states + 1)
+        let hasPlates = level.hasPlates
         for aux in 0 ..< auxCount {
             for theseus in 0 ..< n {
                 let raisedNow = workspace.auxTile(aux, of: theseus)
@@ -102,7 +105,11 @@ public enum LevelSolver {
                         continue
                     }
                     for action in 0 ..< 5 {
-                        let landed = Int(landing[theseus * 5 + action])
+                        // With plates, a plate under the Minotaur can open or
+                        // close Theseus's walls, so ask the rules per state.
+                        let landed = hasPlates && action < 4
+                            ? level.theseusMove(from: theseus, directions[action], minotaur: minotaur) ?? -1
+                            : Int(landing[theseus * 5 + action])
                         // Blocked by a wall or the raised spike; walking into him.
                         if landed < 0 || landed == raisedNow || landed == minotaur {
                             next[base + action] = none
@@ -123,7 +130,7 @@ public enum LevelSolver {
                             continue
                         }
                         next[base + action] = UInt32(truncatingIfNeeded: successor)
-                        edgeInfo[base + action] = EdgeInfo.make(steps: answer.steps, blocked: answer.blockedSteps, isWait: action == 4, spikeBlocks: answer.spikeBlocks)
+                        edgeInfo[base + action] = EdgeInfo.make(blocked: answer.blockedSteps, isWait: action == 4, spikeBlocks: answer.spikeBlocks, plateSteps: answer.plateSteps)
                         inStart[successor + 1] &+= 1
                     }
                 }

@@ -18,7 +18,7 @@ import LevelModel
 /// ```
 ///
 /// In a cell row, the character at each odd column is the tile (`T` entrance,
-/// `E` exit, `M` Minotaur, `S` spikes, `X` spikes under the Minotaur, anything else empty) and a `|` between two tiles is
+/// `E` exit, `M` Minotaur, `S` spikes, `X` spikes under the Minotaur, `P` a weight plate (link it with `features.setLink`), anything else empty) and a `|` between two tiles is
 /// a wall. In an edge row a `-` under a tile is a wall on that tile's south
 /// edge. Boundary characters are ignored (the boundary is always walled).
 public extension Level {
@@ -56,6 +56,8 @@ public extension Level {
                 case "M": minotaur = tile
 
                 case "S": features[tile] = .spikes
+
+                case "P": features[tile] = .plate
 
                 case "X":
                     minotaur = tile

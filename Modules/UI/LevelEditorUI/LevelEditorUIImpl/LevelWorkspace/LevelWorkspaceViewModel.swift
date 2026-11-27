@@ -67,6 +67,8 @@ public final class LevelWorkspaceViewModel {
     // Design board
     public let draft: Property<Level>
     public let tool: Property<EditTool>
+    /// The weight plate the plate tool is linking edges to.
+    public let selectedPlate: Property<Tile?>
     public let analysis: Property<DraftAnalysis>
     public let showsSolutionOnDesign: Property<Bool>
 
@@ -131,6 +133,7 @@ public final class LevelWorkspaceViewModel {
         isSavedInLibrary: Property<Bool> = .constant(false),
         draft: Property<Level> = .constant(LevelEditing.newLevel(id: "level-0001")),
         tool: Property<EditTool> = .constant(.walls),
+        selectedPlate: Property<Tile?> = .constant(nil),
         analysis: Property<DraftAnalysis> = .constant(.empty),
         showsSolutionOnDesign: Property<Bool> = .constant(false),
         play: Property<PlayState> = .constant(.empty),
@@ -177,6 +180,7 @@ public final class LevelWorkspaceViewModel {
         self.isSavedInLibrary = isSavedInLibrary
         self.draft = draft
         self.tool = tool
+        self.selectedPlate = selectedPlate
         self.analysis = analysis
         self.showsSolutionOnDesign = showsSolutionOnDesign
         self.play = play

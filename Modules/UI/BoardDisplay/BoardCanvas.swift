@@ -20,6 +20,7 @@ struct BoardCanvas: View {
             drawSlab(&context, geometry)
             drawFloor(&context, geometry)
             drawSpikes(&context, geometry)
+            drawPlates(&context, geometry)
             drawTileLocks(&context, geometry)
             drawDoors(&context, geometry)
             drawPaths(&context, geometry)
@@ -73,6 +74,59 @@ struct BoardCanvas: View {
                 } else if tile == snapshot.entrance.tile {
                     context.fill(tilePath, with: .color(BoardPalette.entranceTint.opacity(0.22)))
                 }
+            }
+        }
+    }
+
+    // MARK: Plates
+
+    /// A square stone plate rimmed in its tint; pressed plates sink (smaller,
+    /// darker, no shadow). The selected plate gets a ring.
+    private func drawPlates(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        let tile = geometry.tileSize
+        for (index, plate) in snapshot.plates.enumerated() {
+            let tint = BoardPalette.plateTint(index)
+            let pressed = snapshot.pressedPlates.contains(plate)
+            let rect = geometry.rect(plate)
+            let inset = tile * (pressed ? 0.2 : 0.16)
+            let body = rect.insetBy(dx: inset, dy: inset)
+            let path = Path(roundedRect: body, cornerRadius: tile * 0.07)
+            if !pressed {
+                context.fill(path.offsetBy(dx: 0, dy: tile * 0.04), with: .color(.black.opacity(0.22)))
+            }
+            context.fill(path, with: .linearGradient(
+                Gradient(colors: [BoardPalette.plateStone.opacity(pressed ? 0.7 : 1), BoardPalette.plateStone.opacity(pressed ? 0.85 : 0.9)]),
+                startPoint: CGPoint(x: body.minX, y: body.minY),
+                endPoint: CGPoint(x: body.maxX, y: body.maxY),
+            ))
+            context.fill(path, with: .color(tint.opacity(pressed ? 0.45 : 0.25)))
+            context.stroke(path, with: .color(tint), lineWidth: max(1.5, tile * 0.05))
+            let inner = body.insetBy(dx: body.width * 0.3, dy: body.height * 0.3)
+            context.stroke(Path(roundedRect: inner, cornerRadius: tile * 0.03), with: .color(tint.opacity(0.8)), lineWidth: max(1, tile * 0.025))
+            if snapshot.selectedPlate == plate {
+                let ring = rect.insetBy(dx: tile * 0.06, dy: tile * 0.06)
+                context.stroke(Path(roundedRect: ring, cornerRadius: tile * 0.12), with: .color(tint), style: StrokeStyle(lineWidth: max(2, tile * 0.05), dash: [tile * 0.1, tile * 0.07]))
+            }
+        }
+    }
+
+    /// Linked edges in their plate's tint: a closed one (wall) as a tinted
+    /// wall core, an open one as a thin dashed tinted line.
+    private func drawPlateLinks(_ context: inout GraphicsContext, _ geometry: BoardGeometry, thickness: CGFloat) {
+        for link in snapshot.plateLinks {
+            guard let index = snapshot.plateIndex(link.plate) else {
+                continue
+            }
+
+            let tint = BoardPalette.plateTint(index)
+            let (start, end) = geometry.segment(link.edge.tile, link.edge.side)
+            var segment = Path()
+            segment.move(to: start)
+            segment.addLine(to: end)
+            if snapshot.edges.hasWall(link.edge) {
+                context.stroke(segment, with: .color(tint), style: StrokeStyle(lineWidth: thickness * 0.55, lineCap: .round))
+            } else {
+                context.stroke(segment, with: .color(tint.opacity(0.85)), style: StrokeStyle(lineWidth: max(1.5, thickness * 0.3), lineCap: .round, dash: [thickness * 0.5, thickness * 0.5]))
             }
         }
     }
@@ -298,6 +352,7 @@ struct BoardCanvas: View {
         context.stroke(wallPath.offsetBy(dx: 0, dy: thickness * 0.45), with: .color(BoardPalette.wallShadow), style: style)
         context.stroke(wallPath, with: .color(BoardPalette.wallOutline), style: StrokeStyle(lineWidth: thickness + 2, lineCap: .round, lineJoin: .round))
         context.stroke(wallPath, with: .color(BoardPalette.wall), style: style)
+        drawPlateLinks(&context, geometry, thickness: thickness)
 
         for edge in lockedWalls {
             let (start, end) = geometry.segment(edge.tile, edge.side)

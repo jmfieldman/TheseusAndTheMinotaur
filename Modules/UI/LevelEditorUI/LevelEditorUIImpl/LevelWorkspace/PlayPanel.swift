@@ -56,25 +56,34 @@ struct PlayPanel: View {
         }
     }
 
+    /// The play board as it stands: actors, spikes, and plate doors in their
+    /// current state.
+    private func playSnapshot(_ session: GameSession) -> BoardSnapshot {
+        let level = session.level
+        let state = session.state
+        var snapshot = BoardSnapshot(
+            edges: viewModel.draft.value.edges,
+            entrance: viewModel.draft.value.entrance,
+            exit: viewModel.draft.value.exit,
+            theseus: level.tile(at: Int(state.theseus)),
+            minotaur: level.tile(at: Int(state.minotaur)),
+            theseusPath: play.theseusPath,
+            minotaurPath: play.minotaurPath,
+            hint: play.hint.map { $0 == .wait ? .wait : .move($0.direction ?? .north) },
+            outcome: Self.outcome(session.status),
+            spikes: viewModel.draft.value.features.tiles(with: .spikes),
+            raisedSpike: state.raisedSpike >= 0 ? level.tile(at: Int(state.raisedSpike)) : nil,
+            plates: viewModel.draft.value.features.plates,
+            plateLinks: viewModel.draft.value.features.links,
+        )
+        snapshot.pressPlates()
+        return snapshot
+    }
+
     @ViewBuilder
     private var board: some View {
         if let session = play.session {
-            let level = session.level
-            let state = session.state
-            let snapshot = BoardSnapshot(
-                edges: viewModel.draft.value.edges,
-                entrance: viewModel.draft.value.entrance,
-                exit: viewModel.draft.value.exit,
-                theseus: level.tile(at: Int(state.theseus)),
-                minotaur: level.tile(at: Int(state.minotaur)),
-                theseusPath: play.theseusPath,
-                minotaurPath: play.minotaurPath,
-                hint: play.hint.map { $0 == .wait ? .wait : .move($0.direction ?? .north) },
-                outcome: Self.outcome(session.status),
-                spikes: viewModel.draft.value.features.tiles(with: .spikes),
-                raisedSpike: state.raisedSpike >= 0 ? level.tile(at: Int(state.raisedSpike)) : nil,
-            )
-            BoardView(snapshot: snapshot, motion: play.motion)
+            BoardView(snapshot: playSnapshot(session), motion: play.motion)
                 .frame(minHeight: 320, maxHeight: 520)
                 .overlay(alignment: .bottom) {
                     if let event = play.lastEvent {

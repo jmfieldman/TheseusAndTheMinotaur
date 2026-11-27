@@ -13,6 +13,7 @@ public enum EditTool: String, CaseIterable, Sendable {
     case walls
     case locks
     case spikes
+    case plates
     case entrance
     case exit
     case minotaur
@@ -22,6 +23,7 @@ public enum EditTool: String, CaseIterable, Sendable {
         case .walls: "Walls"
         case .locks: "Locks"
         case .spikes: "Spikes"
+        case .plates: "Plates"
         case .entrance: "Entrance"
         case .exit: "Exit"
         case .minotaur: "Minotaur"
@@ -33,6 +35,7 @@ public enum EditTool: String, CaseIterable, Sendable {
         case .walls: "Click or drag across edges to add or remove walls."
         case .locks: "Click an edge to cycle soft → locked wall → locked open. Click a tile's center to lock or unlock its features (a locked empty tile stays empty)."
         case .spikes: "Click a tile to add or remove a spike trap."
+        case .plates: "Click a tile to place a weight plate (or select one); click the selected plate to remove it. With a plate selected, click interior edges to link or unlink them: a wall becomes a door that opens while the plate is down, an opening a gate that closes."
         case .entrance: "Click a boundary edge to place Theseus's entrance door."
         case .exit: "Click a boundary edge to place the exit door."
         case .minotaur: "Click a tile to place the Minotaur's start."
@@ -98,7 +101,7 @@ public enum LevelEditing {
                 }
 
                 guard level.features[door.tile].isEmpty else {
-                    return .rejected("Doors can't open onto a spike tile.")
+                    return .rejected("Doors can't open onto a spike or plate tile.")
                 }
 
                 edited.entrance = door
@@ -112,12 +115,16 @@ public enum LevelEditing {
                 }
 
                 guard level.features[door.tile].isEmpty else {
-                    return .rejected("Doors can't open onto a spike tile.")
+                    return .rejected("Doors can't open onto a spike or plate tile.")
                 }
 
                 edited.exit = door
             }
             return edited == level ? .unchanged : .changed(edited)
+
+        case .plates:
+            // Plate edits need the selection; see ``applyPlate(at:to:selected:)``.
+            return applyPlate(at: hit, to: level, selected: nil).outcome
 
         case .spikes:
             let tile = hit.tile
@@ -142,6 +149,55 @@ public enum LevelEditing {
             var edited = level
             edited.minotaurStart = tile
             return .changed(edited)
+        }
+    }
+
+    /// A click with the plate tool, given the selected plate. Returns the
+    /// edit and the plate selected afterward.
+    ///
+    /// - A tile with no plate gets one, selected.
+    /// - The selected plate is removed (with its links); another plate is
+    ///   selected.
+    /// - An interior edge links to the selected plate, moving it off any
+    ///   other plate, or unlinks if it was already the selected plate's.
+    public static func applyPlate(at hit: BoardHit, to level: Level, selected: Tile?) -> (outcome: Outcome, selected: Tile?) {
+        let selected = selected.flatMap { level.features[$0].contains(.plate) ? $0 : nil }
+        switch hit {
+        case let .tile(tile):
+            if level.features[tile].contains(.plate) {
+                guard tile == selected else {
+                    return (.unchanged, tile)
+                }
+
+                var edited = level
+                edited.features[tile].remove(.plate)
+                return (.changed(edited), nil)
+            }
+            guard tile != level.entrance.tile, tile != level.exit.tile else {
+                return (.rejected("Plates can't go on the entrance or exit tile."), selected)
+            }
+
+            guard level.features.plates.count < Level.maxPlates else {
+                return (.rejected("A level can have at most \(Level.maxPlates) plates."), selected)
+            }
+
+            var edited = level
+            edited.features[tile].insert(.plate)
+            return (.changed(edited), tile)
+
+        case let .edge(tile, side, isBoundary):
+            guard !isBoundary else {
+                return (.rejected("Plates can't link the outer wall or the doors."), selected)
+            }
+
+            guard let selected else {
+                return (.rejected("Select a plate first, then click edges to link them."), nil)
+            }
+
+            let edge = Edge(tile: tile, side: side)
+            var edited = level
+            edited.features.setLink(edge, to: level.features.plate(linking: edge) == selected ? nil : selected)
+            return (.changed(edited), selected)
         }
     }
 

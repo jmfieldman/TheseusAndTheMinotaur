@@ -25,6 +25,8 @@ public struct CompiledLevel: Sendable, Equatable {
     public let tileFlags: [UInt8]
     /// Whether any tile has spikes (solvers skip spike state otherwise).
     public let hasSpikes: Bool
+    /// Weight plates (`docs/features/weight-plate.md`).
+    public let plates: PlateTable
     public let entrance: Int
     public let exit: Int
     public let minotaurStart: Int
@@ -55,6 +57,11 @@ public struct CompiledLevel: Sendable, Equatable {
         }
         self.tileFlags = flags
         self.hasSpikes = flags.contains { $0 & TileFeatures.spikes.rawValue != 0 }
+        let width = level.width
+        let plateTiles = level.features.plates.filter { level.contains($0) }
+        self.plates = PlateTable(tileCount: level.width * level.height, plates: plateTiles.map { plate in
+            (tile: plate.x + plate.y * width, edges: level.features.links(of: plate).map { PlateTable.LinkedEdge($0, width: width) })
+        })
         self.entrance = Self.index(of: level.entrance.tile, width: level.width, height: level.height)
         self.exit = Self.index(of: level.exit.tile, width: level.width, height: level.height)
         self.minotaurStart = Self.index(of: level.minotaurStart, width: level.width, height: level.height)
@@ -62,7 +69,7 @@ public struct CompiledLevel: Sendable, Equatable {
 
     /// Builds a compiled level directly from wall masks (used by the
     /// generator, which mutates masks without going through `Level`).
-    public init(width: Int, height: Int, wallMasks: [UInt8], tileFlags: [UInt8]? = nil, entrance: Int, exit: Int, minotaurStart: Int) {
+    public init(width: Int, height: Int, wallMasks: [UInt8], tileFlags: [UInt8]? = nil, plates: PlateTable? = nil, entrance: Int, exit: Int, minotaurStart: Int) {
         precondition(wallMasks.count == width * height, "Mask count must match the board")
         self.width = width
         self.height = height
@@ -73,6 +80,7 @@ public struct CompiledLevel: Sendable, Equatable {
         precondition(flags.count == width * height, "Flag count must match the board")
         self.tileFlags = flags
         self.hasSpikes = flags.contains { $0 & TileFeatures.spikes.rawValue != 0 }
+        self.plates = plates ?? .empty
         self.entrance = entrance
         self.exit = exit
         self.minotaurStart = minotaurStart
@@ -120,9 +128,111 @@ public struct CompiledLevel: Sendable, Equatable {
         tileFlags[tile] & TileFeatures.spikes.rawValue != 0
     }
 
+    /// Whether any weight plate links an edge (otherwise walls never change).
+    @inlinable
+    public var hasPlates: Bool {
+        plates.count > 0
+    }
+
+    /// The blocked sides of `tile` with Theseus on `theseus` and the
+    /// Minotaur on `minotaur`: the static walls, with the links of every
+    /// plate they stand on flipped. Doors react instantly, so every movement
+    /// asks this with the actors where they stand at that moment.
+    @inlinable @inline(__always)
+    public func wallMask(_ tile: Int, theseus: Int, minotaur: Int) -> UInt8 {
+        var mask = wallMasks[tile]
+        guard plates.count > 0 else {
+            return mask
+        }
+
+        let underTheseus = Int(plates.plateOf[theseus])
+        if underTheseus >= 0 {
+            mask ^= plates.toggles[underTheseus * tileCount + tile]
+        }
+        let underMinotaur = Int(plates.plateOf[minotaur])
+        if underMinotaur >= 0, underMinotaur != underTheseus {
+            mask ^= plates.toggles[underMinotaur * tileCount + tile]
+        }
+        return mask
+    }
+
+    /// Whether the tile at compact index `tile` has a weight plate.
+    @inlinable
+    public func isPlate(_ tile: Int) -> Bool {
+        plates.count > 0 && plates.plateOf[tile] >= 0
+    }
+
     /// The initial state: Theseus on the entrance, the Minotaur on its
     /// start, no spikes raised.
     public var initialState: GameState {
         GameState(theseus: UInt8(entrance), minotaur: UInt8(minotaurStart))
+    }
+}
+
+/// Weight plates flattened for the rules engine: which plate (if any) is on
+/// each tile, and for each plate the wall-mask bits it flips on each tile.
+/// A plate with no links still counts as a plate but flips nothing.
+public struct PlateTable: Sendable, Equatable {
+    /// One linked edge as the two wall-mask bits it touches.
+    public struct LinkedEdge: Sendable, Equatable {
+        public let tileA: Int
+        public let bitA: UInt8
+        public let tileB: Int
+        public let bitB: UInt8
+
+        public init(tileA: Int, bitA: UInt8, tileB: Int, bitB: UInt8) {
+            self.tileA = tileA
+            self.bitA = bitA
+            self.tileB = tileB
+            self.bitB = bitB
+        }
+
+        public init(_ edge: Edge, width: Int) {
+            let neighbor = edge.neighbor
+            self.init(tileA: edge.tile.x + edge.tile.y * width, bitA: edge.side.bit, tileB: neighbor.x + neighbor.y * width, bitB: edge.side.opposite.bit)
+        }
+    }
+
+    /// Plate index per compact tile, or -1.
+    public let plateOf: [Int8]
+    /// `plate * tileCount + tile`: the wall bits that plate flips on that tile.
+    public let toggles: [UInt8]
+    /// Number of plates.
+    public let count: Int
+    /// Compact tile of each plate, by plate index.
+    public let tiles: [Int]
+
+    /// No plates: empty tables, so plate-free levels allocate nothing.
+    public static let empty = PlateTable(plateOf: [], toggles: [], count: 0, tiles: [])
+
+    private init(plateOf: [Int8], toggles: [UInt8], count: Int, tiles: [Int]) {
+        self.plateOf = plateOf
+        self.toggles = toggles
+        self.count = count
+        self.tiles = tiles
+    }
+
+    /// The tables for `plates`. `plateOf` and `toggles` are only read when
+    /// ``count`` is positive.
+    public init(tileCount: Int, plates: [(tile: Int, edges: [LinkedEdge])]) {
+        guard !plates.isEmpty else {
+            self = .empty
+            return
+        }
+
+        precondition(plates.count <= Int(Int8.max), "Too many plates")
+        var plateOf = [Int8](repeating: -1, count: tileCount)
+        var toggles = [UInt8](repeating: 0, count: plates.count * tileCount)
+        for (index, plate) in plates.enumerated() {
+            plateOf[plate.tile] = Int8(index)
+            for edge in plate.edges {
+                toggles[index * tileCount + edge.tileA] ^= edge.bitA
+                toggles[index * tileCount + edge.tileB] ^= edge.bitB
+            }
+        }
+        self.plateOf = plateOf
+        self.toggles = toggles
+        self.count = plates.count
+        self.tiles = plates.map(\.tile)
     }
 }

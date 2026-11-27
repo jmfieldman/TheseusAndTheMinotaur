@@ -37,4 +37,20 @@ public enum BoardPalette {
     static let spikeMetal = Color(red: 0.82, green: 0.84, blue: 0.88)
     static let spikeMetalShade = Color(red: 0.50, green: 0.53, blue: 0.58)
     static let spikeWarning = Color(red: 0.95, green: 0.55, blue: 0.15)
+    static let plateStone = Color(red: 0.74, green: 0.70, blue: 0.64)
+    /// Weight plates and their linked edges share one of these tints, by
+    /// plate order. Kept clear of Theseus blue, Minotaur red, exit gold and
+    /// hint green.
+    static let plateTints: [Color] = [
+        Color(red: 0.56, green: 0.36, blue: 0.80),
+        Color(red: 0.10, green: 0.60, blue: 0.64),
+        Color(red: 0.86, green: 0.34, blue: 0.62),
+        Color(red: 0.52, green: 0.60, blue: 0.16),
+        Color(red: 0.78, green: 0.42, blue: 0.18),
+        Color(red: 0.32, green: 0.42, blue: 0.82),
+    ]
+
+    static func plateTint(_ index: Int) -> Color {
+        plateTints[index % plateTints.count]
+    }
 }

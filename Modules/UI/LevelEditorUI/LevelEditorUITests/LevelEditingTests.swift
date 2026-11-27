@@ -104,7 +104,7 @@ struct LevelEditingTests {
     @Test func doorsCantOpenOntoSpikes() throws {
         let spiked = try changed(LevelEditing.apply(.spikes, at: .tile(Tile(x: 0, y: 4)), to: base))
         let outcome = LevelEditing.apply(.entrance, at: .edge(tile: Tile(x: 0, y: 4), side: .west, isBoundary: true), to: spiked)
-        #expect(outcome == .rejected("Doors can't open onto a spike tile."))
+        #expect(outcome == .rejected("Doors can't open onto a spike or plate tile."))
     }
 
     @Test func resizeKeepsSpikes() throws {
@@ -160,5 +160,105 @@ struct LevelEditingTests {
         var invalid = level
         invalid.minotaurStart = invalid.entrance.tile
         #expect(DraftAnalysis.make(for: invalid, weights: .standard) == .empty)
+    }
+}
+
+/// The plate tool (`docs/features/weight-plate.md`).
+struct PlateEditingTests {
+    private let base = LevelEditing.newLevel(id: "plates", width: 6, height: 6)
+
+    private func changed(_ result: (outcome: LevelEditing.Outcome, selected: Tile?)) throws -> Level {
+        guard case let .changed(level) = result.outcome else {
+            Issue.record("Expected a change, got \(result.outcome)")
+            throw PlateEditingError.notChanged
+        }
+
+        return level
+    }
+
+    @Test func placingAPlateSelectsIt() throws {
+        let tile = Tile(x: 2, y: 2)
+        let result = LevelEditing.applyPlate(at: .tile(tile), to: base, selected: nil)
+        let level = try changed(result)
+        #expect(level.features[tile].contains(.plate))
+        #expect(result.selected == tile)
+    }
+
+    @Test func clickingAnotherPlateSelectsIt() {
+        var level = base
+        level.features[Tile(x: 1, y: 1)] = .plate
+        level.features[Tile(x: 3, y: 3)] = .plate
+        let result = LevelEditing.applyPlate(at: .tile(Tile(x: 3, y: 3)), to: level, selected: Tile(x: 1, y: 1))
+        #expect(result.outcome == .unchanged)
+        #expect(result.selected == Tile(x: 3, y: 3))
+    }
+
+    @Test func clickingTheSelectedPlateRemovesItAndItsLinks() throws {
+        var level = base
+        let plate = Tile(x: 2, y: 2)
+        level.features[plate] = .plate
+        level.features.setLink(Edge(tile: plate, side: .north), to: plate)
+        let result = LevelEditing.applyPlate(at: .tile(plate), to: level, selected: plate)
+        let edited = try changed(result)
+        #expect(edited.features.plates.isEmpty)
+        #expect(edited.features.links.isEmpty)
+        #expect(result.selected == nil)
+    }
+
+    @Test func edgesLinkAndUnlinkToTheSelectedPlate() throws {
+        var level = base
+        let plate = Tile(x: 2, y: 2)
+        level.features[plate] = .plate
+        let hit = BoardHit.edge(tile: Tile(x: 3, y: 3), side: .east, isBoundary: false)
+        let linked = try changed(LevelEditing.applyPlate(at: hit, to: level, selected: plate))
+        #expect(linked.features.plate(linking: Edge(tile: Tile(x: 3, y: 3), side: .east)) == plate)
+        let unlinked = try changed(LevelEditing.applyPlate(at: hit, to: linked, selected: plate))
+        #expect(unlinked.features.links.isEmpty)
+    }
+
+    @Test func linkingNeedsASelectionAndAnInteriorEdge() {
+        var level = base
+        level.features[Tile(x: 2, y: 2)] = .plate
+        let interior = BoardHit.edge(tile: Tile(x: 3, y: 3), side: .east, isBoundary: false)
+        #expect(LevelEditing.applyPlate(at: interior, to: level, selected: nil).outcome == .rejected("Select a plate first, then click edges to link them."))
+        let boundary = BoardHit.edge(tile: Tile(x: 5, y: 5), side: .east, isBoundary: true)
+        #expect(LevelEditing.applyPlate(at: boundary, to: level, selected: Tile(x: 2, y: 2)).outcome == .rejected("Plates can't link the outer wall or the doors."))
+    }
+
+    @Test func platesStayOffDoorTiles() {
+        let result = LevelEditing.applyPlate(at: .tile(base.entrance.tile), to: base, selected: nil)
+        #expect(result.outcome == .rejected("Plates can't go on the entrance or exit tile."))
+    }
+}
+
+private enum PlateEditingError: Error {
+    case notChanged
+}
+
+/// The play board shows plate doors as they are right now.
+struct PlateSnapshotTests {
+    @Test func pressingAPlateFlipsItsLinkedEdges() {
+        var level = LevelEditing.newLevel(id: "snapshot", width: 5, height: 5)
+        // Off the Minotaur's start at (2, 2).
+        let plate = Tile(x: 1, y: 2)
+        let door = Edge(tile: Tile(x: 3, y: 3), side: .east)
+        let gate = Edge(tile: Tile(x: 1, y: 3), side: .north)
+        level.features[plate] = .plate
+        level.features.setLink(door, to: plate)
+        level.features.setLink(gate, to: plate)
+        level.edges.setWall(door, true)
+
+        var idle = BoardSnapshot(level: level)
+        idle.pressPlates()
+        #expect(idle.pressedPlates.isEmpty)
+        #expect(idle.edges.hasWall(door))
+        #expect(!idle.edges.hasWall(gate))
+
+        var pressed = BoardSnapshot(level: level)
+        pressed.minotaur = plate
+        pressed.pressPlates()
+        #expect(pressed.pressedPlates == [plate])
+        #expect(!pressed.edges.hasWall(door))
+        #expect(pressed.edges.hasWall(gate))
     }
 }

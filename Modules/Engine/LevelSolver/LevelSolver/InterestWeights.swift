@@ -27,6 +27,9 @@ public struct InterestWeights: Hashable, Codable, Sendable {
     public var wait: Int
     /// Added for every Minotaur step that raised spikes blocked or diverted.
     public var minotaurSpikeBlock: Int
+    /// Added for every Minotaur step that weight-plate doors changed
+    /// (blocked, diverted or let through).
+    public var minotaurPlateStep: Int
     /// Added for every decision turn on the route.
     public var decision: Int
     /// Added for every trap option (survives the turn, can never win) at a
@@ -45,6 +48,7 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         minotaurBlockedStep: Int = 1,
         wait: Int = 2,
         minotaurSpikeBlock: Int = 4,
+        minotaurPlateStep: Int = 4,
         decision: Int = 3,
         trapOption: Int = 2,
         junctionOptions: Int = 3,
@@ -54,6 +58,7 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         self.minotaurBlockedStep = minotaurBlockedStep
         self.wait = wait
         self.minotaurSpikeBlock = minotaurSpikeBlock
+        self.minotaurPlateStep = minotaurPlateStep
         self.decision = decision
         self.trapOption = trapOption
         self.junctionOptions = junctionOptions
@@ -70,6 +75,7 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         case minotaurBlockedStep
         case wait
         case minotaurSpikeBlock
+        case minotaurPlateStep
         case decision
         case trapOption
         case junctionOptions
@@ -83,6 +89,7 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         self.minotaurBlockedStep = try container.decode(Int.self, forKey: .minotaurBlockedStep)
         self.wait = try container.decode(Int.self, forKey: .wait)
         self.minotaurSpikeBlock = try container.decodeIfPresent(Int.self, forKey: .minotaurSpikeBlock) ?? defaults.minotaurSpikeBlock
+        self.minotaurPlateStep = try container.decodeIfPresent(Int.self, forKey: .minotaurPlateStep) ?? defaults.minotaurPlateStep
         self.decision = try container.decodeIfPresent(Int.self, forKey: .decision) ?? defaults.decision
         self.trapOption = try container.decodeIfPresent(Int.self, forKey: .trapOption) ?? defaults.trapOption
         self.junctionOptions = try container.decodeIfPresent(Int.self, forKey: .junctionOptions) ?? defaults.junctionOptions
@@ -106,31 +113,36 @@ public struct InterestWeights: Hashable, Codable, Sendable {
     /// The weight of one turn described by packed edge info (see `EdgeInfo`).
     func weight(edgeInfo: UInt8) -> UInt32 {
         var total = 0
-        if edgeInfo & EdgeInfo.stepsMask != 0 {
+        let blocked = Int(edgeInfo & EdgeInfo.blockedMask)
+        // Every edge is a reply without a capture: 2 steps tried, so he
+        // moved unless both were forfeited.
+        if blocked != 2 {
             total += minotaurMoved
         }
-        total += Int((edgeInfo >> EdgeInfo.blockedShift) & 0b11) * minotaurBlockedStep
+        total += blocked * minotaurBlockedStep
         if edgeInfo & EdgeInfo.waitBit != 0 {
             total += wait
         }
         total += Int((edgeInfo >> EdgeInfo.spikeShift) & 0b11) * minotaurSpikeBlock
+        total += Int((edgeInfo >> EdgeInfo.plateShift) & 0b11) * minotaurPlateStep
         return UInt32(max(total, 0))
     }
 }
 
 /// Bit layout of one solver edge's turn info.
 enum EdgeInfo {
-    /// Bits 0–1: Minotaur steps taken.
-    static let stepsMask: UInt8 = 0b11
-    /// Bits 2–3: Minotaur steps forfeited.
-    static let blockedShift: UInt8 = 2
-    /// Bit 4: the action was a Wait.
-    static let waitBit: UInt8 = 0x10
-    /// Bits 5–6: Minotaur steps blocked or diverted by spikes.
-    static let spikeShift: UInt8 = 5
+    /// Bits 0–1: Minotaur steps forfeited. Edges never end in a capture, so
+    /// both steps were tried and he moved unless this is 2.
+    static let blockedMask: UInt8 = 0b11
+    /// Bit 2: the action was a Wait.
+    static let waitBit: UInt8 = 0x04
+    /// Bits 3–4: Minotaur steps blocked or diverted by spikes.
+    static let spikeShift: UInt8 = 3
+    /// Bits 5–6: Minotaur steps changed by weight-plate doors.
+    static let plateShift: UInt8 = 5
 
-    static func make(steps: Int, blocked: Int, isWait: Bool, spikeBlocks: Int) -> UInt8 {
-        UInt8(steps) | UInt8(blocked << 2) | (isWait ? waitBit : 0) | UInt8(spikeBlocks << 5)
+    static func make(blocked: Int, isWait: Bool, spikeBlocks: Int, plateSteps: Int) -> UInt8 {
+        UInt8(blocked) | (isWait ? waitBit : 0) | UInt8(spikeBlocks << 3) | UInt8(plateSteps << 5)
     }
 }
 

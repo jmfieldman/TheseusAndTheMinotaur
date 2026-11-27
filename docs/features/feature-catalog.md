@@ -26,6 +26,7 @@ designer can still stack features deliberately in the editor.
 | [[spike-trap]] | tile | ✅ | — | ✅ | ✅ (+ Swift engine) | Dark Forest |
 | [[crumbling-floor]] | tile | ✅ "weak support" | ✅ "trip tile" (LevelGen) | ✅ "weak floor" | ✅ | Sunken Ruins |
 | [[groove-box]] | tile entity | ✅ sokoban-in-groove | ✅ free sokoban (LevelGen) | ✅ | ✅ | Stone Labyrinth |
+| [[weight-plate]] | tile → edges | ✅ weight switches | — | — | — (Swift engine) | Mechanical Halls |
 | [[pressure-plate]] | tile → walls/tiles | ✅ gates, bridge, falling stone, weight switches | — | — | ✅ | Mechanical Halls |
 | [[locking-gate]] | edge | ✅ locked gates | — | — | ✅ | Palace of Knossos |
 | [[auto-turnstile]] | junction | ✅ moving tiles/walls | — | — | ✅ | Mechanical Halls |

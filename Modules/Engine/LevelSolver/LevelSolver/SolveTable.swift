@@ -203,6 +203,7 @@ public extension RouteStatistics {
             minotaurBlockedSteps: minotaurBlockedSteps,
             waits: waits,
             minotaurSpikeBlocks: minotaurSpikeBlocks,
+            minotaurPlateSteps: minotaurPlateSteps,
             decisionTurns: decisionTurns,
             trapOptions: trapOptions,
             reachableStates: reachability.states,

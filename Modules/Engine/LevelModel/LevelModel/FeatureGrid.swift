@@ -15,24 +15,42 @@ public struct TileFeatures: OptionSet, Hashable, Sendable {
 
     /// A spike trap (`docs/features/spike-trap.md`).
     public static let spikes = TileFeatures(rawValue: 1 << 0)
+    /// A weight plate: down while occupied, flipping its linked edges
+    /// (`docs/features/weight-plate.md`).
+    public static let plate = TileFeatures(rawValue: 1 << 1)
 
     /// Every feature kind, with the name used in level files.
-    public static let named: [(TileFeatures, String)] = [(.spikes, "spikes")]
+    public static let named: [(TileFeatures, String)] = [(.spikes, "spikes"), (.plate, "plate")]
 
     public var names: [String] {
         Self.named.filter { contains($0.0) }.map(\.1)
     }
 }
 
+/// A weight plate's link to one interior edge. The edge's own wall bit is
+/// the link's rest state: a wall at rest is a door (opens while the plate
+/// is down), an opening a gate (closes while it's down).
+public struct PlateLink: Hashable, Sendable {
+    public let plate: Tile
+    public let edge: Edge
+
+    public init(plate: Tile, edge: Edge) {
+        self.plate = plate
+        self.edge = edge
+    }
+}
+
 /// The features of every tile on a board, one byte per tile, plus a
-/// generator lock per tile. A locked tile's contents (features, or
-/// emptiness) are never changed by the generator; see
-/// `docs/features/feature-locks-and-limits.md`.
+/// generator lock per tile and the weight plates' edge links. A locked
+/// tile's contents (features, or emptiness, and a plate's links) are never
+/// changed by the generator; see `docs/features/feature-locks-and-limits.md`.
 public struct FeatureGrid: Hashable, Sendable {
     public let width: Int
     public let height: Int
     @usableFromInline var cells: [UInt8]
     @usableFromInline var locks: [Bool]
+    /// Plate links, at most one per edge, sorted by plate then edge.
+    public private(set) var links: [PlateLink] = []
 
     public init(width: Int, height: Int) {
         precondition(width > 0 && height > 0, "FeatureGrid needs a positive size")
@@ -70,8 +88,8 @@ public struct FeatureGrid: Hashable, Sendable {
         tile.x >= 0 && tile.y >= 0 && tile.x < width && tile.y < height
     }
 
-    /// The features on `tile` (empty off the board).
-    @inlinable
+    /// The features on `tile` (empty off the board). Removing a plate
+    /// removes its links.
     public subscript(tile: Tile) -> TileFeatures {
         get {
             contains(tile) ? TileFeatures(rawValue: cells[tile.x + tile.y * width]) : []
@@ -79,8 +97,56 @@ public struct FeatureGrid: Hashable, Sendable {
         set {
             if contains(tile) {
                 cells[tile.x + tile.y * width] = newValue.rawValue
+                if !newValue.contains(.plate) {
+                    links.removeAll { $0.plate == tile }
+                }
             }
         }
+    }
+
+    // MARK: Plates
+
+    /// Every weight plate, row by row.
+    public var plates: [Tile] {
+        tiles(with: .plate)
+    }
+
+    /// The edges linked to the plate on `plate`.
+    public func links(of plate: Tile) -> [Edge] {
+        links.filter { $0.plate == plate }.map(\.edge)
+    }
+
+    /// The plate linked to `edge`, if any.
+    public func plate(linking edge: Edge) -> Tile? {
+        links.first { $0.edge == edge }?.plate
+    }
+
+    /// Links `edge` to the plate on `plate` (moving it off any other plate),
+    /// or unlinks it when `plate` is `nil`. Ignored unless `plate` holds a
+    /// plate and `edge` is interior.
+    public mutating func setLink(_ edge: Edge, to plate: Tile?) {
+        links.removeAll { $0.edge == edge }
+        guard let plate, self[plate].contains(.plate), contains(edge.tile), contains(edge.neighbor) else {
+            return
+        }
+
+        links.append(PlateLink(plate: plate, edge: edge))
+        links.sort(by: Self.linkOrder)
+    }
+
+    /// Replaces every link at once (the generator's fast path); links that
+    /// aren't valid are dropped, as with ``setLink(_:to:)``.
+    public mutating func setLinks(_ newLinks: [PlateLink]) {
+        var seen = Set<Edge>()
+        links = newLinks.filter { link in
+            self[link.plate].contains(.plate) && contains(link.edge.tile) && contains(link.edge.neighbor) && seen.insert(link.edge).inserted
+        }
+        links.sort(by: Self.linkOrder)
+    }
+
+    static func linkOrder(_ lhs: PlateLink, _ rhs: PlateLink) -> Bool {
+        (lhs.plate.y, lhs.plate.x, lhs.edge.tile.y, lhs.edge.tile.x, lhs.edge.side.rawValue)
+            < (rhs.plate.y, rhs.plate.x, rhs.edge.tile.y, rhs.edge.tile.x, rhs.edge.side.rawValue)
     }
 
     /// Every tile with at least one feature, row by row.
@@ -113,20 +179,30 @@ public struct FeatureGrid: Hashable, Sendable {
         for tile in lockedTiles where grid.contains(tile) {
             grid.setLocked(tile, true)
         }
+        grid.setLinks(links)
         return grid
     }
 }
 
 // MARK: - Codable
 
-/// Stored as a sparse list: `[{ "x": 2, "y": 3, "kinds": ["spikes"], "locked": true }]`.
-/// A locked empty tile has an empty `kinds` list.
+/// Stored as a sparse list:
+/// `[{ "x": 2, "y": 3, "kinds": ["plate"], "locked": true, "links": [{ "x": 2, "y": 4, "side": "east" }] }]`.
+/// A locked empty tile has an empty `kinds` list. Links are a plate's
+/// normalized edges.
 extension FeatureGrid {
+    struct LinkRecord: Codable {
+        var x: Int
+        var y: Int
+        var side: Direction
+    }
+
     struct Record: Codable {
         var x: Int
         var y: Int
         var kinds: [String]
         var locked: Bool?
+        var links: [LinkRecord]?
     }
 
     var records: [Record] {
@@ -134,7 +210,8 @@ extension FeatureGrid {
         for y in 0 ..< height {
             for x in 0 ..< width where cells[x + y * width] != 0 || locks[x + y * width] {
                 let tile = Tile(x: x, y: y)
-                records.append(Record(x: x, y: y, kinds: self[tile].names, locked: isLocked(tile) ? true : nil))
+                let linked = links(of: tile).map { LinkRecord(x: $0.tile.x, y: $0.tile.y, side: $0.side) }
+                records.append(Record(x: x, y: y, kinds: self[tile].names, locked: isLocked(tile) ? true : nil, links: linked.isEmpty ? nil : linked))
             }
         }
         return records
@@ -154,6 +231,13 @@ extension FeatureGrid {
             self[Tile(x: record.x, y: record.y)] = features
             setLocked(Tile(x: record.x, y: record.y), record.locked ?? false)
         }
+        var decoded: [PlateLink] = []
+        for record in records {
+            for link in record.links ?? [] {
+                decoded.append(PlateLink(plate: Tile(x: record.x, y: record.y), edge: Edge(tile: Tile(x: link.x, y: link.y), side: link.side)))
+            }
+        }
+        setLinks(decoded)
     }
 }
 

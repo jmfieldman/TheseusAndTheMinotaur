@@ -104,3 +104,74 @@ struct FeatureGridTests {
         #expect(Level.ascii(level.asciiArt).features == level.features)
     }
 }
+
+struct PlateLinkTests {
+    private func grid() -> FeatureGrid {
+        var grid = FeatureGrid(width: 5, height: 5)
+        grid[Tile(x: 1, y: 1)] = .plate
+        grid[Tile(x: 3, y: 3)] = .plate
+        return grid
+    }
+
+    @Test func linksBelongToOnePlate() {
+        var grid = grid()
+        let edge = Edge(tile: Tile(x: 2, y: 2), side: .east)
+        grid.setLink(edge, to: Tile(x: 1, y: 1))
+        #expect(grid.plate(linking: edge) == Tile(x: 1, y: 1))
+        grid.setLink(edge, to: Tile(x: 3, y: 3))
+        #expect(grid.plate(linking: edge) == Tile(x: 3, y: 3))
+        #expect(grid.links(of: Tile(x: 1, y: 1)).isEmpty)
+        grid.setLink(edge, to: nil)
+        #expect(grid.links.isEmpty)
+    }
+
+    @Test func onlyPlatesAndInteriorEdgesLink() {
+        var grid = grid()
+        grid.setLink(Edge(tile: Tile(x: 0, y: 0), side: .north), to: Tile(x: 2, y: 2))
+        grid.setLink(Edge(tile: Tile(x: 4, y: 0), side: .east), to: Tile(x: 1, y: 1))
+        #expect(grid.links.isEmpty)
+    }
+
+    @Test func removingAPlateRemovesItsLinks() {
+        var grid = grid()
+        grid.setLink(Edge(tile: Tile(x: 1, y: 1), side: .north), to: Tile(x: 1, y: 1))
+        grid[Tile(x: 1, y: 1)] = []
+        #expect(grid.links.isEmpty)
+    }
+
+    @Test func linksRoundTripThroughJSON() throws {
+        var level = Level.random(width: 5, height: 5, density: 0.3, seed: 4)
+        let plate = Tile(x: 2, y: 2)
+        level.features[plate] = .plate
+        level.features.setLocked(plate, true)
+        level.features.setLink(Edge(tile: plate, side: .north), to: plate)
+        level.features.setLink(Edge(tile: Tile(x: 1, y: 3), side: .east), to: plate)
+        let decoded = try LevelCoding.decode(LevelCoding.encode(level))
+        #expect(decoded.features == level.features)
+        #expect(decoded.features.links(of: plate).count == 2)
+    }
+
+    @Test func resizingDropsLinksThatNoLongerFit() {
+        var grid = grid()
+        grid.setLink(Edge(tile: Tile(x: 1, y: 1), side: .east), to: Tile(x: 1, y: 1))
+        grid.setLink(Edge(tile: Tile(x: 3, y: 3), side: .east), to: Tile(x: 3, y: 3))
+        let smaller = grid.resized(width: 4, height: 4)
+        #expect(smaller.links.count == 1)
+        #expect(smaller.plate(linking: Edge(tile: Tile(x: 1, y: 1), side: .east)) == Tile(x: 1, y: 1))
+    }
+
+    @Test func tooManyPlatesIsAnIssue() {
+        var level = Level.random(width: 8, height: 8, density: 0, seed: 2)
+        var placed = 0
+        for y in 0 ..< 8 {
+            for x in 1 ..< 7 where placed <= Level.maxPlates {
+                let tile = Tile(x: x, y: y)
+                if tile != level.minotaurStart {
+                    level.features[tile] = .plate
+                    placed += 1
+                }
+            }
+        }
+        #expect(level.issues.contains(.tooManyPlates(placed)))
+    }
+}

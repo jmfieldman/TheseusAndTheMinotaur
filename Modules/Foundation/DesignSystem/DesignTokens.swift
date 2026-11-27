@@ -46,6 +46,8 @@ public enum DesignTokens {
     public static let accentSoft = Color(light: 0xF3DFBF, dark: 0x4A3A22)
     public static let theseus = Color(light: 0x3F8FE0, dark: 0x50A8FB)
     public static let minotaur = Color(light: 0xD8322E, dark: 0xEF4A44)
+    /// Weight plates (the first plate tint on the board).
+    public static let plate = Color(light: 0x8F5CCC, dark: 0xB38AF0)
     public static let positive = Color(light: 0x3E9A5B, dark: 0x5CC77D)
     public static let warning = Color(light: 0xC9821B, dark: 0xF2B248)
     public static let error = Color(light: 0xC23A33, dark: 0xF06A60)

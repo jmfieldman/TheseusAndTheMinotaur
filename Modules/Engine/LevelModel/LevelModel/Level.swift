@@ -167,6 +167,8 @@ public struct SolverSummary: Hashable, Codable, Sendable {
     public var waits: Int
     /// Minotaur steps blocked or diverted by raised spikes.
     public var minotaurSpikeBlocks: Int
+    /// Minotaur steps changed by weight-plate doors.
+    public var minotaurPlateSteps: Int
     /// Optimal-route turns where the player faced a real choice
     /// (`docs/levels/decision-interest.md`).
     public var decisionTurns: Int
@@ -184,6 +186,7 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         minotaurBlockedSteps: Int,
         waits: Int,
         minotaurSpikeBlocks: Int = 0,
+        minotaurPlateSteps: Int = 0,
         decisionTurns: Int = 0,
         trapOptions: Int = 0,
         reachableStates: Int = 0,
@@ -196,6 +199,7 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         self.minotaurBlockedSteps = minotaurBlockedSteps
         self.waits = waits
         self.minotaurSpikeBlocks = minotaurSpikeBlocks
+        self.minotaurPlateSteps = minotaurPlateSteps
         self.decisionTurns = decisionTurns
         self.trapOptions = trapOptions
         self.reachableStates = reachableStates
@@ -210,6 +214,7 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         case minotaurBlockedSteps
         case waits
         case minotaurSpikeBlocks
+        case minotaurPlateSteps
         case decisionTurns
         case trapOptions
         case reachableStates
@@ -225,6 +230,7 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         self.minotaurBlockedSteps = try container.decode(Int.self, forKey: .minotaurBlockedSteps)
         self.waits = try container.decode(Int.self, forKey: .waits)
         self.minotaurSpikeBlocks = try container.decodeIfPresent(Int.self, forKey: .minotaurSpikeBlocks) ?? 0
+        self.minotaurPlateSteps = try container.decodeIfPresent(Int.self, forKey: .minotaurPlateSteps) ?? 0
         self.decisionTurns = try container.decodeIfPresent(Int.self, forKey: .decisionTurns) ?? 0
         self.trapOptions = try container.decodeIfPresent(Int.self, forKey: .trapOptions) ?? 0
         self.reachableStates = try container.decodeIfPresent(Int.self, forKey: .reachableStates) ?? 0

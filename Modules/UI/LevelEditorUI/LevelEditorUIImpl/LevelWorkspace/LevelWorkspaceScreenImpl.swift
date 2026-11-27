@@ -39,6 +39,7 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
     /// The level as last loaded or saved; `nil` for a level not yet saved.
     private let savedLevel = MutableProperty<Level?>(nil)
     private let tool = MutableProperty(EditTool.walls)
+    private let selectedPlate = MutableProperty<Tile?>(nil)
     private let analysis = MutableProperty(DraftAnalysis.empty)
     private let showsSolutionOnDesign = MutableProperty(false)
     private let play = MutableProperty(PlayState.empty)
@@ -60,6 +61,7 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
         }),
         draft: Property(mirroring: draft),
         tool: Property(mirroring: tool),
+        selectedPlate: Property(mirroring: selectedPlate),
         analysis: Property(mirroring: analysis),
         showsSolutionOnDesign: Property(mirroring: showsSolutionOnDesign),
         play: Property(mirroring: play),
@@ -86,7 +88,7 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
         renameTask: .weak(self) { `self`, name in self.editDraft { $0.name = name } },
         changeIDTask: .weak(self) { `self`, id in self.changeID(id) },
         toolTask: .weak(self) { `self`, tool in self.tool.value = tool },
-        tapTask: .weak(self) { `self`, hit in self.apply(LevelEditing.apply(self.tool.value, at: hit, to: self.draft.value)) },
+        tapTask: .weak(self) { `self`, hit in self.tap(hit) },
         paintTask: .weak(self) { `self`, stroke in self.apply(LevelEditing.paint(stroke.edges, present: stroke.addsWalls, in: self.draft.value)) },
         resizeTask: .weak(self) { `self`, size in self.setDraft(LevelEditing.resize(self.draft.value, width: size.width, height: size.height)) },
         pinMinotaurTask: .weak(self) { `self`, pinned in self.editDraft { $0.isMinotaurStartPinned = pinned } },
@@ -223,6 +225,17 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
     }
 
     // MARK: Design board
+
+    private func tap(_ hit: BoardHit) {
+        guard tool.value == .plates else {
+            apply(LevelEditing.apply(tool.value, at: hit, to: draft.value))
+            return
+        }
+
+        let (outcome, selected) = LevelEditing.applyPlate(at: hit, to: draft.value, selected: selectedPlate.value)
+        selectedPlate.value = selected
+        apply(outcome)
+    }
 
     private func apply(_ outcome: LevelEditing.Outcome) {
         switch outcome {
