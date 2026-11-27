@@ -87,7 +87,7 @@ public struct BoardView: View {
                         token: motion?.token ?? 0,
                         isPinned: false,
                     )
-                    .opacity(snapshot.outcome == .captured ? 0.45 : 1)
+                    .opacity(snapshot.outcome == .captured || snapshot.outcome == .impaled ? 0.45 : 1)
                 }
             }
             .contentShape(.rect)

@@ -10,75 +10,78 @@ import LevelSolver
 import Testing
 
 /// A deliberately naive solver built only on `CompiledLevel.step`, used as an
-/// oracle for the optimized one. Value iteration over every state.
+/// oracle for the optimized one. Value iteration over every state, keyed by
+/// `GameState` itself (no index tricks).
 private struct ReferenceSolver {
-    static let infinity = Int.max
-
     let level: CompiledLevel
     let weights: InterestWeights
-    private(set) var dist: [Int]
-    private(set) var interest: [Int]
+    private(set) var dist: [GameState: Int] = [:]
+    private(set) var interest: [GameState: Int] = [:]
 
     init(level: CompiledLevel, weights: InterestWeights = .standard) {
         self.level = level
         self.weights = weights
-        let n = level.tileCount
-        var dist = [Int](repeating: Self.infinity, count: n * n)
-        var interest = [Int](repeating: Self.infinity, count: n * n)
-        func state(_ index: Int) -> GameState {
-            GameState(theseus: UInt8(index / n), minotaur: UInt8(index % n))
-        }
-        for index in 0 ..< n * n where level.status(of: state(index)) == .escaped {
-            dist[index] = 0
-            interest[index] = 0
+        let states = allStates(level)
+        for state in states where level.status(of: state) == .escaped {
+            dist[state] = 0
+            interest[state] = 0
         }
         var changed = true
         while changed {
             changed = false
-            for index in 0 ..< n * n where level.status(of: state(index)) == .ongoing {
-                for (_, next, record) in level.legalTurns(from: state(index)) where record.status != .captured {
-                    let target = Int(next.theseus) * n + Int(next.minotaur)
-                    guard dist[target] != Self.infinity else {
+            for state in states where level.status(of: state) == .ongoing {
+                for (_, next, record) in level.legalTurns(from: state) where !record.status.isLoss {
+                    guard let target = dist[next] else {
                         continue
                     }
 
-                    if dist[target] + 1 < dist[index] {
-                        dist[index] = dist[target] + 1
+                    if target + 1 < dist[state] ?? Int.max {
+                        dist[state] = target + 1
                         changed = true
                     }
                 }
             }
         }
         // Pessimistic interest over optimal routes, by increasing distance.
-        let order = (0 ..< n * n).filter { dist[$0] != Self.infinity && dist[$0] > 0 }.sorted { dist[$0] < dist[$1] }
-        for index in order {
-            var best = Self.infinity
-            for (_, next, record) in level.legalTurns(from: state(index)) where record.status != .captured {
-                let target = Int(next.theseus) * n + Int(next.minotaur)
-                guard dist[target] == dist[index] - 1 else {
+        let order = dist.filter { $0.value > 0 }.sorted { $0.value < $1.value }.map(\.key)
+        for state in order {
+            var best = Int.max
+            for (_, next, record) in level.legalTurns(from: state) where !record.status.isLoss {
+                guard dist[next] == (dist[state] ?? 0) - 1, let tail = interest[next] else {
                     continue
                 }
 
-                best = min(best, Self.weight(record, weights) + interest[target])
+                best = min(best, Self.weight(record, weights) + tail)
             }
-            interest[index] = best
+            interest[state] = best
         }
-        self.dist = dist
-        self.interest = interest
     }
 
     static func weight(_ record: TurnRecord, _ weights: InterestWeights) -> Int {
         (record.minotaurSteps > 0 ? weights.minotaurMoved : 0)
             + Int(record.minotaurBlockedSteps) * weights.minotaurBlockedStep
             + (record.action == .wait ? weights.wait : 0)
+            + Int(record.minotaurSpikeBlocks) * weights.minotaurSpikeBlock
     }
 }
 
+/// Every state that can occur: each (Theseus, Minotaur) pair with no spike
+/// raised, plus each with a raised spike on a neighbor of Theseus.
 private func allStates(_ level: CompiledLevel) -> [GameState] {
     var states: [GameState] = []
     for theseus in 0 ..< level.tileCount {
+        let tile = level.tile(at: theseus)
+        var raised: [Int16] = [-1]
+        for direction in Direction.allCases {
+            let neighbor = tile.moved(direction)
+            if neighbor.x >= 0, neighbor.y >= 0, neighbor.x < level.width, neighbor.y < level.height, level.isSpike(level.tileIndex(neighbor)) {
+                raised.append(Int16(level.tileIndex(neighbor)))
+            }
+        }
         for minotaur in 0 ..< level.tileCount {
-            states.append(GameState(theseus: UInt8(theseus), minotaur: UInt8(minotaur)))
+            for spike in raised {
+                states.append(GameState(theseus: UInt8(theseus), minotaur: UInt8(minotaur), raisedSpike: spike))
+            }
         }
     }
     return states
@@ -131,17 +134,16 @@ struct LevelSolverTests {
     @Test(arguments: 0 ..< 60)
     func matchesReferenceSolver(seed: Int) {
         let size = 4 + seed % 3
-        let level = CompiledLevel(Level.random(width: size, height: size + (seed % 2), density: 0.25 + Double(seed % 4) * 0.08, seed: UInt64(seed)))
-        let weights = InterestWeights(minotaurMoved: 1 + seed % 2, minotaurBlockedStep: 3, wait: seed % 3)
+        let spikes = seed % 2 == 0 ? 0 : 1 + seed % 5
+        let level = CompiledLevel(Level.random(width: size, height: size + (seed % 2), density: 0.25 + Double(seed % 4) * 0.08, seed: UInt64(seed), spikes: spikes))
+        let weights = InterestWeights(minotaurMoved: 1 + seed % 2, minotaurBlockedStep: 3, wait: seed % 3, minotaurSpikeBlock: 2 + seed % 4)
         let table = LevelSolver.solve(level, weights: weights)
         let reference = ReferenceSolver(level: level, weights: weights)
-        let n = level.tileCount
         for state in allStates(level) {
-            let index = Int(state.theseus) * n + Int(state.minotaur)
-            let expectedDistance = reference.dist[index] == ReferenceSolver.infinity ? nil : reference.dist[index]
+            let expectedDistance = reference.dist[state]
             #expect(table.turnsToExit(from: state) == expectedDistance, "distance at \(state)")
             if expectedDistance != nil {
-                #expect(table.interest(from: state) == reference.interest[index], "interest at \(state)")
+                #expect(table.interest(from: state) == reference.interest[state], "interest at \(state)")
             }
         }
     }
@@ -150,7 +152,7 @@ struct LevelSolverTests {
     /// exactly the promised number of turns, and its interest adds up.
     @Test(arguments: 0 ..< 20)
     func routesReplayThroughTheRules(seed: Int) throws {
-        let level = CompiledLevel(Level.random(width: 6, height: 6, density: 0.3, seed: UInt64(100 + seed)))
+        let level = CompiledLevel(Level.random(width: 6, height: 6, density: 0.3, seed: UInt64(100 + seed), spikes: seed % 4))
         let table = LevelSolver.solve(level)
         for state in allStates(level) where level.status(of: state) == .ongoing {
             guard let turns = table.turnsToExit(from: state) else {
@@ -181,7 +183,8 @@ struct LevelSolverTests {
         let levels = [
             CompiledLevel(Level.random(width: 8, height: 8, density: 0.3, seed: 1)),
             CompiledLevel(Level.random(width: 4, height: 5, density: 0.3, seed: 2)),
-            CompiledLevel(Level.random(width: 16, height: 16, density: 0.3, seed: 3)),
+            CompiledLevel(Level.random(width: 16, height: 16, density: 0.3, seed: 3, spikes: 6)),
+            CompiledLevel(Level.random(width: 5, height: 5, density: 0.3, seed: 5, spikes: 3)),
             CompiledLevel(Level.random(width: 6, height: 4, density: 0.3, seed: 4)),
         ]
         for level in levels {

@@ -15,6 +15,9 @@ public enum LevelIssue: Hashable, Sendable, CustomStringConvertible {
     case minotaurOutOfBounds
     case minotaurOnEntrance
     case minotaurOnExit
+    case featureOnEntrance
+    case featureOnExit
+    case featureGridMismatch
 
     public var description: String {
         switch self {
@@ -30,6 +33,9 @@ public enum LevelIssue: Hashable, Sendable, CustomStringConvertible {
         case .minotaurOutOfBounds: "The Minotaur starts outside the board"
         case .minotaurOnEntrance: "The Minotaur starts on Theseus's entrance tile"
         case .minotaurOnExit: "The Minotaur starts on the exit tile"
+        case .featureOnEntrance: "The entrance tile can't hold spikes or other features"
+        case .featureOnExit: "The exit tile can't hold spikes or other features"
+        case .featureGridMismatch: "The feature grid doesn't match the board size"
         }
     }
 }
@@ -66,6 +72,16 @@ public extension Level {
         }
         if minotaurStart == exit.tile {
             issues.append(.minotaurOnExit)
+        }
+        if features.width != width || features.height != height {
+            issues.append(.featureGridMismatch)
+        } else {
+            if !features[entrance.tile].isEmpty {
+                issues.append(.featureOnEntrance)
+            }
+            if !features[exit.tile].isEmpty {
+                issues.append(.featureOnExit)
+            }
         }
         return issues
     }

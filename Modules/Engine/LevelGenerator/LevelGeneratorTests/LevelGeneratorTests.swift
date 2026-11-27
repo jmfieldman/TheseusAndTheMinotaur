@@ -94,6 +94,19 @@ struct LevelGeneratorTests {
         }
     }
 
+    @Test func spikesArePreservedAndScored() throws {
+        let base = Level.random(width: 7, height: 7, density: 0, seed: 31, spikes: 5)
+        var configuration = quickConfiguration()
+        configuration.weights.minotaurSpikeBlock = 10
+        let result = LevelGenerator.run(base: base, configuration: configuration)
+        #expect(!result.levels.isEmpty)
+        for generated in result.levels {
+            #expect(generated.level.features == base.features)
+            let solution = try #require(LevelSolver.solve(generated.level, weights: configuration.weights).startSolution)
+            #expect(solution.summary == generated.level.solverSummary)
+        }
+    }
+
     @Test func pinnedMinotaurStaysPut() {
         var base = baseLevel()
         base.isMinotaurStartPinned = true

@@ -18,7 +18,7 @@ struct LevelLibraryManagerImplTests {
     let manager: LevelLibraryManagerImpl
 
     init() {
-        self.directory = FileManager.default.temporaryDirectory.appendingPathComponent("levels-\(UUID().uuidString)", isDirectory: true)
+        self.directory = FileManager.default.temporaryDirectory.appendingPathComponent("levels-\(ProcessInfo.processInfo.globallyUniqueString)", isDirectory: true)
         let environment = AppEnvironment(levelsDirectory: directory)
         InjectionManager.resetCurrentContainer()
         InjectionManager.register(AppEnvironment.self) { environment }

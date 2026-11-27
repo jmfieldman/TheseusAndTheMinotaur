@@ -12,11 +12,18 @@ idea: [[ideas-pdf]].
 
 > Ratings and keep/cut verdicts for every idea: [[mechanic-ratings]].
 
+## Feature overlap (decided 2026-11-27)
+
+The **level data model allows several features on one tile**, so later
+exceptions stay possible. The **generator never stacks features**: its
+mutation operators only place a feature on a tile that has none. The
+designer can still stack features deliberately in the editor.
+
 ## Implementation matrix
 
 | Feature | Kind | Ideas PDF | theseustv / LevelGen | Adventure2025 | SDL | Biome (SDL plan) |
 |---|---|---|---|---|---|---|
-| [[spike-trap]] | tile | ✅ | — | ✅ | ✅ | Dark Forest |
+| [[spike-trap]] | tile | ✅ | — | ✅ | ✅ (+ Swift engine) | Dark Forest |
 | [[crumbling-floor]] | tile | ✅ "weak support" | ✅ "trip tile" (LevelGen) | ✅ "weak floor" | ✅ | Sunken Ruins |
 | [[groove-box]] | tile entity | ✅ sokoban-in-groove | ✅ free sokoban (LevelGen) | ✅ | ✅ | Stone Labyrinth |
 | [[pressure-plate]] | tile → walls/tiles | ✅ gates, bridge, falling stone, weight switches | — | — | ✅ | Mechanical Halls |

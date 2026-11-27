@@ -35,7 +35,7 @@ public struct FixtureRandom {
 public extension Level {
     /// A valid random level: entrance on the west edge, exit on the east
     /// edge, the Minotaur anywhere else, interior walls at `density`.
-    static func random(width: Int, height: Int, density: Double, seed: UInt64) -> Level {
+    static func random(width: Int, height: Int, density: Double, seed: UInt64, spikes: Int = 0) -> Level {
         var rng = FixtureRandom(seed: seed)
         var edges = EdgeGrid(width: width, height: height)
         for edge in edges.interiorEdges where rng.chance(density) {
@@ -47,6 +47,19 @@ public extension Level {
         while minotaur == entrance || minotaur == exit {
             minotaur = Tile(x: rng.below(width), y: rng.below(height))
         }
+        var features = FeatureGrid(width: width, height: height)
+        var placed = 0
+        var attempts = 0
+        while placed < spikes, attempts < 1000 {
+            attempts += 1
+            let tile = Tile(x: rng.below(width), y: rng.below(height))
+            guard tile != entrance, tile != exit, features[tile].isEmpty else {
+                continue
+            }
+
+            features[tile] = .spikes
+            placed += 1
+        }
         return Level(
             id: "random-\(seed)",
             width: width,
@@ -55,6 +68,7 @@ public extension Level {
             exit: Door(tile: exit, side: .east),
             minotaurStart: minotaur,
             edges: edges,
+            features: features,
         )
     }
 }

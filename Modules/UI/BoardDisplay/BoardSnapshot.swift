@@ -23,6 +23,10 @@ public struct BoardSnapshot: Equatable, Sendable {
     /// A suggested next move from Theseus's tile.
     public var hint: BoardHint?
     public var outcome: BoardOutcome
+    /// Tiles with spike traps.
+    public var spikes: [Tile]
+    /// The spike trap that's currently up, if any.
+    public var raisedSpike: Tile?
 
     public init(
         edges: EdgeGrid,
@@ -36,6 +40,8 @@ public struct BoardSnapshot: Equatable, Sendable {
         minotaurPath: [Tile] = [],
         hint: BoardHint? = nil,
         outcome: BoardOutcome = .ongoing,
+        spikes: [Tile] = [],
+        raisedSpike: Tile? = nil,
     ) {
         self.edges = edges
         self.entrance = entrance
@@ -48,6 +54,8 @@ public struct BoardSnapshot: Equatable, Sendable {
         self.minotaurPath = minotaurPath
         self.hint = hint
         self.outcome = outcome
+        self.spikes = spikes
+        self.raisedSpike = raisedSpike
     }
 
     /// A snapshot of a level at its starting position.
@@ -60,6 +68,7 @@ public struct BoardSnapshot: Equatable, Sendable {
             minotaur: level.minotaurStart,
             isMinotaurPinned: level.isMinotaurStartPinned,
             showsLocks: showsLocks,
+            spikes: level.features.tiles(with: .spikes),
         )
     }
 
@@ -69,6 +78,15 @@ public struct BoardSnapshot: Equatable, Sendable {
 
     public var height: Int {
         edges.height
+    }
+
+    /// Theseus stands on a lowered spike trap: it rises when he leaves.
+    public var isSpikeArmed: Bool {
+        guard let theseus, outcome == .ongoing else {
+            return false
+        }
+
+        return spikes.contains(theseus) && raisedSpike != theseus
     }
 }
 
@@ -80,6 +98,7 @@ public enum BoardHint: Equatable, Sendable {
 public enum BoardOutcome: Equatable, Sendable {
     case ongoing
     case captured
+    case impaled
     case escaped
 }
 

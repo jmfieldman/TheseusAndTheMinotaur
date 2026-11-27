@@ -24,6 +24,8 @@ public struct Level: Hashable, Codable, Sendable, Identifiable {
     public var notes: String
     /// Interior walls and generator locks; also holds the board size.
     public var edges: EdgeGrid
+    /// Environmental features per tile (spikes, …). Same size as `edges`.
+    public var features: FeatureGrid
     /// Theseus's start tile and the door he enters through.
     public var entrance: Door
     /// The tile Theseus must reach alive, and the door he leaves through.
@@ -56,6 +58,7 @@ public struct Level: Hashable, Codable, Sendable, Identifiable {
         minotaurStart: Tile,
         isMinotaurStartPinned: Bool = false,
         edges: EdgeGrid? = nil,
+        features: FeatureGrid? = nil,
         solverSummary: SolverSummary? = nil,
         generation: GenerationInfo? = nil,
     ) {
@@ -64,6 +67,7 @@ public struct Level: Hashable, Codable, Sendable, Identifiable {
         self.name = name
         self.notes = notes
         self.edges = edges ?? EdgeGrid(width: width, height: height)
+        self.features = features ?? FeatureGrid(width: width, height: height)
         self.entrance = entrance
         self.exit = exit
         self.minotaurStart = minotaurStart
@@ -77,9 +81,73 @@ public struct Level: Hashable, Codable, Sendable, Identifiable {
         tile.x >= 0 && tile.y >= 0 && tile.x < width && tile.y < height
     }
 
+    /// Resizes walls and features together.
+    public mutating func resize(width newWidth: Int, height newHeight: Int) {
+        edges = edges.resized(width: newWidth, height: newHeight)
+        features = features.resized(width: newWidth, height: newHeight)
+    }
+
     /// The boundary sides that `tile` touches (empty for interior tiles).
     public func boundarySides(of tile: Tile) -> [Direction] {
         Direction.allCases.filter { !contains(tile.moved($0)) }
+    }
+}
+
+// MARK: - Codable
+
+/// Hand-written so fields added later (like `features`) decode from older
+/// files with defaults.
+public extension Level {
+    private enum CodingKeys: String, CodingKey {
+        case formatVersion
+        case id
+        case name
+        case notes
+        case edges
+        case features
+        case entrance
+        case exit
+        case minotaurStart
+        case isMinotaurStartPinned
+        case solverSummary
+        case generation
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.formatVersion = try container.decode(Int.self, forKey: .formatVersion)
+        self.id = try container.decode(String.self, forKey: .id)
+        self.name = try container.decodeIfPresent(String.self, forKey: .name) ?? ""
+        self.notes = try container.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        self.edges = try container.decode(EdgeGrid.self, forKey: .edges)
+        let records = try container.decodeIfPresent([FeatureGrid.Record].self, forKey: .features) ?? []
+        do {
+            self.features = try FeatureGrid(width: edges.width, height: edges.height, records: records)
+        } catch {
+            throw DecodingError.dataCorruptedError(forKey: .features, in: container, debugDescription: "\(error)")
+        }
+        self.entrance = try container.decode(Door.self, forKey: .entrance)
+        self.exit = try container.decode(Door.self, forKey: .exit)
+        self.minotaurStart = try container.decode(Tile.self, forKey: .minotaurStart)
+        self.isMinotaurStartPinned = try container.decodeIfPresent(Bool.self, forKey: .isMinotaurStartPinned) ?? false
+        self.solverSummary = try container.decodeIfPresent(SolverSummary.self, forKey: .solverSummary)
+        self.generation = try container.decodeIfPresent(GenerationInfo.self, forKey: .generation)
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(formatVersion, forKey: .formatVersion)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(notes, forKey: .notes)
+        try container.encode(edges, forKey: .edges)
+        try container.encode(features.records, forKey: .features)
+        try container.encode(entrance, forKey: .entrance)
+        try container.encode(exit, forKey: .exit)
+        try container.encode(minotaurStart, forKey: .minotaurStart)
+        try container.encode(isMinotaurStartPinned, forKey: .isMinotaurStartPinned)
+        try container.encodeIfPresent(solverSummary, forKey: .solverSummary)
+        try container.encodeIfPresent(generation, forKey: .generation)
     }
 }
 
@@ -97,14 +165,38 @@ public struct SolverSummary: Hashable, Codable, Sendable {
     public var minotaurBlockedSteps: Int
     /// Waits in the optimal route.
     public var waits: Int
+    /// Minotaur steps blocked or diverted by raised spikes.
+    public var minotaurSpikeBlocks: Int
 
-    public init(turnsToExit: Int, interest: Int, minotaurActiveTurns: Int, minotaurBlockedSteps: Int, waits: Int) {
+    public init(turnsToExit: Int, interest: Int, minotaurActiveTurns: Int, minotaurBlockedSteps: Int, waits: Int, minotaurSpikeBlocks: Int = 0) {
         self.turnsToExit = turnsToExit
         self.moveCount = turnsToExit + 1
         self.interest = interest
         self.minotaurActiveTurns = minotaurActiveTurns
         self.minotaurBlockedSteps = minotaurBlockedSteps
         self.waits = waits
+        self.minotaurSpikeBlocks = minotaurSpikeBlocks
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case turnsToExit
+        case moveCount
+        case interest
+        case minotaurActiveTurns
+        case minotaurBlockedSteps
+        case waits
+        case minotaurSpikeBlocks
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.turnsToExit = try container.decode(Int.self, forKey: .turnsToExit)
+        self.moveCount = try container.decode(Int.self, forKey: .moveCount)
+        self.interest = try container.decode(Int.self, forKey: .interest)
+        self.minotaurActiveTurns = try container.decode(Int.self, forKey: .minotaurActiveTurns)
+        self.minotaurBlockedSteps = try container.decode(Int.self, forKey: .minotaurBlockedSteps)
+        self.waits = try container.decode(Int.self, forKey: .waits)
+        self.minotaurSpikeBlocks = try container.decodeIfPresent(Int.self, forKey: .minotaurSpikeBlocks) ?? 0
     }
 }
 

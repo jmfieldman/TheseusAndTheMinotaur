@@ -145,7 +145,7 @@ struct DesignPanel: View {
         switch (viewModel.tool.value, hover) {
         case (.walls, .edge(_, _, false)), (.locks, .edge(_, _, false)): return hover
         case (.entrance, .edge(_, _, true)), (.exit, .edge(_, _, true)): return hover
-        case (.minotaur, _): return .tile(hover.tile)
+        case (.minotaur, _), (.spikes, _): return .tile(hover.tile)
         default: return nil
         }
     }
@@ -200,6 +200,9 @@ struct DesignPanel: View {
                     StatTile("\(Int((Double(summary.minotaurActiveTurns) / Double(max(summary.turnsToExit, 1)) * 100).rounded()))%", caption: "Minotaur active")
                     StatTile("\(summary.minotaurBlockedSteps)", caption: "trapped steps")
                     StatTile("\(summary.waits)", caption: "waits")
+                    if !level.features.tiles(with: .spikes).isEmpty {
+                        StatTile("\(summary.minotaurSpikeBlocks)", caption: "spike blocks", tint: DesignTokens.error)
+                    }
                 }
                 minotaurStarts(analysis)
                 Text("Solved \(analysis.winnableStates.formatted()) of \(analysis.totalStates.formatted()) states in \(analysis.solveMilliseconds.formatted(.number.precision(.fractionLength(1)))) ms")
@@ -298,6 +301,7 @@ extension EditTool {
         switch self {
         case .walls: .squareGrid3x3
         case .locks: .lockFill
+        case .spikes: .triangleFill
         case .entrance: .arrowRightToLine
         case .exit: .doorLeftHandOpen
         case .minotaur: .pawprintFill
@@ -308,6 +312,7 @@ extension EditTool {
         switch self {
         case .walls: DesignTokens.accent
         case .locks: DesignTokens.warning
+        case .spikes: DesignTokens.error
         case .entrance: DesignTokens.theseus
         case .exit: DesignTokens.warning
         case .minotaur: DesignTokens.minotaur

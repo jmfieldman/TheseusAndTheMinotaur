@@ -1,7 +1,8 @@
 ---
 title: Spike trap
 tags: [feature]
-implemented: [adventure2025, sdl]
+implemented: [adventure2025, sdl, swift-engine]
+status: implemented 2026-11-27 (engine, solver, generator, editor)
 ---
 
 # Spike trap
@@ -9,6 +10,33 @@ implemented: [adventure2025, sdl]
 A floor tile with retractable spikes. **Reactive**: Theseus arms it by
 stepping on it, and it fires after he leaves. Part of the [[feature-catalog]].
 Ideas PDF: "activates one turn after you step on it, spikes stay up X turns".
+
+## Decided rules (2026-11-27)
+
+These are the rules the Swift engine implements, close to Adventure2025's.
+
+1. **Trigger:** when Theseus **leaves** a spike tile, or **waits** on it, the
+   spikes rise in that turn's environment phase, before the Minotaur moves.
+   The Minotaur never triggers spikes.
+2. **Duration:** up for exactly one turn; they drop in the next turn's
+   environment phase. So at most one spike is ever up: the tile Theseus
+   just left.
+3. **Raised spikes block the Minotaur** like a wall. In practice that's the
+   Minotaur reply right after Theseus steps off.
+4. **Raised spikes block Theseus:** moving onto them is a free no-op (not a
+   death). In effect, he can't step straight back onto a spike he just left.
+5. **Waiting on a spike tile kills Theseus**: the spikes rise under him.
+   This is the only way spikes kill. The board warns while he stands on one.
+6. **Solver state:** "which neighbor of Theseus has raised spikes, if any",
+   so at most 5× the walls-only states.
+7. **Interest:** a weight for Minotaur steps blocked or diverted by spikes
+   (default 4).
+8. **Generator:** the designer places spikes; the generator evolves walls
+   around them. (Later, when the generator places features itself, it
+   never stacks two features on one tile; see [[feature-catalog]].)
+9. **Editor:** a spike tool; raised spikes and the armed warning are drawn
+   on the play board.
+10. **Placement:** spikes can't be on the entrance or exit tile.
 
 ## Behavior by implementation
 

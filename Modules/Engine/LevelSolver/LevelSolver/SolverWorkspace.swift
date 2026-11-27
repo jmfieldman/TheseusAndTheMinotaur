@@ -4,6 +4,7 @@
 //
 
 import GameRules
+import LevelModel
 
 /// Reusable scratch memory for ``LevelSolver``.
 ///
@@ -11,14 +12,18 @@ import GameRules
 /// solving thousands of candidate levels in the generator never touches the
 /// allocator or ARC in the hot loop.
 ///
-/// A state is `theseus * n + minotaur` over compact tile indices, where `n`
-/// is the tile count (`n * n ≤ 65 536`). Not thread-safe: use one workspace
-/// per thread. It is `@unchecked Sendable` only so a pool of workspaces can be
-/// handed to worker threads.
+/// A state's index is `aux * n² + theseus * n + minotaur` over compact tile
+/// indices (`n` tiles). `aux` is 0 when no spike is raised, or `d + 1` when
+/// the raised spike is Theseus's neighbor in direction `d`. Under the spike
+/// rules the only spike that can be up is the tile Theseus just left, so
+/// that covers every reachable state with at most 5 × n² ≤ 327 680 indices.
+/// Levels without spikes use `aux` 0 only.
+///
+/// Not thread-safe: use one workspace per thread. It is
+/// `@unchecked Sendable` only so a pool can be handed to worker threads.
 public final class SolverWorkspace: @unchecked Sendable {
-    /// Sentinel for "no state" in `next`. State 65 535 is `T == M == 255`, a
-    /// capture, which is never stored as an edge target, so it can't collide.
-    static let none: UInt16 = 0xFFFF
+    /// Sentinel for "no state" in `next`.
+    static let noState = UInt32.max
     /// Sentinel for "can't reach the exit" in `dist`.
     static let unreachable: UInt16 = 0xFFFF
     static let noAction: UInt8 = 0xFF
@@ -26,18 +31,23 @@ public final class SolverWorkspace: @unchecked Sendable {
     private(set) var capacity = 0
     /// Tile count of the level last solved.
     public private(set) var tileCount = 0
+    /// Board width of the level last solved.
+    private(set) var width = 0
+    /// 1, or 5 when the level has spikes.
+    public private(set) var auxCount = 1
+
     var stateCount: Int {
-        tileCount * tileCount
+        auxCount * tileCount * tileCount
     }
 
-    /// Minotaur reply per `(theseus, minotaur)` state (`MinotaurReply.raw`).
+    /// Minotaur reply per state index (`MinotaurReply.raw`), where the
+    /// index's `aux` names the raised spike blocking him.
     var reply: UnsafeMutablePointer<UInt16>
-    /// Theseus's landing tile per `tile * 5 + action` (-1 when blocked).
+    /// Theseus's wall-only landing tile per `tile * 5 + action` (-1 when blocked).
     var landing: UnsafeMutablePointer<Int16>
-    /// Successor per state and action, `state * 5 + action`.
-    var next: UnsafeMutablePointer<UInt16>
-    /// Packed turn info per edge: bits 0–1 Minotaur steps, 2–3 forfeited
-    /// steps, bit 4 wait.
+    /// Successor per `state * 5 + action`.
+    var next: UnsafeMutablePointer<UInt32>
+    /// Packed turn info per edge (see `EdgeInfo`).
     var edgeInfo: UnsafeMutablePointer<UInt8>
     /// Turns to escape per state.
     var dist: UnsafeMutablePointer<UInt16>
@@ -49,10 +59,10 @@ public final class SolverWorkspace: @unchecked Sendable {
     var inStart: UnsafeMutablePointer<UInt32>
     var inCursor: UnsafeMutablePointer<UInt32>
     /// Reverse edges: predecessor states.
-    var preds: UnsafeMutablePointer<UInt16>
+    var preds: UnsafeMutablePointer<UInt32>
     /// BFS queue; after a solve it holds every winnable state in
     /// non-decreasing distance order.
-    var queue: UnsafeMutablePointer<UInt16>
+    var queue: UnsafeMutablePointer<UInt32>
     var queueCount = 0
 
     public init() {
@@ -70,12 +80,12 @@ public final class SolverWorkspace: @unchecked Sendable {
     }
 
     deinit {
-        deallocateAll()
+        landing.deallocate()
+        deallocateStateBuffers()
     }
 
-    private func deallocateAll() {
+    private func deallocateStateBuffers() {
         reply.deallocate()
-        landing.deallocate()
         next.deallocate()
         edgeInfo.deallocate()
         dist.deallocate()
@@ -87,18 +97,19 @@ public final class SolverWorkspace: @unchecked Sendable {
         queue.deallocate()
     }
 
-    /// Makes room for a level with `tileCount` tiles.
-    func prepare(tileCount: Int) {
-        self.tileCount = tileCount
-        let states = tileCount * tileCount
+    /// Makes room for `level`.
+    func prepare(for level: CompiledLevel) {
+        tileCount = level.tileCount
+        width = level.width
+        auxCount = level.hasSpikes ? 5 : 1
+        let states = stateCount
         guard states > capacity else {
             return
         }
 
-        deallocateAll()
+        deallocateStateBuffers()
         capacity = states
         reply = .allocate(capacity: states)
-        landing = .allocate(capacity: 256 * 5)
         next = .allocate(capacity: states * 5)
         edgeInfo = .allocate(capacity: states * 5)
         dist = .allocate(capacity: states)
@@ -110,49 +121,60 @@ public final class SolverWorkspace: @unchecked Sendable {
         queue = .allocate(capacity: states)
     }
 
-    // MARK: Queries on the last solve
-
-    func stateIndex(_ state: GameState) -> Int {
-        Int(state.theseus) * tileCount + Int(state.minotaur)
+    var indexer: StateIndexer {
+        StateIndexer(tileCount: tileCount, width: width, auxCount: auxCount)
     }
+
+    @inline(__always)
+    func auxTile(_ aux: Int, of tile: Int) -> Int {
+        indexer.auxTile(aux, of: tile)
+    }
+
+    func stateIndex(_ state: GameState) -> Int? {
+        indexer.index(state)
+    }
+
+    // MARK: Queries on the last solve
 
     /// Turns until Theseus escapes from `state`, or `nil` if he can't.
     public func turnsToExit(from state: GameState) -> Int? {
-        let value = dist[stateIndex(state)]
-        return value == Self.unreachable ? nil : Int(value)
+        guard let index = stateIndex(state), dist[index] != Self.unreachable else {
+            return nil
+        }
+
+        return Int(dist[index])
     }
 
     /// Interest of the pessimistic optimal route from `state`.
     public func interest(from state: GameState) -> Int? {
-        let index = stateIndex(state)
-        return dist[index] == Self.unreachable ? nil : Int(interest[index])
+        guard let index = stateIndex(state), dist[index] != Self.unreachable else {
+            return nil
+        }
+
+        return Int(interest[index])
     }
 
     /// The optimal action from `state` (ties go to the least interesting
     /// route), or `nil` if the state is terminal or unwinnable.
     public func bestAction(from state: GameState) -> Action? {
-        let raw = best[stateIndex(state)]
+        guard let index = stateIndex(state) else {
+            return nil
+        }
+
+        let raw = best[index]
         return raw == Self.noAction ? nil : Action(rawValue: raw)
     }
 
     /// Totals along the chosen optimal route from `state`.
     public func routeStatistics(from state: GameState) -> RouteStatistics? {
-        var index = stateIndex(state)
-        guard dist[index] != Self.unreachable else {
+        guard var index = stateIndex(state), dist[index] != Self.unreachable else {
             return nil
         }
 
         var statistics = RouteStatistics(turns: Int(dist[index]), interest: Int(interest[index]))
         while dist[index] > 0 {
             let action = Int(best[index])
-            let info = edgeInfo[index * 5 + action]
-            if info & 0b11 != 0 {
-                statistics.minotaurActiveTurns += 1
-            }
-            statistics.minotaurBlockedSteps += Int((info >> 2) & 0b11)
-            if info & 0x10 != 0 {
-                statistics.waits += 1
-            }
+            statistics.add(edgeInfo: edgeInfo[index * 5 + action])
             index = Int(next[index * 5 + action])
         }
         return statistics
@@ -167,6 +189,7 @@ public struct RouteStatistics: Hashable, Sendable {
     public var minotaurActiveTurns = 0
     public var minotaurBlockedSteps = 0
     public var waits = 0
+    public var minotaurSpikeBlocks = 0
 
     public init(turns: Int, interest: Int) {
         self.turns = turns
@@ -176,5 +199,60 @@ public struct RouteStatistics: Hashable, Sendable {
     /// Share of turns in which the Minotaur moved (1 when there are no turns).
     public var minotaurActiveRatio: Double {
         turns == 0 ? 1 : Double(minotaurActiveTurns) / Double(turns)
+    }
+
+    mutating func add(edgeInfo info: UInt8) {
+        if info & EdgeInfo.stepsMask != 0 {
+            minotaurActiveTurns += 1
+        }
+        minotaurBlockedSteps += Int((info >> EdgeInfo.blockedShift) & 0b11)
+        if info & EdgeInfo.waitBit != 0 {
+            waits += 1
+        }
+        minotaurSpikeBlocks += Int((info >> EdgeInfo.spikeShift) & 0b11)
+    }
+}
+
+/// Maps game states to solver state indices (see ``SolverWorkspace``).
+struct StateIndexer: Sendable {
+    let tileCount: Int
+    let width: Int
+    let auxCount: Int
+
+    /// The neighbor of `tile` in direction `aux - 1`, or -1 if it's off the
+    /// board (or `aux` is 0).
+    @inline(__always)
+    func auxTile(_ aux: Int, of tile: Int) -> Int {
+        guard aux > 0 else {
+            return -1
+        }
+
+        let column = tile % width
+        switch aux - 1 {
+        case 0: return tile + width < tileCount ? tile + width : -1
+        case 1: return column + 1 < width ? tile + 1 : -1
+        case 2: return tile - width >= 0 ? tile - width : -1
+        default: return column > 0 ? tile - 1 : -1
+        }
+    }
+
+    /// The index of `state`, or `nil` if it can't occur under the rules (a
+    /// raised spike that isn't next to Theseus).
+    func index(_ state: GameState) -> Int? {
+        let theseus = Int(state.theseus)
+        let minotaur = Int(state.minotaur)
+        guard theseus < tileCount, minotaur < tileCount else {
+            return nil
+        }
+
+        var aux = 0
+        if state.raisedSpike >= 0 {
+            guard let found = (1 ... 4).first(where: { auxTile($0, of: theseus) == Int(state.raisedSpike) }), found < auxCount else {
+                return nil
+            }
+
+            aux = found
+        }
+        return (aux * tileCount + theseus) * tileCount + minotaur
     }
 }

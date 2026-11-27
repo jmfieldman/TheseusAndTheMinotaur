@@ -76,6 +76,30 @@ struct LevelEditingTests {
         #expect(minotaurOnDoor == .rejected("The Minotaur can't start on a door tile."))
     }
 
+    @Test func spikeToolTogglesTiles() throws {
+        let tile = Tile(x: 3, y: 3)
+        let added = try changed(LevelEditing.apply(.spikes, at: .tile(tile), to: base))
+        #expect(added.features[tile].contains(.spikes))
+        #expect(added.isValid)
+        let removed = try changed(LevelEditing.apply(.spikes, at: .edge(tile: tile, side: .north, isBoundary: false), to: added))
+        #expect(removed.features[tile].isEmpty)
+        #expect(LevelEditing.apply(.spikes, at: .tile(base.entrance.tile), to: base) == .rejected("Spikes can't go on the entrance or exit tile."))
+        #expect(LevelEditing.apply(.spikes, at: .tile(base.exit.tile), to: base) == .rejected("Spikes can't go on the entrance or exit tile."))
+    }
+
+    @Test func doorsCantOpenOntoSpikes() throws {
+        let spiked = try changed(LevelEditing.apply(.spikes, at: .tile(Tile(x: 0, y: 4)), to: base))
+        let outcome = LevelEditing.apply(.entrance, at: .edge(tile: Tile(x: 0, y: 4), side: .west, isBoundary: true), to: spiked)
+        #expect(outcome == .rejected("Doors can't open onto a spike tile."))
+    }
+
+    @Test func resizeKeepsSpikes() throws {
+        let spiked = try changed(LevelEditing.apply(.spikes, at: .tile(Tile(x: 2, y: 2)), to: base))
+        let resized = LevelEditing.resize(spiked, width: 5, height: 5)
+        #expect(resized.features[Tile(x: 2, y: 2)].contains(.spikes))
+        #expect(resized.features.width == 5)
+    }
+
     @Test func paintSetsEveryEdgeInTheStroke() throws {
         let edges = (0 ..< 4).map { Edge(tile: Tile(x: $0, y: 2), side: .north) }
         let painted = try changed(LevelEditing.paint(edges, present: true, in: base))

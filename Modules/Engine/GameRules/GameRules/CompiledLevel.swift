@@ -21,6 +21,10 @@ public struct CompiledLevel: Sendable, Equatable {
     public let columns: [UInt8]
     /// Row of each compact tile index.
     public let rows: [UInt8]
+    /// Feature flags per compact tile index (`TileFeatures.rawValue`).
+    public let tileFlags: [UInt8]
+    /// Whether any tile has spikes (solvers skip spike state otherwise).
+    public let hasSpikes: Bool
     public let entrance: Int
     public let exit: Int
     public let minotaurStart: Int
@@ -45,6 +49,12 @@ public struct CompiledLevel: Sendable, Equatable {
         }
         self.wallMasks = masks
         (self.columns, self.rows) = Self.coordinateTables(width: level.width, height: level.height)
+        var flags = [UInt8](repeating: 0, count: level.width * level.height)
+        for tile in level.features.occupiedTiles where level.contains(tile) {
+            flags[tile.x + tile.y * level.width] = level.features[tile].rawValue
+        }
+        self.tileFlags = flags
+        self.hasSpikes = flags.contains { $0 & TileFeatures.spikes.rawValue != 0 }
         self.entrance = Self.index(of: level.entrance.tile, width: level.width, height: level.height)
         self.exit = Self.index(of: level.exit.tile, width: level.width, height: level.height)
         self.minotaurStart = Self.index(of: level.minotaurStart, width: level.width, height: level.height)
@@ -52,13 +62,17 @@ public struct CompiledLevel: Sendable, Equatable {
 
     /// Builds a compiled level directly from wall masks (used by the
     /// generator, which mutates masks without going through `Level`).
-    public init(width: Int, height: Int, wallMasks: [UInt8], entrance: Int, exit: Int, minotaurStart: Int) {
+    public init(width: Int, height: Int, wallMasks: [UInt8], tileFlags: [UInt8]? = nil, entrance: Int, exit: Int, minotaurStart: Int) {
         precondition(wallMasks.count == width * height, "Mask count must match the board")
         self.width = width
         self.height = height
         self.tileCount = width * height
         self.wallMasks = wallMasks
         (self.columns, self.rows) = Self.coordinateTables(width: width, height: height)
+        let flags = tileFlags ?? [UInt8](repeating: 0, count: width * height)
+        precondition(flags.count == width * height, "Flag count must match the board")
+        self.tileFlags = flags
+        self.hasSpikes = flags.contains { $0 & TileFeatures.spikes.rawValue != 0 }
         self.entrance = entrance
         self.exit = exit
         self.minotaurStart = minotaurStart
@@ -100,7 +114,14 @@ public struct CompiledLevel: Sendable, Equatable {
         }
     }
 
-    /// The initial state: Theseus on the entrance, the Minotaur on its start.
+    /// Whether the tile at compact index `tile` has spikes.
+    @inlinable
+    public func isSpike(_ tile: Int) -> Bool {
+        tileFlags[tile] & TileFeatures.spikes.rawValue != 0
+    }
+
+    /// The initial state: Theseus on the entrance, the Minotaur on its
+    /// start, no spikes raised.
     public var initialState: GameState {
         GameState(theseus: UInt8(entrance), minotaur: UInt8(minotaurStart))
     }

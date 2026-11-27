@@ -34,8 +34,8 @@ with pessimistic interest), the Mac Catalyst editor (design board, play
 board, library, generator gallery) and the GA generator. 85 tests pass.
 Default interest weights were rebalanced to moved 2 / trapped 1 / wait 2
 after the first runs, because trapped 3 pushed results to the 50%
-Minotaur-activity floor. Tuning is still open. Next: phase 5 (mechanics,
-one at a time).
+Minotaur-activity floor. Tuning is still open. Phase 5 has started: **spike traps** are implemented (rules, solver state, interest,
+generator pass-through, editor tool and rendering). Next mechanic: weight plates.
 
 ## Phases
 

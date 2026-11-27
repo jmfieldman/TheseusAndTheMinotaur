@@ -46,6 +46,9 @@ struct PlayPanel: View {
                 case .captured:
                     Text("· caught").textStyle(.callout, color: DesignTokens.error)
 
+                case .impaled:
+                    Text("· impaled").textStyle(.callout, color: DesignTokens.error)
+
                 case .escaped:
                     Text("· escaped in \(session.moveCount)").textStyle(.callout, color: DesignTokens.positive)
                 }
@@ -67,7 +70,9 @@ struct PlayPanel: View {
                 theseusPath: play.theseusPath,
                 minotaurPath: play.minotaurPath,
                 hint: play.hint.map { $0 == .wait ? .wait : .move($0.direction ?? .north) },
-                outcome: session.status == .captured ? .captured : session.status == .escaped ? .escaped : .ongoing,
+                outcome: Self.outcome(session.status),
+                spikes: viewModel.draft.value.features.tiles(with: .spikes),
+                raisedSpike: state.raisedSpike >= 0 ? level.tile(at: Int(state.raisedSpike)) : nil,
             )
             BoardView(snapshot: snapshot, motion: play.motion)
                 .frame(minHeight: 320, maxHeight: 520)
@@ -98,6 +103,15 @@ struct PlayPanel: View {
                 Text(play.lastEvent ?? "Fix the level to play it.").textStyle(.body)
             }
             .frame(maxWidth: .infinity, minHeight: 320)
+        }
+    }
+
+    private static func outcome(_ status: GameStatus) -> BoardOutcome {
+        switch status {
+        case .ongoing: .ongoing
+        case .captured: .captured
+        case .impaled: .impaled
+        case .escaped: .escaped
         }
     }
 

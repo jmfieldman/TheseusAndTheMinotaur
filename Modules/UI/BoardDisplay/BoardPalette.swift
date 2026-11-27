@@ -31,4 +31,10 @@ public enum BoardPalette {
     static let hint = Color(red: 0.22, green: 0.70, blue: 0.40)
     static let highlight = Color(red: 0.96, green: 0.65, blue: 0.24)
     static let actorShadow = Color.black.opacity(0.30)
+    static let spikePlate = Color(red: 0.42, green: 0.40, blue: 0.38)
+    static let spikePlateEdge = Color(red: 0.27, green: 0.25, blue: 0.23)
+    static let spikeHole = Color(red: 0.16, green: 0.15, blue: 0.14)
+    static let spikeMetal = Color(red: 0.82, green: 0.84, blue: 0.88)
+    static let spikeMetalShade = Color(red: 0.50, green: 0.53, blue: 0.58)
+    static let spikeWarning = Color(red: 0.95, green: 0.55, blue: 0.15)
 }

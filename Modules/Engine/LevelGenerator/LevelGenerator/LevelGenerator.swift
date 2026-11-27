@@ -228,6 +228,10 @@ struct Problem: Sendable {
     let softEdges: [SoftEdge]
     /// Wall masks with every soft edge open (boundary and locked walls set).
     let fixedMasks: [UInt8]
+    /// Tile features (spikes, …), fixed by the designer for now. When the
+    /// generator learns to place features it must never stack two on one
+    /// tile (`docs/features/feature-catalog.md`).
+    let tileFlags: [UInt8]
     let baseGenome: Genome
     let entrance: Int
     let exit: Int
@@ -263,6 +267,7 @@ struct Problem: Sendable {
         self.baseGenome = baseGenome
         let compiled = CompiledLevel(openLevel)
         self.fixedMasks = compiled.wallMasks
+        self.tileFlags = compiled.tileFlags
         self.entrance = compiled.entrance
         self.exit = compiled.exit
         self.pinnedMinotaur = base.isMinotaurStartPinned ? compiled.minotaurStart : nil
@@ -274,7 +279,7 @@ struct Problem: Sendable {
             masks[soft.tileA] |= soft.bitA
             masks[soft.tileB] |= soft.bitB
         }
-        return CompiledLevel(width: base.width, height: base.height, wallMasks: masks, entrance: entrance, exit: exit, minotaurStart: minotaur)
+        return CompiledLevel(width: base.width, height: base.height, wallMasks: masks, tileFlags: tileFlags, entrance: entrance, exit: exit, minotaurStart: minotaur)
     }
 
     func evaluate(_ genomes: [Genome], workspaces: [SolverWorkspace]) -> [Candidate] {
@@ -348,6 +353,7 @@ struct Problem: Sendable {
             minotaurActiveTurns: statistics.minotaurActiveTurns,
             minotaurBlockedSteps: statistics.minotaurBlockedSteps,
             waits: statistics.waits,
+            minotaurSpikeBlocks: statistics.minotaurSpikeBlocks,
         )
         level.generation = GenerationInfo(seed: configuration.seed, generations: generations, fitness: candidate.fitness)
         return GeneratedLevel(level: level, fitness: candidate.fitness, statistics: statistics)

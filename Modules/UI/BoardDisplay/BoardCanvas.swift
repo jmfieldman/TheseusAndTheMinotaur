@@ -19,6 +19,7 @@ struct BoardCanvas: View {
             let geometry = BoardGeometry(size: size, columns: snapshot.width, rows: snapshot.height)
             drawSlab(&context, geometry)
             drawFloor(&context, geometry)
+            drawSpikes(&context, geometry)
             drawDoors(&context, geometry)
             drawPaths(&context, geometry)
             drawWalls(&context, geometry)
@@ -73,6 +74,66 @@ struct BoardCanvas: View {
                 }
             }
         }
+    }
+
+    // MARK: Spikes
+
+    /// A recessed metal plate with five holes; when raised, five steel spikes
+    /// stand out of it. An armed plate (Theseus on it) gets a warning ring.
+    private func drawSpikes(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        let tile = geometry.tileSize
+        for spike in snapshot.spikes {
+            let rect = geometry.rect(spike)
+            let plate = rect.insetBy(dx: tile * 0.14, dy: tile * 0.14)
+            let platePath = Path(roundedRect: plate, cornerRadius: tile * 0.08)
+            context.fill(platePath, with: .linearGradient(
+                Gradient(colors: [BoardPalette.spikePlateEdge, BoardPalette.spikePlate]),
+                startPoint: CGPoint(x: plate.minX, y: plate.minY),
+                endPoint: CGPoint(x: plate.minX, y: plate.maxY),
+            ))
+            context.stroke(platePath, with: .color(BoardPalette.spikePlateEdge), lineWidth: max(1, tile * 0.02))
+            let isRaised = snapshot.raisedSpike == spike
+            for point in Self.quincunx(in: plate) {
+                if isRaised {
+                    drawSpike(&context, at: point, size: tile * 0.2)
+                } else {
+                    let hole = CGRect(x: point.x - tile * 0.035, y: point.y - tile * 0.035, width: tile * 0.07, height: tile * 0.07)
+                    context.fill(Path(ellipseIn: hole), with: .color(BoardPalette.spikeHole))
+                }
+            }
+            if snapshot.isSpikeArmed, snapshot.theseus == spike {
+                context.stroke(platePath, with: .color(BoardPalette.spikeWarning), style: StrokeStyle(lineWidth: max(2, tile * 0.05), dash: [tile * 0.08, tile * 0.06]))
+            }
+        }
+    }
+
+    /// One steel spike seen from above at an angle: a pyramid with a lit face.
+    private func drawSpike(_ context: inout GraphicsContext, at point: CGPoint, size: CGFloat) {
+        let tip = CGPoint(x: point.x, y: point.y - size * 0.75)
+        var left = Path()
+        left.move(to: CGPoint(x: point.x - size * 0.32, y: point.y + size * 0.12))
+        left.addLine(to: tip)
+        left.addLine(to: CGPoint(x: point.x, y: point.y + size * 0.2))
+        left.closeSubpath()
+        var right = Path()
+        right.move(to: CGPoint(x: point.x + size * 0.32, y: point.y + size * 0.12))
+        right.addLine(to: tip)
+        right.addLine(to: CGPoint(x: point.x, y: point.y + size * 0.2))
+        right.closeSubpath()
+        context.fill(left, with: .color(BoardPalette.spikeMetal))
+        context.fill(right, with: .color(BoardPalette.spikeMetalShade))
+    }
+
+    private static func quincunx(in rect: CGRect) -> [CGPoint] {
+        let insetX = rect.width * 0.26
+        let insetY = rect.height * 0.26
+        return [
+            CGPoint(x: rect.minX + insetX, y: rect.minY + insetY),
+            CGPoint(x: rect.maxX - insetX, y: rect.minY + insetY),
+            CGPoint(x: rect.midX, y: rect.midY),
+            CGPoint(x: rect.minX + insetX, y: rect.maxY - insetY),
+            CGPoint(x: rect.maxX - insetX, y: rect.maxY - insetY),
+        ]
     }
 
     // MARK: Doors
@@ -278,7 +339,7 @@ struct BoardCanvas: View {
         let color: Color
         switch snapshot.outcome {
         case .ongoing: return
-        case .captured: color = BoardPalette.minotaurPath
+        case .captured, .impaled: color = BoardPalette.minotaurPath
         case .escaped: color = BoardPalette.exitGlow
         }
         let rect = geometry.rect(theseus).insetBy(dx: -geometry.tileSize * 0.1, dy: -geometry.tileSize * 0.1)

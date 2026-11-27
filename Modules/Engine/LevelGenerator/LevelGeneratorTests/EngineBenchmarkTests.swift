@@ -41,6 +41,23 @@ struct EngineBenchmarkTests {
         }
     }
 
+    @Test func spikeSolverThroughput() {
+        let clock = ContinuousClock()
+        for size in [8, 16] {
+            let levels = (0 ..< 20).map { CompiledLevel(Level.random(width: size, height: size, density: 0.3, seed: UInt64($0), spikes: size)) }
+            let workspace = SolverWorkspace()
+            let iterations = size >= 12 ? 40 : 400
+            let elapsed = clock.measure {
+                for iteration in 0 ..< iterations {
+                    LevelSolver.solve(levels[iteration % levels.count], into: workspace)
+                }
+            }
+            let perSolve = seconds(elapsed) / Double(iterations)
+            report("solve \(size)×\(size) with \(size) spikes (\(5 * size * size * size * size) states): \(String(format: "%.3f", perSolve * 1000)) ms")
+            #expect(perSolve < 0.25)
+        }
+    }
+
     @Test func generatorThroughput() {
         let clock = ContinuousClock()
         let base = Level.random(width: 8, height: 8, density: 0, seed: 5)

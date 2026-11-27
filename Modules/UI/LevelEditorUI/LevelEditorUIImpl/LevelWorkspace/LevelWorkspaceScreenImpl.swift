@@ -289,16 +289,21 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
             state.session = session
             switch result {
             case .blocked:
-                state.lastEvent = "Blocked by a wall."
+                let landing = action.direction.flatMap { session.level.theseusMove(from: Int(session.state.theseus), $0) }
+                state.lastEvent = landing != nil && landing == Int(session.state.raisedSpike) ? "Blocked by raised spikes." : "Blocked by a wall."
+
             case .noOp:
                 state.lastEvent = "Waiting changes nothing here."
+
             case .gameOver:
-                state.lastEvent = session.status == .escaped ? "Theseus has escaped." : "Theseus was caught. Undo or restart."
+                state.lastEvent = session.status == .escaped ? "Theseus has escaped." : "Theseus is dead. Undo or restart."
+
             case let .turn(_, record):
                 state.motion = motion(for: record, level: session.level, reversed: false)
                 switch record.status {
                 case .ongoing: state.lastEvent = nil
                 case .captured: state.lastEvent = "Caught by the Minotaur!"
+                case .impaled: state.lastEvent = "Impaled! Waiting on a spike trap is fatal."
                 case .escaped: state.lastEvent = "Escaped in \(session.moveCount) moves."
                 }
             }

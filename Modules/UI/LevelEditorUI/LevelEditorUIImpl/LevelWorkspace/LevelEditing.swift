@@ -12,6 +12,7 @@ import LevelSolver
 public enum EditTool: String, CaseIterable, Sendable {
     case walls
     case locks
+    case spikes
     case entrance
     case exit
     case minotaur
@@ -20,6 +21,7 @@ public enum EditTool: String, CaseIterable, Sendable {
         switch self {
         case .walls: "Walls"
         case .locks: "Locks"
+        case .spikes: "Spikes"
         case .entrance: "Entrance"
         case .exit: "Exit"
         case .minotaur: "Minotaur"
@@ -30,6 +32,7 @@ public enum EditTool: String, CaseIterable, Sendable {
         switch self {
         case .walls: "Click or drag across edges to add or remove walls."
         case .locks: "Click an edge to cycle: soft → locked wall → locked open."
+        case .spikes: "Click a tile to add or remove a spike trap."
         case .entrance: "Click a boundary edge to place Theseus's entrance door."
         case .exit: "Click a boundary edge to place the exit door."
         case .minotaur: "Click a tile to place the Minotaur's start."
@@ -88,6 +91,10 @@ public enum LevelEditing {
                     return .rejected("The Minotaur starts on that tile.")
                 }
 
+                guard level.features[door.tile].isEmpty else {
+                    return .rejected("Doors can't open onto a spike tile.")
+                }
+
                 edited.entrance = door
             } else {
                 guard door.tile != level.entrance.tile else {
@@ -98,9 +105,23 @@ public enum LevelEditing {
                     return .rejected("The Minotaur starts on that tile.")
                 }
 
+                guard level.features[door.tile].isEmpty else {
+                    return .rejected("Doors can't open onto a spike tile.")
+                }
+
                 edited.exit = door
             }
             return edited == level ? .unchanged : .changed(edited)
+
+        case .spikes:
+            let tile = hit.tile
+            guard tile != level.entrance.tile, tile != level.exit.tile else {
+                return .rejected("Spikes can't go on the entrance or exit tile.")
+            }
+
+            var edited = level
+            edited.features[tile].formSymmetricDifference(.spikes)
+            return .changed(edited)
 
         case .minotaur:
             let tile = hit.tile
@@ -161,7 +182,7 @@ public enum LevelEditing {
         let width = min(max(width, Level.minSide), Level.maxSide)
         let height = min(max(height, Level.minSide), Level.maxSide)
         var edited = level
-        edited.edges = level.edges.resized(width: width, height: height)
+        edited.resize(width: width, height: height)
         func clamp(_ tile: Tile) -> Tile {
             Tile(x: min(tile.x, width - 1), y: min(tile.y, height - 1))
         }
@@ -251,7 +272,7 @@ public struct DraftAnalysis: Equatable, Sendable {
 
         let compiled = table.level
         var analysis = DraftAnalysis.empty
-        analysis.totalStates = compiled.tileCount * compiled.tileCount
+        analysis.totalStates = table.stateCount
         analysis.winnableStates = table.winnableStateCount
         analysis.solveMilliseconds = Double(elapsed.components.attoseconds) * 1E-15 + Double(elapsed.components.seconds) * 1000
         analysis.startOptions = Array(table.minotaurStartOptions().prefix(6))

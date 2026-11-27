@@ -6,21 +6,26 @@
 import GameRules
 import LevelModel
 
-/// Solves walls-only levels exactly, for every possible state at once.
+/// Solves levels exactly, for every possible state at once.
 ///
-/// The state space is every `(theseus, minotaur)` pair, at most 65 536, so it
-/// is held in dense tables (see ``SolverWorkspace``):
+/// The state space is every `(aux, theseus, minotaur)` triple (see
+/// ``SolverWorkspace`` for the encoding), held in dense tables:
 ///
-/// 1. **Reply table.** The Minotaur's two-step reply for every pair, computed
-///    once with the rules engine's own `minotaurReply`.
-/// 2. **Forward edges.** For each non-terminal state and each action, the
-///    successor state, or none if the action is blocked, suicidal, captured,
+/// 1. **Reply table.** The Minotaur's two-step reply for every state, with
+///    the state's raised spike blocking him, computed with the rules
+///    engine's own `minotaurReply`.
+/// 2. **Landing table.** Theseus's wall-only move per tile and action, from
+///    the rules engine's `theseusMove`.
+/// 3. **Forward edges.** For each non-terminal state and each action, the
+///    successor state, or none if the action is blocked (wall or raised
+///    spike), suicidal (into the Minotaur, or waiting on a spike), captured,
 ///    or a no-op. Built only from rules-engine primitives, so the solver
 ///    can't drift from the game (the tests replay every route through
-///    `CompiledLevel.step` to prove it).
-/// 3. **Reverse CSR + BFS** backward from every escaped state gives the
+///    `CompiledLevel.step` and cross-check every state against a naive
+///    reference solver).
+/// 4. **Reverse CSR + BFS** backward from every escaped state gives the
 ///    optimal turn count for every state.
-/// 4. **Interest DP** in BFS order gives, for every state, the *minimum*
+/// 5. **Interest DP** in BFS order gives, for every state, the *minimum*
 ///    interest over its optimal routes. That's the pessimistic score: a
 ///    player may take the dullest optimal route, so a level is only as
 ///    interesting as that route.
@@ -32,11 +37,14 @@ public enum LevelSolver {
     /// queries about any state until the next solve.
     public static func solve(_ level: CompiledLevel, weights: InterestWeights = .standard, into workspace: SolverWorkspace) {
         let n = level.tileCount
-        workspace.prepare(tileCount: n)
-        let states = n * n
+        let plane = n * n
+        workspace.prepare(for: level)
+        let auxCount = workspace.auxCount
+        let states = workspace.stateCount
         let exit = level.exit
 
         let reply = workspace.reply
+        let landing = workspace.landing
         let next = workspace.next
         let edgeInfo = workspace.edgeInfo
         let dist = workspace.dist
@@ -46,20 +54,21 @@ public enum LevelSolver {
         let inCursor = workspace.inCursor
         let preds = workspace.preds
         let queue = workspace.queue
-        let none = SolverWorkspace.none
+        let none = SolverWorkspace.noState
         let unreachable = SolverWorkspace.unreachable
 
-        // 1. Reply table, indexed by (theseus, minotaur).
-        for theseus in 0 ..< n {
-            let row = theseus * n
-            for minotaur in 0 ..< n {
-                reply[row + minotaur] = level.minotaurReply(minotaur: minotaur, theseus: theseus).raw
+        // 1. Reply table: the state's aux names the spike blocking him.
+        for aux in 0 ..< auxCount {
+            for theseus in 0 ..< n {
+                let blocked = workspace.auxTile(aux, of: theseus)
+                let row = aux * plane + theseus * n
+                for minotaur in 0 ..< n {
+                    reply[row + minotaur] = level.minotaurReply(minotaur: minotaur, theseus: theseus, blocked: blocked).raw
+                }
             }
         }
 
-        // 2. Theseus's landing tile per (tile, action), from the rules
-        //    engine, so the edge loop below is pure table lookups.
-        let landing = workspace.landing
+        // 2. Landing table (walls only; the raised spike is checked per state).
         let directions = Direction.allCases
         for theseus in 0 ..< n {
             for action in 0 ..< 4 {
@@ -70,36 +79,49 @@ public enum LevelSolver {
 
         // 3. Forward edges, and in-degree counts for the reverse CSR.
         inStart.initialize(repeating: 0, count: states + 1)
-        for theseus in 0 ..< n {
-            let rowBase = theseus * n
-            let isExit = theseus == exit
-            for minotaur in 0 ..< n {
-                let state = rowBase + minotaur
-                let base = state * 5
-                dist[state] = unreachable
-                best[state] = SolverWorkspace.noAction
-                interest[state] = 0
-                if theseus == minotaur || isExit {
+        for aux in 0 ..< auxCount {
+            for theseus in 0 ..< n {
+                let raisedNow = workspace.auxTile(aux, of: theseus)
+                // A spike rises behind Theseus if he starts this turn on one.
+                let leavesSpike = level.isSpike(theseus)
+                let terminalRow = theseus == exit || (aux > 0 && raisedNow < 0)
+                for minotaur in 0 ..< n {
+                    let state = aux * plane + theseus * n + minotaur
+                    let base = state * 5
+                    dist[state] = unreachable
+                    best[state] = SolverWorkspace.noAction
+                    interest[state] = 0
+                    if terminalRow || theseus == minotaur {
+                        for action in 0 ..< 5 {
+                            next[base + action] = none
+                        }
+                        continue
+                    }
                     for action in 0 ..< 5 {
-                        next[base + action] = none
+                        let landed = Int(landing[theseus * 5 + action])
+                        // Blocked by a wall or the raised spike; walking into him.
+                        if landed < 0 || landed == raisedNow || landed == minotaur {
+                            next[base + action] = none
+                            continue
+                        }
+                        // Waiting on a spike: it rises under him.
+                        if leavesSpike, action == 4 {
+                            next[base + action] = none
+                            continue
+                        }
+                        // The raised spike (Theseus's old tile) is behind him:
+                        // opposite to the way he moved.
+                        let nextAux = leavesSpike ? Int(directions[action].opposite.rawValue) + 1 : 0
+                        let answer = MinotaurReply(raw: reply[nextAux * plane + landed * n + minotaur])
+                        let successor = nextAux * plane + landed * n + answer.minotaur
+                        if answer.captured || successor == state {
+                            next[base + action] = none
+                            continue
+                        }
+                        next[base + action] = UInt32(truncatingIfNeeded: successor)
+                        edgeInfo[base + action] = EdgeInfo.make(steps: answer.steps, blocked: answer.blockedSteps, isWait: action == 4, spikeBlocks: answer.spikeBlocks)
+                        inStart[successor + 1] &+= 1
                     }
-                    continue
-                }
-                for action in 0 ..< 5 {
-                    let landed = Int(landing[theseus * 5 + action])
-                    if landed < 0 || landed == minotaur {
-                        next[base + action] = none
-                        continue
-                    }
-                    let answer = MinotaurReply(raw: reply[landed * n + minotaur])
-                    let successor = landed * n + answer.minotaur
-                    if answer.captured || successor == state {
-                        next[base + action] = none
-                        continue
-                    }
-                    next[base + action] = UInt16(truncatingIfNeeded: successor)
-                    edgeInfo[base + action] = UInt8(answer.steps) | UInt8(answer.blockedSteps << 2) | (action == 4 ? 0x10 : 0)
-                    inStart[successor + 1] &+= 1
                 }
             }
         }
@@ -117,7 +139,7 @@ public enum LevelSolver {
                 let successor = next[base + action]
                 if successor != none {
                     let slot = Int(inCursor[Int(successor)])
-                    preds[slot] = UInt16(truncatingIfNeeded: state)
+                    preds[slot] = UInt32(truncatingIfNeeded: state)
                     inCursor[Int(successor)] = UInt32(slot + 1)
                 }
             }
@@ -125,11 +147,13 @@ public enum LevelSolver {
 
         // 4b. BFS backward from every escaped state.
         var tail = 0
-        for minotaur in 0 ..< n where minotaur != exit {
-            let state = exit * n + minotaur
-            dist[state] = 0
-            queue[tail] = UInt16(truncatingIfNeeded: state)
-            tail += 1
+        for aux in 0 ..< auxCount where aux == 0 || workspace.auxTile(aux, of: exit) >= 0 {
+            for minotaur in 0 ..< n where minotaur != exit {
+                let state = aux * plane + exit * n + minotaur
+                dist[state] = 0
+                queue[tail] = UInt32(truncatingIfNeeded: state)
+                tail += 1
+            }
         }
         var head = 0
         while head < tail {
@@ -140,7 +164,7 @@ public enum LevelSolver {
                 let predecessor = Int(preds[edge])
                 if dist[predecessor] == unreachable {
                     dist[predecessor] = nextDistance
-                    queue[tail] = UInt16(truncatingIfNeeded: predecessor)
+                    queue[tail] = UInt32(truncatingIfNeeded: predecessor)
                     tail += 1
                 }
             }

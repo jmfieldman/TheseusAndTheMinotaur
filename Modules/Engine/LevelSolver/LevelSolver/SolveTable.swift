@@ -15,6 +15,7 @@ public struct SolveTable: Sendable {
     private let interest: [UInt32]
     private let best: [UInt8]
     private let edgeInfo: [UInt8]
+    private let indexer: StateIndexer
     /// Number of states from which Theseus can escape.
     public let winnableStateCount: Int
 
@@ -26,28 +27,40 @@ public struct SolveTable: Sendable {
         self.interest = Array(UnsafeBufferPointer(start: workspace.interest, count: states))
         self.best = Array(UnsafeBufferPointer(start: workspace.best, count: states))
         self.edgeInfo = Array(UnsafeBufferPointer(start: workspace.edgeInfo, count: states * 5))
+        self.indexer = workspace.indexer
         self.winnableStateCount = workspace.queueCount
     }
 
-    private func index(_ state: GameState) -> Int {
-        Int(state.theseus) * level.tileCount + Int(state.minotaur)
+    /// Number of state indices solved (the dense space, reachable or not).
+    public var stateCount: Int {
+        dist.count
     }
 
     /// Turns until Theseus stands on the exit alive, or `nil` if he can't.
     public func turnsToExit(from state: GameState) -> Int? {
-        let value = dist[index(state)]
-        return value == SolverWorkspace.unreachable ? nil : Int(value)
+        guard let position = indexer.index(state), dist[position] != SolverWorkspace.unreachable else {
+            return nil
+        }
+
+        return Int(dist[position])
     }
 
     /// Interest of the pessimistic optimal route from `state`.
     public func interest(from state: GameState) -> Int? {
-        let position = index(state)
-        return dist[position] == SolverWorkspace.unreachable ? nil : Int(interest[position])
+        guard let position = indexer.index(state), dist[position] != SolverWorkspace.unreachable else {
+            return nil
+        }
+
+        return Int(interest[position])
     }
 
     /// The optimal next action (a hint), or `nil` if none exists.
     public func bestAction(from state: GameState) -> Action? {
-        let raw = best[index(state)]
+        guard let position = indexer.index(state) else {
+            return nil
+        }
+
+        let raw = best[position]
         return raw == SolverWorkspace.noAction ? nil : Action(rawValue: raw)
     }
 
@@ -67,13 +80,8 @@ public struct SolveTable: Sendable {
                 preconditionFailure("Solver route disagrees with the rules engine at \(current) \(action)")
             }
 
-            let info = edgeInfo[index(current) * 5 + Int(action.rawValue)]
-            if info & 0b11 != 0 {
-                statistics.minotaurActiveTurns += 1
-            }
-            statistics.minotaurBlockedSteps += Int((info >> 2) & 0b11)
-            if action == .wait {
-                statistics.waits += 1
+            if let position = indexer.index(current) {
+                statistics.add(edgeInfo: edgeInfo[position * 5 + Int(action.rawValue)])
             }
             actions.append(action)
             records.append(record)
@@ -127,6 +135,7 @@ public struct Solution: Sendable, Equatable {
             minotaurActiveTurns: statistics.minotaurActiveTurns,
             minotaurBlockedSteps: statistics.minotaurBlockedSteps,
             waits: statistics.waits,
+            minotaurSpikeBlocks: statistics.minotaurSpikeBlocks,
         )
     }
 }

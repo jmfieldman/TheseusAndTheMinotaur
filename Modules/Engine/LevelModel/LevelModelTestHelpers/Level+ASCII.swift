@@ -18,7 +18,7 @@ import LevelModel
 /// ```
 ///
 /// In a cell row, the character at each odd column is the tile (`T` entrance,
-/// `E` exit, `M` Minotaur, anything else empty) and a `|` between two tiles is
+/// `E` exit, `M` Minotaur, `S` spikes, `X` spikes under the Minotaur, anything else empty) and a `|` between two tiles is
 /// a wall. In an edge row a `-` under a tile is a wall on that tile's south
 /// edge. Boundary characters are ignored (the boundary is always walled).
 public extension Level {
@@ -34,6 +34,7 @@ public extension Level {
         let height = (rows.count - 1) / 2
         let width = (rows[0].count - 1) / 2
         var edges = EdgeGrid(width: width, height: height)
+        var features = FeatureGrid(width: width, height: height)
         var entrance: Tile?
         var exit: Tile?
         var minotaur: Tile?
@@ -49,8 +50,17 @@ public extension Level {
                 let tile = Tile(x: x, y: y)
                 switch char(cellRow, 1 + 2 * x) {
                 case "T": entrance = tile
+
                 case "E": exit = tile
+
                 case "M": minotaur = tile
+
+                case "S": features[tile] = .spikes
+
+                case "X":
+                    minotaur = tile
+                    features[tile] = .spikes
+
                 default: break
                 }
                 if x + 1 < width, char(cellRow, 2 + 2 * x) == "|" {
@@ -78,6 +88,7 @@ public extension Level {
             minotaurStart: minotaur,
             isMinotaurStartPinned: pinMinotaur,
             edges: edges,
+            features: features,
         )
     }
 
@@ -91,7 +102,8 @@ public extension Level {
             var below = "+"
             for x in 0 ..< width {
                 let tile = Tile(x: x, y: y)
-                let mark: Character = tile == entrance.tile ? "T" : tile == exit.tile ? "E" : tile == minotaurStart ? "M" : " "
+                let spiked = features[tile].contains(.spikes)
+                let mark: Character = tile == entrance.tile ? "T" : tile == exit.tile ? "E" : tile == minotaurStart ? (spiked ? "X" : "M") : (spiked ? "S" : " ")
                 cells.append(mark)
                 cells.append(x + 1 < width ? (edges.hasWall(at: tile, side: .east) ? "|" : " ") : "|")
                 below.append(y == 0 || edges.hasWall(at: tile, side: .south) ? "-" : " ")

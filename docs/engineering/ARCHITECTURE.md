@@ -20,7 +20,7 @@ reuse everything except their UI layer, which will host RealityKit.
 
 | App | Target | Platforms | Status |
 |---|---|---|---|
-| Theseus Level Editor | `LevelEditor` (`Apps/LevelEditor/`) | Mac Catalyst (also iPad), iOS 26 floor | v1: walls and doors |
+| Theseus Level Editor | `LevelEditor` (`Apps/LevelEditor/`) | Mac Catalyst (also iPad), iOS 26 floor | v1: walls, doors, spike traps |
 | Theseus (game) | — | iOS, iPadOS, tvOS | not started; RealityKit display |
 
 Bundle ids start with `org.fieldman.theseus`. The team is `GGY9Q9R73R`. The
@@ -101,8 +101,8 @@ primitives, and the tests prove that they agree.
 
 | Module | Owns |
 |---|---|
-| `LevelModel` | The authored level: `Level` (size, `EdgeGrid` walls + `WallLock`s, entrance/exit `Door`s, Minotaur start and pin, cached `SolverSummary`, `GenerationInfo`), validation (`issues`), JSON (`LevelCoding`). |
-| `GameRules` | `CompiledLevel` (flat wall masks, coordinate tables), `GameState` (two `UInt8` tiles), `step(_:_:) -> StepResult` (blocked / no-op / game over / turn + `TurnRecord`), the Minotaur rule, `GameSession` (undo/redo/seek). |
+| `LevelModel` | The authored level: `Level` (size, `EdgeGrid` walls + `WallLock`s, `FeatureGrid` tile features such as spikes, entrance/exit `Door`s, Minotaur start and pin, cached `SolverSummary`, `GenerationInfo`), validation (`issues`), JSON (`LevelCoding`, backward-compatible decoding). |
+| `GameRules` | `CompiledLevel` (flat wall masks, tile feature flags, coordinate tables), `GameState` (two `UInt8` tiles + the raised spike), `step(_:_:) -> StepResult` (blocked / no-op / game over / turn + `TurnRecord`), the Minotaur rule, spike rules, `GameSession` (undo/redo/seek). |
 | `LevelSolver` | `LevelSolver.solve` over every state at once, into a reusable `SolverWorkspace`; `SolveTable` (distances, best actions, pessimistic interest, solutions, Minotaur-start ranking). |
 | `LevelGenerator` | `LevelGenerator.run`: a seeded, parallel genetic algorithm over soft walls and the unpinned Minotaur start. |
 
@@ -112,13 +112,22 @@ capture; blocked moves and no-op actions don't pass a turn; Theseus escapes
 by standing on the exit tile after the Minotaur's reply, and the player-facing
 move count adds one for stepping out.
 
+**Spike traps** (`docs/features/spike-trap.md`): leaving (or waiting on) a
+spike tile raises it for one turn, before the Minotaur moves. Raised spikes
+block both actors, and waiting on a spike is death (`GameStatus.impaled`).
+Turn order in `step()`: Theseus moves; environment (last turn's spike drops,
+the tile he left rises); the Minotaur takes his two steps.
+
 ### Performance rules ("Swift that reads like C")
 
 The engine is deliberately written close to C (decided 2026-11-27):
 
-- **Integer states and flat tables.** A state is `theseus * n + minotaur`
-  (≤ 65 536). Wall masks, landing tiles and the Minotaur's two-step reply are
-  precomputed tables.
+- **Integer states and flat tables.** A state index is
+  `aux * n² + theseus * n + minotaur`, where `aux` is 0 or the direction
+  (+1) of the raised spike next to Theseus. Only the tile he just left can
+  be up, so spikes cost at most 5× the walls-only space (≤ 327 680 states),
+  and levels without spikes use `aux` 0 only. Wall masks, landing tiles and
+  the Minotaur's two-step reply are precomputed tables.
 - **Raw buffers in hot loops.** `SolverWorkspace` holds
   `UnsafeMutablePointer`s allocated once and grown on demand, so thousands of
   solves never touch the allocator.
@@ -130,7 +139,8 @@ The engine is deliberately written close to C (decided 2026-11-27):
   Results are deterministic for a seed regardless of thread count.
 
 Measured on Apple Silicon (Release): a 16×16 walls-only solve takes about
-1.7 ms natively (2.5 ms under xctest). An 8×8 solve takes about 0.11 ms. The
+1.7 ms natively (2.5–3 ms under xctest); with 16 spike traps it's about
+13 ms under xctest. An 8×8 solve takes about 0.11 ms. The
 generator scores about **70–78 K candidate levels per second** natively. It
 runs slower under xctest, which throttles worker threads. See
 `docs/levels/solver-scaling.md` for the plan once features add state.
@@ -149,7 +159,8 @@ runs slower under xctest, which throttles worker threads. See
    route.
 
 Interest weights (`InterestWeights`) default to: Minotaur moved +2 per turn,
-each trapped (forfeited) step +1, each wait +2.
+each trapped (forfeited) step +1, each wait +2, each Minotaur step blocked
+or diverted by raised spikes +4.
 
 ### Generator algorithm
 
@@ -160,7 +171,10 @@ best is kept. Candidates are rejected if they are shorter than `minTurns` or
 the Minotaur is active on less than `minMinotaurActiveRatio` of turns.
 Rejected candidates still get graded fitness so the search can climb out.
 Results are kept **diverse**: two results with the same Minotaur start must
-differ in at least `minimumWallDifference` walls.
+differ in at least `minimumWallDifference` walls. Tile features (spikes) are
+placed by the designer and carried through unchanged. When the generator
+learns to place features, it must never stack two on one tile, although
+the data model allows it (`docs/features/feature-catalog.md`).
 
 ## Managers
 
@@ -192,7 +206,7 @@ Batched gestures fire one task: a wall-painting drag sends one
 | Area | What it does |
 |---|---|
 | Library sidebar | Saved levels (size, optimal moves, interest, a generated badge) plus the unsaved draft. New (⌘N) and Duplicate (⌘D). |
-| Design board | The stored level. Tools: walls (click or drag-paint), locks (cycle soft → locked wall → locked open), entrance, exit, Minotaur. Resize, pin the Minotaur, solution overlay, solver statistics, ranked Minotaur starts. Save (⌘S), revert, delete. |
+| Design board | The stored level. Tools: walls (click or drag-paint), locks (cycle soft → locked wall → locked open), spikes, entrance, exit, Minotaur. Resize, pin the Minotaur, solution overlay, solver statistics, ranked Minotaur starts. Save (⌘S), revert, delete. |
 | Play board | A forked `GameSession` of the design level: keyboard play (arrows/WASD, space waits, Z/Y undo/redo, R restart, H hint, P route), animated hops and Minotaur steps, timeline scrubber, hint arrow, best-route overlay. It never changes the design. |
 | Generator | Seed, population, generations, minimum moves, Minotaur-active floor, interest weights. Run (⌘G) and stop (⌘.), live progress, and a candidate gallery: preview on the design board, or adopt into the draft. |
 
@@ -212,8 +226,8 @@ Swift Testing throughout, run as Mac Catalyst with `make test`.
 | Suite | Covers |
 |---|---|
 | `LevelModelTests` | Edges, locks, resizing, JSON round-trip, validation, fixtures |
-| `GameRulesTests` | Minotaur priority and re-evaluation, forfeits, capture on step 1, walking into him, blocked moves and no-ops, escape vs. capture on the exit, `GameSession` |
-| `LevelSolverTests` | A naive **reference solver** built only on `step()` must match the fast solver on every state of 60 random levels (distance and pessimistic interest); every optimal route replays through the rules; workspace reuse; Minotaur-start ranking |
+| `GameRulesTests` | Minotaur priority and re-evaluation, forfeits, capture on step 1, walking into him, blocked moves and no-ops, escape vs. capture on the exit, `GameSession`, every spike rule |
+| `LevelSolverTests` | A naive **reference solver** built only on `step()` (keyed by `GameState`) must match the fast solver on every state of 60 random levels, half with spikes, (distance and pessimistic interest); every optimal route replays through the rules; workspace reuse; Minotaur-start ranking |
 | `LevelGeneratorTests` | Same seed gives the same result; locks, doors and the pinned Minotaur are respected; results are valid, solvable, honest (cached summary equals a fresh solve) and diverse; fitness never decreases; cancellation |
 | `EngineBenchmarkTests` | Release-only solver and generator timing |
 | `LevelLibraryManagerTests` | Save/load/delete/ids/unreadable files on a temp folder |
