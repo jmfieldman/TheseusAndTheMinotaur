@@ -49,6 +49,9 @@ struct PlayPanel: View {
                 case .impaled:
                     Text("· impaled").textStyle(.callout, color: DesignTokens.error)
 
+                case .petrified:
+                    Text("· turned to stone").textStyle(.callout, color: DesignTokens.error)
+
                 case .escaped:
                     Text("· escaped in \(session.moveCount)").textStyle(.callout, color: DesignTokens.positive)
                 }
@@ -75,6 +78,7 @@ struct PlayPanel: View {
             raisedSpike: state.raisedSpike >= 0 ? level.tile(at: Int(state.raisedSpike)) : nil,
             plates: viewModel.draft.value.features.plates,
             plateLinks: viewModel.draft.value.features.links,
+            medusas: viewModel.draft.value.features.medusas,
         )
         snapshot.pressPlates()
         return snapshot
@@ -120,6 +124,7 @@ struct PlayPanel: View {
         case .ongoing: .ongoing
         case .captured: .captured
         case .impaled: .impaled
+        case .petrified: .petrified
         case .escaped: .escaped
         }
     }

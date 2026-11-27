@@ -14,6 +14,7 @@ public enum EditTool: String, CaseIterable, Sendable {
     case locks
     case spikes
     case plates
+    case medusa
     case entrance
     case exit
     case minotaur
@@ -24,6 +25,7 @@ public enum EditTool: String, CaseIterable, Sendable {
         case .locks: "Locks"
         case .spikes: "Spikes"
         case .plates: "Plates"
+        case .medusa: "Medusa"
         case .entrance: "Entrance"
         case .exit: "Exit"
         case .minotaur: "Minotaur"
@@ -36,6 +38,7 @@ public enum EditTool: String, CaseIterable, Sendable {
         case .locks: "Click an edge to cycle soft → locked wall → locked open. Click a tile's center to lock or unlock its features (a locked empty tile stays empty)."
         case .spikes: "Click a tile to add or remove a spike trap."
         case .plates: "Click a tile to place a weight plate (or select one); click the selected plate to remove it. With a plate selected, click interior edges to link or unlink them: a wall becomes a door that opens while the plate is down, an opening a gate that closes."
+        case .medusa: "Click near a wall, inside the tile it should watch, to hang a Medusa face there (or remove it). Theseus is turned to stone if he steps toward a face that sees him; the Minotaur's body blocks her gaze."
         case .entrance: "Click a boundary edge to place Theseus's entrance door."
         case .exit: "Click a boundary edge to place the exit door."
         case .minotaur: "Click a tile to place the Minotaur's start."
@@ -104,6 +107,10 @@ public enum LevelEditing {
                     return .rejected("Doors can't open onto a spike or plate tile.")
                 }
 
+                guard !level.features.hasMedusa(MedusaFace(tile: door.tile, side: door.side)) else {
+                    return .rejected("A Medusa face hangs on that wall.")
+                }
+
                 edited.entrance = door
             } else {
                 guard door.tile != level.entrance.tile else {
@@ -118,6 +125,10 @@ public enum LevelEditing {
                     return .rejected("Doors can't open onto a spike or plate tile.")
                 }
 
+                guard !level.features.hasMedusa(MedusaFace(tile: door.tile, side: door.side)) else {
+                    return .rejected("A Medusa face hangs on that wall.")
+                }
+
                 edited.exit = door
             }
             return edited == level ? .unchanged : .changed(edited)
@@ -125,6 +136,33 @@ public enum LevelEditing {
         case .plates:
             // Plate edits need the selection; see ``applyPlate(at:to:selected:)``.
             return applyPlate(at: hit, to: level, selected: nil).outcome
+
+        case .medusa:
+            guard case let .edge(tile, side, _) = hit else {
+                return .rejected("Click near a wall to hang a Medusa face on it.")
+            }
+
+            let face = MedusaFace(tile: tile, side: side)
+            var edited = level
+            if level.features.hasMedusa(face) {
+                edited.features.setMedusa(face, false)
+                return .changed(edited)
+            }
+            let door = Door(tile: tile, side: side)
+            guard door != level.entrance, door != level.exit else {
+                return .rejected("Medusa can't hang on a door.")
+            }
+
+            guard level.features.plate(linking: face.edge) == nil else {
+                return .rejected("That wall is a plate's door or gate.")
+            }
+
+            // Hanging a face builds its wall.
+            if !level.edges.hasWall(face.edge) {
+                edited = (try? setWall(face.edge, true, in: edited).level) ?? edited
+            }
+            edited.features.setMedusa(face, true)
+            return .changed(edited)
 
         case .spikes:
             let tile = hit.tile
@@ -195,6 +233,10 @@ public enum LevelEditing {
             }
 
             let edge = Edge(tile: tile, side: side)
+            guard level.features.medusas(on: edge).isEmpty else {
+                return (.rejected("A Medusa face hangs on that wall."), selected)
+            }
+
             var edited = level
             edited.features.setLink(edge, to: level.features.plate(linking: edge) == selected ? nil : selected)
             return (.changed(edited), selected)
@@ -210,7 +252,8 @@ public enum LevelEditing {
         return edited == level ? .unchanged : .changed(edited)
     }
 
-    /// Setting a wall against its lock clears the lock to `.soft`.
+    /// Setting a wall against its lock clears the lock to `.soft`. Removing
+    /// a wall takes down any Medusa faces hanging on it.
     static func setWall(_ edge: Edge, _ present: Bool, in level: Level) -> Outcome {
         guard level.edges.isInterior(edge), level.edges.hasWall(edge) != present else {
             return .unchanged
@@ -221,6 +264,11 @@ public enum LevelEditing {
             edited.edges.setLock(edge, .soft)
         }
         edited.edges.setWall(edge, present)
+        if !present {
+            for face in edited.features.medusas(on: edge) {
+                edited.features.setMedusa(face, false)
+            }
+        }
         return .changed(edited)
     }
 

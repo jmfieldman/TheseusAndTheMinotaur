@@ -38,6 +38,8 @@ public struct BoardSnapshot: Equatable, Sendable {
     public var pressedPlates: Set<Tile>
     /// The plate the plate tool is linking to (drawn with a ring).
     public var selectedPlate: Tile?
+    /// Medusa faces, each drawn on its wall with its gaze across the floor.
+    public var medusas: [MedusaFace]
 
     public init(
         edges: EdgeGrid,
@@ -58,6 +60,7 @@ public struct BoardSnapshot: Equatable, Sendable {
         plateLinks: [PlateLink] = [],
         pressedPlates: Set<Tile> = [],
         selectedPlate: Tile? = nil,
+        medusas: [MedusaFace] = [],
     ) {
         self.edges = edges
         self.entrance = entrance
@@ -77,6 +80,7 @@ public struct BoardSnapshot: Equatable, Sendable {
         self.plateLinks = plateLinks
         self.pressedPlates = pressedPlates
         self.selectedPlate = selectedPlate
+        self.medusas = medusas
     }
 
     /// A snapshot of a level at its starting position.
@@ -93,7 +97,24 @@ public struct BoardSnapshot: Equatable, Sendable {
             lockedTiles: level.features.lockedTiles,
             plates: level.features.plates,
             plateLinks: level.features.links,
+            medusas: level.features.medusas,
         )
+    }
+
+    /// The tiles a face's gaze covers right now: from its own tile straight
+    /// out until a wall, stopping short of the Minotaur.
+    public func gaze(of face: MedusaFace) -> [Tile] {
+        var tiles: [Tile] = []
+        var current = face.tile
+        while current.x >= 0, current.y >= 0, current.x < width, current.y < height, current != minotaur {
+            tiles.append(current)
+            guard !edges.hasWall(at: current, side: face.gaze) else {
+                break
+            }
+
+            current = current.moved(face.gaze)
+        }
+        return tiles
     }
 
     /// Presses the plates under the actors (as the rules do) and flips
@@ -138,6 +159,7 @@ public enum BoardOutcome: Equatable, Sendable {
     case ongoing
     case captured
     case impaled
+    case petrified
     case escaped
 }
 

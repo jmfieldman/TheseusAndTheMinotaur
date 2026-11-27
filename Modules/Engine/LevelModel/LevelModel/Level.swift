@@ -182,6 +182,10 @@ public struct SolverSummary: Hashable, Codable, Sendable {
     public var unusedSpikes: Int
     /// Weight plates the best route never uses.
     public var unusedPlates: Int
+    /// Route turns where a Medusa face forbade a move the walls allow.
+    public var gazeTurns: Int
+    /// Medusa faces the best route never feels.
+    public var unusedMedusas: Int
 
     public init(
         turnsToExit: Int,
@@ -197,6 +201,8 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         doomedStates: Int = 0,
         unusedSpikes: Int = 0,
         unusedPlates: Int = 0,
+        gazeTurns: Int = 0,
+        unusedMedusas: Int = 0,
     ) {
         self.turnsToExit = turnsToExit
         self.moveCount = turnsToExit + 1
@@ -212,6 +218,8 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         self.doomedStates = doomedStates
         self.unusedSpikes = unusedSpikes
         self.unusedPlates = unusedPlates
+        self.gazeTurns = gazeTurns
+        self.unusedMedusas = unusedMedusas
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -229,6 +237,8 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         case doomedStates
         case unusedSpikes
         case unusedPlates
+        case gazeTurns
+        case unusedMedusas
     }
 
     public init(from decoder: any Decoder) throws {
@@ -247,6 +257,8 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         self.doomedStates = try container.decodeIfPresent(Int.self, forKey: .doomedStates) ?? 0
         self.unusedSpikes = try container.decodeIfPresent(Int.self, forKey: .unusedSpikes) ?? 0
         self.unusedPlates = try container.decodeIfPresent(Int.self, forKey: .unusedPlates) ?? 0
+        self.gazeTurns = try container.decodeIfPresent(Int.self, forKey: .gazeTurns) ?? 0
+        self.unusedMedusas = try container.decodeIfPresent(Int.self, forKey: .unusedMedusas) ?? 0
     }
 }
 

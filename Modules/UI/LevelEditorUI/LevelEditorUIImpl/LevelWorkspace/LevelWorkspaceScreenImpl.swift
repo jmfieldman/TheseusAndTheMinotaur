@@ -304,7 +304,7 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
                 state.lastEvent =
                     switch session.status {
                     case .escaped: "Theseus has escaped."
-                    case .captured, .impaled: "Theseus is dead. Undo or restart."
+                    case .captured, .impaled, .petrified: "Theseus is dead. Undo or restart."
                     case .ongoing: "No winning move from here. Undo or restart."
                     }
             }
@@ -339,6 +339,7 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
                 case .ongoing: state.lastEvent = nil
                 case .captured: state.lastEvent = "Caught by the Minotaur!"
                 case .impaled: state.lastEvent = "Impaled! Waiting on a spike trap is fatal."
+                case .petrified: state.lastEvent = "Turned to stone! Never step toward Medusa while she can see you."
                 case .escaped: state.lastEvent = "Escaped in \(session.moveCount) moves."
                 }
             }

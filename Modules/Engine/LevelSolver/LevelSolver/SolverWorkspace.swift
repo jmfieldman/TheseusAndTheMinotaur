@@ -283,6 +283,8 @@ public struct RouteStatistics: Hashable, Sendable {
     public var decisionTurns = 0
     /// Trap options passed up at decision turns.
     public var trapOptions = 0
+    /// Route turns where a Medusa face forbade a move the walls allow.
+    public var gazeTurns = 0
     /// States reachable from the start, and how many are doomed.
     public var reachability = Reachability(states: 0, doomed: 0)
     /// Interest from lostness (already included in `interest`).
@@ -308,6 +310,9 @@ public struct RouteStatistics: Hashable, Sendable {
     }
 
     mutating func add(edgeInfo info: UInt8, choice: UInt8) {
+        if choice & ChoiceInfo.gazeBit != 0 {
+            gazeTurns += 1
+        }
         if choice & ChoiceInfo.decisionBit != 0 {
             decisionTurns += 1
             trapOptions += ChoiceInfo.traps(choice)

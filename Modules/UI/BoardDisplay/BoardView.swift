@@ -86,6 +86,7 @@ public struct BoardView: View {
                         delay: 0,
                         token: motion?.token ?? 0,
                         isPinned: false,
+                        isPetrified: snapshot.outcome == .petrified,
                     )
                     .opacity(snapshot.outcome == .captured || snapshot.outcome == .impaled ? 0.45 : 1)
                 }
@@ -152,6 +153,7 @@ private struct AnimatedActor: View {
     let delay: Double
     let token: Int
     let isPinned: Bool
+    var isPetrified = false
 
     var body: some View {
         let rect = geometry.rect(tile)
@@ -159,7 +161,8 @@ private struct AnimatedActor: View {
         Color.clear
             .frame(width: geometry.tileSize, height: geometry.tileSize)
             .keyframeAnimator(initialValue: ActorPose(), trigger: token) { _, pose in
-                ActorView(kind: kind, tileSize: geometry.tileSize, lift: pose.lift, isPinned: isPinned)
+                ActorView(kind: kind, tileSize: geometry.tileSize, lift: pose.lift, isPinned: isPinned, isPetrified: isPetrified)
+                    .id(isPetrified)
                     .offset(pose.offset)
             } keyframes: { _ in
                 KeyframeTrack(\.offset) {

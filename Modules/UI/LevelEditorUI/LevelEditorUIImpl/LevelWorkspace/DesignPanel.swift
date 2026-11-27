@@ -150,6 +150,7 @@ struct DesignPanel: View {
         case (.entrance, .edge(_, _, true)), (.exit, .edge(_, _, true)): return hover
         case (.minotaur, _), (.spikes, _): return .tile(hover.tile)
         case (.plates, .edge(_, _, false)), (.plates, .tile): return hover
+        case (.medusa, .edge): return hover
         default: return nil
         }
     }
@@ -210,6 +211,9 @@ struct DesignPanel: View {
                     if !level.features.plates.isEmpty {
                         StatTile("\(summary.minotaurPlateSteps)", caption: "door steps", tint: DesignTokens.plate)
                     }
+                    if !level.features.medusas.isEmpty {
+                        StatTile("\(summary.gazeTurns)", caption: "gaze turns", tint: DesignTokens.medusa)
+                    }
                 }
                 HStack(spacing: .s) {
                     StatTile("\(summary.decisionTurns)", caption: "decisions", tint: DesignTokens.accent)
@@ -217,8 +221,8 @@ struct DesignPanel: View {
                     StatTile("\(summary.trapOptions)", caption: "trap options")
                     StatTile("\(Int((Double(summary.doomedStates) / Double(max(summary.reachableStates, 1)) * 100).rounded()))%", caption: "reachable doomed")
                     StatTile(summary.reachableStates.formatted(), caption: "reachable states")
-                    if !level.features.plates.isEmpty || !level.features.tiles(with: .spikes).isEmpty {
-                        let unused = summary.unusedSpikes + summary.unusedPlates
+                    if !level.features.plates.isEmpty || !level.features.tiles(with: .spikes).isEmpty || !level.features.medusas.isEmpty {
+                        let unused = summary.unusedSpikes + summary.unusedPlates + summary.unusedMedusas
                         StatTile("\(unused)", caption: "unused elements", tint: unused > 0 ? DesignTokens.error : nil)
                     }
                 }
@@ -321,6 +325,7 @@ extension EditTool {
         case .locks: .lockFill
         case .spikes: .triangleFill
         case .plates: .insetFilledSquare
+        case .medusa: .eyeFill
         case .entrance: .arrowRightToLine
         case .exit: .doorLeftHandOpen
         case .minotaur: .pawprintFill
@@ -333,6 +338,7 @@ extension EditTool {
         case .locks: DesignTokens.warning
         case .spikes: DesignTokens.error
         case .plates: DesignTokens.plate
+        case .medusa: DesignTokens.medusa
         case .entrance: DesignTokens.theseus
         case .exit: DesignTokens.warning
         case .minotaur: DesignTokens.minotaur

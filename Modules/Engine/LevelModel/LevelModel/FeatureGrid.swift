@@ -40,6 +40,33 @@ public struct PlateLink: Hashable, Sendable {
     }
 }
 
+/// A Medusa face hung on the `side` wall of `tile`, looking into `tile` and
+/// on in the direction `side.opposite` (`docs/features/medusa-wall.md`).
+/// A wall can carry a face on each of its two sides.
+public struct MedusaFace: Hashable, Sendable, CustomStringConvertible {
+    public let tile: Tile
+    public let side: Direction
+
+    public init(tile: Tile, side: Direction) {
+        self.tile = tile
+        self.side = side
+    }
+
+    /// The way the gaze travels.
+    public var gaze: Direction {
+        side.opposite
+    }
+
+    /// The wall the face hangs on.
+    public var edge: Edge {
+        Edge(tile: tile, side: side)
+    }
+
+    public var description: String {
+        "medusa \(tile).\(side.name)"
+    }
+}
+
 /// The features of every tile on a board, one byte per tile, plus a
 /// generator lock per tile and the weight plates' edge links. A locked
 /// tile's contents (features, or emptiness, and a plate's links) are never
@@ -51,6 +78,8 @@ public struct FeatureGrid: Hashable, Sendable {
     @usableFromInline var locks: [Bool]
     /// Plate links, at most one per edge, sorted by plate then edge.
     public private(set) var links: [PlateLink] = []
+    /// Medusa faces, sorted by tile then side.
+    public private(set) var medusas: [MedusaFace] = []
 
     public init(width: Int, height: Int) {
         precondition(width > 0 && height > 0, "FeatureGrid needs a positive size")
@@ -144,6 +173,37 @@ public struct FeatureGrid: Hashable, Sendable {
         links.sort(by: Self.linkOrder)
     }
 
+    // MARK: Medusa faces
+
+    /// Whether a face hangs on the `side` wall of `tile`, looking into it.
+    public func hasMedusa(_ face: MedusaFace) -> Bool {
+        medusas.contains(face)
+    }
+
+    /// The faces on either side of `edge`.
+    public func medusas(on edge: Edge) -> [MedusaFace] {
+        medusas.filter { $0.edge == edge }
+    }
+
+    /// Adds or removes a face. Faces off the board are ignored; whether a
+    /// wall is there is the level's concern (`Level.issues`).
+    public mutating func setMedusa(_ face: MedusaFace, _ present: Bool) {
+        medusas.removeAll { $0 == face }
+        if present, contains(face.tile) {
+            medusas.append(face)
+            medusas.sort(by: Self.medusaOrder)
+        }
+    }
+
+    /// Replaces every face at once (the generator's fast path).
+    public mutating func setMedusas(_ faces: [MedusaFace]) {
+        medusas = Array(Set(faces.filter { contains($0.tile) })).sorted(by: Self.medusaOrder)
+    }
+
+    static func medusaOrder(_ lhs: MedusaFace, _ rhs: MedusaFace) -> Bool {
+        (lhs.tile.y, lhs.tile.x, lhs.side.rawValue) < (rhs.tile.y, rhs.tile.x, rhs.side.rawValue)
+    }
+
     static func linkOrder(_ lhs: PlateLink, _ rhs: PlateLink) -> Bool {
         (lhs.plate.y, lhs.plate.x, lhs.edge.tile.y, lhs.edge.tile.x, lhs.edge.side.rawValue)
             < (rhs.plate.y, rhs.plate.x, rhs.edge.tile.y, rhs.edge.tile.x, rhs.edge.side.rawValue)
@@ -180,6 +240,7 @@ public struct FeatureGrid: Hashable, Sendable {
             grid.setLocked(tile, true)
         }
         grid.setLinks(links)
+        grid.setMedusas(medusas)
         return grid
     }
 }
@@ -203,15 +264,29 @@ extension FeatureGrid {
         var kinds: [String]
         var locked: Bool?
         var links: [LinkRecord]?
+        /// Sides of this tile whose walls carry a Medusa face looking in.
+        var medusa: [Direction]?
     }
 
     var records: [Record] {
         var records: [Record] = []
         for y in 0 ..< height {
-            for x in 0 ..< width where cells[x + y * width] != 0 || locks[x + y * width] {
+            for x in 0 ..< width {
                 let tile = Tile(x: x, y: y)
+                let faces = medusas.filter { $0.tile == tile }.map(\.side)
+                guard cells[x + y * width] != 0 || locks[x + y * width] || !faces.isEmpty else {
+                    continue
+                }
+
                 let linked = links(of: tile).map { LinkRecord(x: $0.tile.x, y: $0.tile.y, side: $0.side) }
-                records.append(Record(x: x, y: y, kinds: self[tile].names, locked: isLocked(tile) ? true : nil, links: linked.isEmpty ? nil : linked))
+                records.append(Record(
+                    x: x,
+                    y: y,
+                    kinds: self[tile].names,
+                    locked: isLocked(tile) ? true : nil,
+                    links: linked.isEmpty ? nil : linked,
+                    medusa: faces.isEmpty ? nil : faces,
+                ))
             }
         }
         return records
@@ -238,6 +313,9 @@ extension FeatureGrid {
             }
         }
         setLinks(decoded)
+        setMedusas(records.flatMap { record in
+            (record.medusa ?? []).map { MedusaFace(tile: Tile(x: record.x, y: record.y), side: $0) }
+        })
     }
 }
 

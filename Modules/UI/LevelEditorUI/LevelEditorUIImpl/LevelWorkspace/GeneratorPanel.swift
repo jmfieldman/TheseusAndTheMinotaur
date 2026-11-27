@@ -125,6 +125,15 @@ struct GeneratorPanel: View {
                     }
                     WeightStepper(label: "reach", value: configuration.plateLinkReach, range: 0 ... 8) { value in update { $0.plateLinkReach = value } }
                 }
+                DialGroup("Medusa", note: medusaNote) {
+                    WeightStepper(label: "min", value: configuration.featureLimits.medusas.min, range: 0 ... 8) { value in
+                        update { $0.featureLimits.medusas = FeatureLimit(min: value, max: max(value, $0.featureLimits.medusas.max)) }
+                    }
+                    WeightStepper(label: "max", value: configuration.featureLimits.medusas.max, range: 0 ... 8) { value in
+                        update { $0.featureLimits.medusas = FeatureLimit(min: min(value, $0.featureLimits.medusas.min), max: value) }
+                    }
+                    WeightStepper(label: "gaze turn", value: configuration.weights.gaze) { value in update { $0.weights.gaze = value } }
+                }
                 DialGroup("Minotaur interest") {
                     WeightStepper(label: "moved", value: configuration.weights.minotaurMoved) { value in update { $0.weights.minotaurMoved = value } }
                     WeightStepper(label: "trapped", value: configuration.weights.minotaurBlockedStep) { value in update { $0.weights.minotaurBlockedStep = value } }
@@ -141,6 +150,7 @@ struct GeneratorPanel: View {
                 DialGroup("Unused elements (−)") {
                     WeightStepper(label: "spike", value: configuration.weights.unusedSpike, range: 0 ... 40) { value in update { $0.weights.unusedSpike = value } }
                     WeightStepper(label: "plate", value: configuration.weights.unusedPlate, range: 0 ... 40) { value in update { $0.weights.unusedPlate = value } }
+                    WeightStepper(label: "Medusa", value: configuration.weights.unusedMedusa, range: 0 ... 40) { value in update { $0.weights.unusedMedusa = value } }
                 }
                 DialGroup("Length") {
                     WeightStepper(label: "per move", value: configuration.turnBonus) { value in update { $0.turnBonus = value } }
@@ -148,11 +158,30 @@ struct GeneratorPanel: View {
             }
             VStack(alignment: .leading, spacing: .xxs) {
                 Text("Evolves the soft walls, the unlocked spikes and plates (within the limits) and, unless pinned, the Minotaur's start toward the most interesting solvable layouts. Locked walls, openings, tiles and both doors never change; a locked plate keeps all its links, a locked linked edge keeps that link; features never stack.")
-                Text("Interest = Minotaur terms + choice terms + lostness − unused elements. A decision is a turn with at least \(configuration.weights.junctionOptions) ways to move (or where only waiting works) and a wrong option; a trap option survives the turn but can never win. A spike is used when, raised, it blocks or diverts the Minotaur; a plate when someone passes one of its opened doors or its doors change a Minotaur step.")
+                Text("Interest = Minotaur terms + choice terms + lostness − unused elements. A decision is a turn with at least \(configuration.weights.junctionOptions) ways to move (or where only waiting works) and a wrong option; a trap option survives the turn but can never win. A spike is used when, raised, it blocks or diverts the Minotaur; a plate when someone passes one of its opened doors or its doors change a Minotaur step; a Medusa face when it forbids Theseus a move the walls allow (a gaze turn).")
             }
             .textStyle(.caption)
             .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// Explains what the generator will do with the draft's Medusa faces.
+    private var medusaNote: String {
+        let level = viewModel.draft.value
+        let locked = level.features.medusas.count { face in
+            level.features.isLocked(face.tile) || (level.edges.isInterior(face.edge) && level.edges.lock(face.edge) != .soft)
+        }
+        let unlocked = level.features.medusas.count - locked
+        let limit = configuration.featureLimits.medusas
+        var parts: [String] = []
+        if locked > 0 {
+            parts.append("\(locked) locked kept")
+        }
+        if unlocked > limit.max {
+            parts.append("\(unlocked - limit.max) unlocked will be removed")
+        }
+        parts.append(limit.max == 0 ? "adds none" : "hangs \(limit.min)–\(limit.max)")
+        return parts.joined(separator: " · ")
     }
 
     /// Explains what the generator will do with the draft's features of one kind.

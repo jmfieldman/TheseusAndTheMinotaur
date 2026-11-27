@@ -86,6 +86,7 @@ public enum LevelSolver {
         // 3. Forward edges, and in-degree counts for the reverse CSR.
         inStart.initialize(repeating: 0, count: states + 1)
         let hasPlates = level.hasPlates
+        let hasMedusas = level.hasMedusas
         for aux in 0 ..< auxCount {
             for theseus in 0 ..< n {
                 let raisedNow = workspace.auxTile(aux, of: theseus)
@@ -98,6 +99,7 @@ public enum LevelSolver {
                     dist[state] = unreachable
                     best[state] = SolverWorkspace.noAction
                     interest[state] = 0
+                    choice[state] = 0
                     if terminalRow || theseus == minotaur {
                         for action in 0 ..< 5 {
                             next[base + action] = none
@@ -118,6 +120,13 @@ public enum LevelSolver {
                         // Waiting on a spike: it rises under him.
                         if leavesSpike, action == 4 {
                             next[base + action] = none
+                            continue
+                        }
+                        // Stepping toward a Medusa face that sees him: stone.
+                        // A move walls allow but a face forbids is a gaze turn.
+                        if hasMedusas, action < 4, level.petrifyingFace(theseus: theseus, direction: directions[action], minotaur: minotaur) >= 0 {
+                            next[base + action] = none
+                            choice[state] |= ChoiceInfo.gazeBit
                             continue
                         }
                         // The raised spike (Theseus's old tile) is behind him:
@@ -190,7 +199,6 @@ public enum LevelSolver {
             let state = Int(queue[position])
             let distance = dist[state]
             if distance == 0 {
-                choice[state] = 0
                 continue
             }
             let base = state * 5
@@ -226,7 +234,7 @@ public enum LevelSolver {
             }
             // A junction with a wrong option, or a spot where only waiting works.
             let isDecision = wrong > 0 && (moving >= junction || (waitOptimal && !movingOptimal))
-            let info = ChoiceInfo.make(decision: isDecision, traps: traps, moving: moving)
+            let info = ChoiceInfo.make(decision: isDecision, traps: traps, moving: moving) | (choice[state] & ChoiceInfo.gazeBit)
             choice[state] = info
 
             var bestValue = UInt32.max

@@ -42,6 +42,11 @@ public struct InterestWeights: Hashable, Codable, Sendable {
     /// Points per 10% of the states reachable from the start that are
     /// doomed (can never win): how easily a player gets lost.
     public var lostness: Int
+    /// Added for every route turn where a Medusa face forbids a move the
+    /// walls would allow.
+    public var gaze: Int
+    /// Points taken off for each Medusa face the best route never feels.
+    public var unusedMedusa: Int
     /// Points *taken off* for each spike the best route never uses (it never
     /// blocks or diverts the Minotaur). See ``ElementUsage``.
     public var unusedSpike: Int
@@ -59,6 +64,8 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         trapOption: Int = 2,
         junctionOptions: Int = 3,
         lostness: Int = 2,
+        gaze: Int = 3,
+        unusedMedusa: Int = 8,
         unusedSpike: Int = 6,
         unusedPlate: Int = 10,
     ) {
@@ -71,6 +78,8 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         self.trapOption = trapOption
         self.junctionOptions = junctionOptions
         self.lostness = lostness
+        self.gaze = gaze
+        self.unusedMedusa = unusedMedusa
         self.unusedSpike = unusedSpike
         self.unusedPlate = unusedPlate
     }
@@ -78,7 +87,7 @@ public struct InterestWeights: Hashable, Codable, Sendable {
     public static let standard = InterestWeights()
 
     /// Only the Minotaur terms (the scoring before decision terms existed).
-    public static let minotaurOnly = InterestWeights(decision: 0, trapOption: 0, lostness: 0, unusedSpike: 0, unusedPlate: 0)
+    public static let minotaurOnly = InterestWeights(decision: 0, trapOption: 0, lostness: 0, gaze: 0, unusedMedusa: 0, unusedSpike: 0, unusedPlate: 0)
 
     private enum CodingKeys: String, CodingKey {
         case minotaurMoved
@@ -90,6 +99,8 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         case trapOption
         case junctionOptions
         case lostness
+        case gaze
+        case unusedMedusa
         case unusedSpike
         case unusedPlate
     }
@@ -106,22 +117,27 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         self.trapOption = try container.decodeIfPresent(Int.self, forKey: .trapOption) ?? defaults.trapOption
         self.junctionOptions = try container.decodeIfPresent(Int.self, forKey: .junctionOptions) ?? defaults.junctionOptions
         self.lostness = try container.decodeIfPresent(Int.self, forKey: .lostness) ?? defaults.lostness
+        self.gaze = try container.decodeIfPresent(Int.self, forKey: .gaze) ?? defaults.gaze
+        self.unusedMedusa = try container.decodeIfPresent(Int.self, forKey: .unusedMedusa) ?? defaults.unusedMedusa
         self.unusedSpike = try container.decodeIfPresent(Int.self, forKey: .unusedSpike) ?? defaults.unusedSpike
         self.unusedPlate = try container.decodeIfPresent(Int.self, forKey: .unusedPlate) ?? defaults.unusedPlate
     }
 
     /// The decision points for a state with packed choice info (see `ChoiceInfo`).
     func weight(choice: UInt8) -> UInt32 {
-        guard choice & ChoiceInfo.decisionBit != 0 else {
-            return 0
+        var total = 0
+        if choice & ChoiceInfo.decisionBit != 0 {
+            total += decision + Int(choice & ChoiceInfo.trapMask) * trapOption
         }
-
-        return UInt32(max(0, decision + Int(choice & ChoiceInfo.trapMask) * trapOption))
+        if choice & ChoiceInfo.gazeBit != 0 {
+            total += gaze
+        }
+        return UInt32(max(0, total))
     }
 
     /// Points taken off for elements the route never uses.
     public func unusedPoints(_ usage: ElementUsage) -> Int {
-        max(0, usage.unusedSpikes) * unusedSpike + max(0, usage.unusedPlates) * unusedPlate
+        max(0, usage.unusedSpikes) * unusedSpike + max(0, usage.unusedPlates) * unusedPlate + max(0, usage.unusedMedusas) * unusedMedusa
     }
 
     /// Lostness points for `doomed` of `reachable` states.
@@ -172,6 +188,8 @@ enum ChoiceInfo {
     static let trapMask: UInt8 = 0b111
     /// Bits 3–5: moving options (not blocked, not fatal, not a no-op).
     static let movingShift: UInt8 = 3
+    /// Bit 6: a Medusa face forbids a move the walls allow (a gaze turn).
+    static let gazeBit: UInt8 = 0x40
     /// Bit 7: a decision turn.
     static let decisionBit: UInt8 = 0x80
 

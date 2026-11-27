@@ -61,10 +61,21 @@ struct Genome: Sendable {
     var words: InlineArray<12, UInt64>
     var plates: InlineArray<8, PlateGene>
     var plateCount: Int = 0
+    /// Generator-managed Medusa faces, as indices into the problem's mounts.
+    var medusas: InlineArray<8, UInt16>
+    var medusaCount: Int = 0
 
     init() {
         self.words = InlineArray(repeating: 0)
         self.plates = InlineArray(repeating: PlateGene())
+        self.medusas = InlineArray(repeating: 0)
+    }
+
+    func hasMedusa(_ mount: UInt16) -> Bool {
+        for slot in 0 ..< medusaCount where medusas[slot] == mount {
+            return true
+        }
+        return false
     }
 
     @inline(__always)
@@ -100,6 +111,10 @@ struct Genome: Sendable {
         for slot in 0 ..< Self.maxPlates {
             child.plates[slot] = choice & (2 << UInt64(slot)) != 0 ? plates[slot] : other.plates[slot]
         }
+        child.medusaCount = choice & (1 << 9) != 0 ? medusaCount : other.medusaCount
+        for slot in 0 ..< Self.maxPlates {
+            child.medusas[slot] = choice & (1 << UInt64(10 + slot)) != 0 ? medusas[slot] : other.medusas[slot]
+        }
         return child
     }
 
@@ -112,6 +127,13 @@ struct Genome: Sendable {
         }
 
         for slot in 0 ..< plateCount where plates[slot].tile != other.plates[slot].tile || !plates[slot].linksEqual(other.plates[slot]) {
+            return false
+        }
+        guard medusaCount == other.medusaCount else {
+            return false
+        }
+
+        for slot in 0 ..< medusaCount where !other.hasMedusa(medusas[slot]) {
             return false
         }
         return true
@@ -142,6 +164,12 @@ struct Genome: Sendable {
                 total += 1
             }
         }
+        for slot in 0 ..< medusaCount where !other.hasMedusa(medusas[slot]) {
+            total += 2
+        }
+        for slot in 0 ..< other.medusaCount where !hasMedusa(other.medusas[slot]) {
+            total += 2
+        }
         return total
     }
 
@@ -155,6 +183,12 @@ struct Genome: Sendable {
         }
         for slot in 0 ..< plateCount where plates[slot].tile != other.plates[slot].tile {
             return plates[slot].tile < other.plates[slot].tile
+        }
+        if medusaCount != other.medusaCount {
+            return medusaCount < other.medusaCount
+        }
+        for slot in 0 ..< medusaCount where medusas[slot] != other.medusas[slot] {
+            return medusas[slot] < other.medusas[slot]
         }
         return false
     }

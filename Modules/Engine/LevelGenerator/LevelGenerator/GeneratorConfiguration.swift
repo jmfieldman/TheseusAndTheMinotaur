@@ -107,9 +107,12 @@ public struct FeatureLimits: Hashable, Codable, Sendable {
     public var spikes: FeatureLimit
     /// Weight plates (`docs/features/weight-plate.md`).
     public var plates: FeatureLimit
+    /// Medusa faces (`docs/features/medusa-wall.md`).
+    public var medusas: FeatureLimit
 
-    public init(spikes: FeatureLimit = FeatureLimit(), plates: FeatureLimit = FeatureLimit()) {
+    public init(spikes: FeatureLimit = FeatureLimit(), plates: FeatureLimit = FeatureLimit(), medusas: FeatureLimit = FeatureLimit()) {
         self.spikes = spikes
         self.plates = plates
+        self.medusas = medusas
     }
 }

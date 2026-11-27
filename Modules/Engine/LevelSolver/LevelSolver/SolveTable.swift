@@ -211,6 +211,8 @@ public extension RouteStatistics {
             doomedStates: reachability.doomed,
             unusedSpikes: usage.unusedSpikes,
             unusedPlates: usage.unusedPlates,
+            gazeTurns: gazeTurns,
+            unusedMedusas: usage.unusedMedusas,
         )
     }
 }

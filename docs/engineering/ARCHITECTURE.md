@@ -20,7 +20,7 @@ reuse everything except their UI layer, which will host RealityKit.
 
 | App | Target | Platforms | Status |
 |---|---|---|---|
-| Theseus Level Editor | `LevelEditor` (`Apps/LevelEditor/`) | Mac Catalyst (also iPad), iOS 26 floor | v1: walls, doors, spike traps, weight plates |
+| Theseus Level Editor | `LevelEditor` (`Apps/LevelEditor/`) | Mac Catalyst (also iPad), iOS 26 floor | v1: walls, doors, spike traps, weight plates, Medusa faces |
 | Theseus (game) | — | iOS, iPadOS, tvOS | not started; RealityKit display |
 
 Bundle ids start with `org.fieldman.theseus`. The team is `GGY9Q9R73R`. The
@@ -130,6 +130,15 @@ solve about 7% slower than before plates existed (measured natively).
 plates the solver computes Theseus's landing per state, since a plate under
 the Minotaur can open or close his walls. `MinotaurReply` stays 16 bits: steps
 taken are derived (2 − forfeited, unless he captured).
+
+**Medusa faces** (`docs/features/medusa-wall.md`): a face hangs on one side
+of a wall and looks straight out. Stepping toward a face that sees Theseus
+petrifies him before he moves (`GameStatus.petrified`, marked by
+`GameState.isPetrified`). The gaze stops at walls (live plate doors count)
+and at the Minotaur's body. Plate-free levels use a precomputed
+`gazeTargets` table; with plates the gaze is scanned live. No solver state:
+petrifying moves are fatal edges, and states where a face forbids a
+wall-legal move carry a gaze bit for interest.
 
 ### Performance rules ("Swift that reads like C")
 
@@ -259,9 +268,9 @@ Batched gestures fire one task: a wall-painting drag sends one
 | Area | What it does |
 |---|---|
 | Library sidebar | Saved levels (size, optimal moves, interest, a generated badge) plus the unsaved draft. New (⌘N) and Duplicate (⌘D). |
-| Design board | The stored level. Tools: walls (click or drag-paint), locks (edges cycle soft → locked wall → locked open; tile centers toggle a feature lock), spikes, plates (place or select a plate; with one selected, click interior edges to link or unlink; plates and their links share a tint), entrance, exit, Minotaur. Resize, pin the Minotaur, solution overlay, solver statistics, ranked Minotaur starts. Save (⌘S), revert, delete. |
+| Design board | The stored level. Tools: walls (click or drag-paint), locks (edges cycle soft → locked wall → locked open; tile centers toggle a feature lock), spikes, plates (place or select a plate; with one selected, click interior edges to link or unlink; plates and their links share a tint), Medusa (click near a wall inside the tile she should watch), entrance, exit, Minotaur. Resize, pin the Minotaur, solution overlay, solver statistics, ranked Minotaur starts. Save (⌘S), revert, delete. |
 | Play board | A forked `GameSession` of the design level: keyboard play (arrows/WASD, space waits, Z/Y undo/redo, R restart, H hint, N best move, P route), animated hops and Minotaur steps, timeline scrubber, hint arrow, a Best move button that plays the solver's next move (click repeatedly to watch the solution), best-route overlay. It never changes the design. |
-| Generator | Fills the space under the boards. Dials in titled groups that wrap (`FlowLayout`) and scroll: Run (seed, population, generations), Filters (minimum moves, Minotaur-active and decision-share floors), Spikes and Plates limits (plates also links per plate and reach), Minotaur interest, Choice interest, Unused elements (penalties), Length. Run (⌘G) and stop (⌘.), live progress, and a thin vertical strip of candidates on the right: preview on the design board, or adopt into the draft. |
+| Generator | Fills the space under the boards. Dials in titled groups that wrap (`FlowLayout`) and scroll: Run (seed, population, generations), Filters (minimum moves, Minotaur-active and decision-share floors), Spikes, Plates and Medusa limits (plates also links per plate and reach; Medusa also the gaze-turn weight), Minotaur interest, Choice interest, Unused elements (penalties), Length. Run (⌘G) and stop (⌘.), live progress, and a thin vertical strip of candidates on the right: preview on the design board, or adopt into the draft. |
 
 Pure editing rules live in `LevelEditing` (a content builder in
 WeatherShmeather's terms) and are tested as data.
@@ -279,9 +288,9 @@ Swift Testing throughout, run as Mac Catalyst with `make test`.
 | Suite | Covers |
 |---|---|
 | `LevelModelTests` | Edges, locks, resizing, JSON round-trip, validation, fixtures |
-| `GameRulesTests` | Minotaur priority and re-evaluation, forfeits, capture on step 1, walking into him, blocked moves and no-ops, escape vs. capture on the exit, `GameSession`, every spike rule, every plate rule (own door, the Minotaur holding a door, doors reacting between his steps, gates) |
-| `LevelSolverTests` | A naive **reference solver** built only on `step()` (keyed by `GameState`) must match the fast solver on every state of 60 random levels, half with spikes and a third with plates, (distance, pessimistic interest including decision points, decision and trap classification, reachability); every optimal route replays through the rules; workspace reuse; Minotaur-start ranking |
-| `LevelGeneratorTests` | Same seed gives the same result; locks, doors and the pinned Minotaur are respected; results are valid, solvable, honest (cached summary equals a fresh solve) and diverse; fitness never decreases; cancellation; plate limits, reach, locked plates and locked links |
+| `GameRulesTests` | Minotaur priority and re-evaluation, forfeits, capture on step 1, walking into him, blocked moves and no-ops, escape vs. capture on the exit, `GameSession`, every spike rule, every plate rule (own door, the Minotaur holding a door, doors reacting between his steps, gates), every Medusa rule (stone, safe moves, walls and the Minotaur blocking the gaze, plate doors letting it through) |
+| `LevelSolverTests` | A naive **reference solver** built only on `step()` (keyed by `GameState`) must match the fast solver on every state of 60 random levels, half with spikes, a third with plates and half with Medusa faces, (distance, pessimistic interest including decision points, decision and trap classification, reachability); every optimal route replays through the rules; workspace reuse; Minotaur-start ranking |
+| `LevelGeneratorTests` | Same seed gives the same result; locks, doors and the pinned Minotaur are respected; results are valid, solvable, honest (cached summary equals a fresh solve) and diverse; fitness never decreases; cancellation; plate limits, reach, locked plates and locked links; Medusa limits, walls kept, locked faces |
 | `EngineBenchmarkTests` | Release-only solver and generator timing |
 | `LevelLibraryManagerTests` | Save/load/delete/ids/unreadable files on a temp folder |
 | `LevelGenerationManagerTests` | Runs to completion, matches the engine, cancels |

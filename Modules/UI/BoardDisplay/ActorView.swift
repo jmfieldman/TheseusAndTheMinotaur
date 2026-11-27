@@ -19,12 +19,16 @@ public struct ActorView: View {
     /// 0 at rest, 1 at the top of a hop.
     let lift: CGFloat
     let isPinned: Bool
+    /// Turned to stone by Medusa: grey, cracked, and crumbling.
+    let isPetrified: Bool
+    @State private var crumbled = false
 
-    public init(kind: Kind, tileSize: CGFloat, lift: CGFloat = 0, isPinned: Bool = false) {
+    public init(kind: Kind, tileSize: CGFloat, lift: CGFloat = 0, isPinned: Bool = false, isPetrified: Bool = false) {
         self.kind = kind
         self.tileSize = tileSize
         self.lift = lift
         self.isPinned = isPinned
+        self.isPetrified = isPetrified
     }
 
     private var bodySize: CGFloat {
@@ -32,11 +36,11 @@ public struct ActorView: View {
     }
 
     private var topColor: Color {
-        kind == .theseus ? BoardPalette.theseusTop : BoardPalette.minotaurTop
+        isPetrified ? BoardPalette.stoneTop : kind == .theseus ? BoardPalette.theseusTop : BoardPalette.minotaurTop
     }
 
     private var sideColor: Color {
-        kind == .theseus ? BoardPalette.theseusSide : BoardPalette.minotaurSide
+        isPetrified ? BoardPalette.stoneSide : kind == .theseus ? BoardPalette.theseusSide : BoardPalette.minotaurSide
     }
 
     public var body: some View {
@@ -60,14 +64,21 @@ public struct ActorView: View {
                     .fill(LinearGradient(colors: [topColor.opacity(0.92), topColor], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: size, height: size)
                     .overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(.white.opacity(0.25), lineWidth: max(1, size * 0.03)))
-                eyes(size: size)
-                    .offset(y: size * 0.36)
+                if isPetrified {
+                    cracks(size: size)
+                } else {
+                    eyes(size: size)
+                        .offset(y: size * 0.36)
+                }
                 if kind == .minotaur {
                     horns(size: size)
                         .offset(y: -size * 0.16)
                 }
             }
             .frame(width: size, height: size + band)
+            // Crumbling: the stone body sinks and squashes into rubble.
+            .scaleEffect(x: crumbled ? 1.08 : 1, y: crumbled ? 0.45 : 1, anchor: .bottom)
+            .opacity(crumbled ? 0.85 : 1)
             .offset(y: -band / 2 - hop)
             .overlay(alignment: .topTrailing) {
                 if isPinned {
@@ -79,8 +90,57 @@ public struct ActorView: View {
                 }
             }
         }
+        .overlay {
+            if isPetrified {
+                rubble(size: size)
+            }
+        }
         .frame(width: tileSize, height: tileSize)
-        .accessibilityLabel(kind == .theseus ? "Theseus" : "Minotaur")
+        .onAppear {
+            guard isPetrified else {
+                return
+            }
+
+            withAnimation(.easeIn(duration: 0.7).delay(0.25)) {
+                crumbled = true
+            }
+        }
+        .accessibilityLabel(isPetrified ? "Theseus, turned to stone" : kind == .theseus ? "Theseus" : "Minotaur")
+    }
+
+    /// Dark fracture lines across the stone body.
+    private func cracks(size: CGFloat) -> some View {
+        Path { path in
+            path.move(to: CGPoint(x: size * 0.2, y: size * 0.1))
+            path.addLine(to: CGPoint(x: size * 0.42, y: size * 0.38))
+            path.addLine(to: CGPoint(x: size * 0.34, y: size * 0.62))
+            path.addLine(to: CGPoint(x: size * 0.55, y: size * 0.92))
+            path.move(to: CGPoint(x: size * 0.42, y: size * 0.38))
+            path.addLine(to: CGPoint(x: size * 0.72, y: size * 0.3))
+            path.addLine(to: CGPoint(x: size * 0.86, y: size * 0.52))
+            path.move(to: CGPoint(x: size * 0.66, y: size * 0.7))
+            path.addLine(to: CGPoint(x: size * 0.8, y: size * 0.86))
+        }
+        .stroke(Color.black.opacity(0.45), style: StrokeStyle(lineWidth: max(1, size * 0.035), lineCap: .round, lineJoin: .round))
+        .frame(width: size, height: size)
+    }
+
+    /// Stone chips that tumble out as he crumbles.
+    private func rubble(size: CGFloat) -> some View {
+        let chips: [(x: CGFloat, y: CGFloat, scale: CGFloat)] = [
+            (-0.55, 0.5, 0.16), (-0.3, 0.62, 0.12), (0.05, 0.66, 0.18), (0.35, 0.6, 0.13), (0.58, 0.48, 0.15), (-0.12, 0.42, 0.1),
+        ]
+        return ZStack {
+            ForEach(chips.indices, id: \.self) { index in
+                let chip = chips[index]
+                RoundedRectangle(cornerRadius: size * 0.02)
+                    .fill(index.isMultiple(of: 2) ? BoardPalette.stoneTop : BoardPalette.stoneSide)
+                    .frame(width: size * chip.scale, height: size * chip.scale)
+                    .rotationEffect(.degrees(crumbled ? Double(index * 47 % 90) : 0))
+                    .offset(x: crumbled ? size * chip.x : size * chip.x * 0.2, y: crumbled ? size * chip.y : size * 0.1)
+                    .opacity(crumbled ? 1 : 0)
+            }
+        }
     }
 
     private func eyes(size: CGFloat) -> some View {

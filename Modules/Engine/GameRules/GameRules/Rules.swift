@@ -13,15 +13,20 @@ public struct GameState: Hashable, Sendable, CustomStringConvertible {
     /// Compact index of the raised spike trap, or -1. At most one spike is
     /// ever up: the tile Theseus left this turn (`docs/features/spike-trap.md`).
     public var raisedSpike: Int16
+    /// Theseus was turned to stone by a Medusa face (a terminal state; the
+    /// solver never stores it).
+    public var isPetrified: Bool
 
-    public init(theseus: UInt8, minotaur: UInt8, raisedSpike: Int16 = -1) {
+    public init(theseus: UInt8, minotaur: UInt8, raisedSpike: Int16 = -1, isPetrified: Bool = false) {
         self.theseus = theseus
         self.minotaur = minotaur
         self.raisedSpike = raisedSpike
+        self.isPetrified = isPetrified
     }
 
     public var description: String {
-        raisedSpike < 0 ? "T\(theseus) M\(minotaur)" : "T\(theseus) M\(minotaur) S\(raisedSpike)"
+        let base = raisedSpike < 0 ? "T\(theseus) M\(minotaur)" : "T\(theseus) M\(minotaur) S\(raisedSpike)"
+        return isPetrified ? base + " stone" : base
     }
 }
 
@@ -53,12 +58,14 @@ public enum GameStatus: UInt8, Sendable {
     case captured
     /// Spikes rose under Theseus (he waited on a spike trap).
     case impaled
+    /// A Medusa face saw Theseus step toward it.
+    case petrified
     /// Theseus is on the exit tile, alive after the Minotaur's reply, and
     /// will step out through the door. This is the win.
     case escaped
 
     public var isLoss: Bool {
-        self == .captured || self == .impaled
+        self == .captured || self == .impaled || self == .petrified
     }
 }
 
@@ -179,6 +186,9 @@ public extension CompiledLevel {
     /// The game status of a state.
     @inlinable
     func status(of state: GameState) -> GameStatus {
+        if state.isPetrified {
+            return .petrified
+        }
         if state.theseus == state.minotaur {
             return .captured
         }
@@ -296,8 +306,9 @@ public extension CompiledLevel {
     /// turn: the solver's tables, the editor's play board and the game all
     /// agree with it (the solver tests check that).
     ///
-    /// Order: Theseus moves (walls, plate doors and raised spikes block);
-    /// walking into the Minotaur is capture. Environment: last turn's spike
+    /// Order: Theseus moves (walls, plate doors and raised spikes block); a
+    /// move toward a Medusa face that sees him petrifies him first; walking
+    /// into the Minotaur is capture. Environment: last turn's spike
     /// drops, and the spike Theseus started on (if any) rises; rising under
     /// him (a wait) is death. Then the Minotaur takes two steps, with raised
     /// spikes blocking. Plate doors are re-read before every movement, with
@@ -311,6 +322,13 @@ public extension CompiledLevel {
         let minotaur = Int(state.minotaur)
         guard let to = theseusLanding(from: from, action, raisedSpike: Int(state.raisedSpike), minotaur: minotaur) else {
             return .blocked
+        }
+
+        // Stepping toward a Medusa face that sees him: stone, before he moves.
+        if let direction = action.direction, petrifyingFace(theseus: from, direction: direction, minotaur: minotaur) >= 0 {
+            var next = state
+            next.isPetrified = true
+            return .turn(next, record(action, state, next, step1: minotaur, step2: minotaur, reply: nil, status: .petrified))
         }
 
         // Walking into the Minotaur: captured before anything else happens.

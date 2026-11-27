@@ -79,7 +79,8 @@ private struct ReferenceSolver {
             let decision = wrong > 0 && (moving >= weights.junctionOptions || (waitOptimal && !movingOptimal))
             isDecision[state] = decision
             traps[state] = decision ? trapCount : 0
-            interest[state] = best + (decision ? weights.decision + trapCount * weights.trapOption : 0)
+            let gazeTurn = level.legalTurns(from: state).contains { $0.2.status == .petrified }
+            interest[state] = best + (decision ? weights.decision + trapCount * weights.trapOption : 0) + (gazeTurn ? weights.gaze : 0)
         }
     }
 
@@ -186,7 +187,17 @@ struct LevelSolverTests {
         let spikes = seed % 2 == 0 ? 0 : 1 + seed % 5
         // A third of the levels get weight plates (some alongside spikes).
         let plates = seed % 3 == 0 ? 1 + seed % 4 : 0
-        let level = CompiledLevel(Level.random(width: size, height: size + (seed % 2), density: 0.25 + Double(seed % 4) * 0.08, seed: UInt64(seed), spikes: spikes, plates: plates))
+        // And half get Medusa faces (with and without plates and spikes).
+        let medusas = seed % 4 < 2 ? 1 + seed % 3 : 0
+        let level = CompiledLevel(Level.random(
+            width: size,
+            height: size + (seed % 2),
+            density: 0.25 + Double(seed % 4) * 0.08,
+            seed: UInt64(seed),
+            spikes: spikes,
+            plates: plates,
+            medusas: medusas,
+        ))
         let weights = InterestWeights(
             minotaurMoved: 1 + seed % 2,
             minotaurBlockedStep: 3,
@@ -197,6 +208,7 @@ struct LevelSolverTests {
             trapOption: seed % 3,
             junctionOptions: 2 + seed % 3,
             lostness: seed % 3,
+            gaze: 1 + seed % 4,
         )
         let table = LevelSolver.solve(level, weights: weights)
         let reference = ReferenceSolver(level: level, weights: weights)
@@ -217,7 +229,7 @@ struct LevelSolverTests {
     /// exactly the promised number of turns, and its interest adds up.
     @Test(arguments: 0 ..< 20)
     func routesReplayThroughTheRules(seed: Int) throws {
-        let level = CompiledLevel(Level.random(width: 6, height: 6, density: 0.3, seed: UInt64(100 + seed), spikes: seed % 4, plates: seed % 3))
+        let level = CompiledLevel(Level.random(width: 6, height: 6, density: 0.3, seed: UInt64(100 + seed), spikes: seed % 4, plates: seed % 3, medusas: seed % 4))
         let table = LevelSolver.solve(level)
         for state in allStates(level) where level.status(of: state) == .ongoing {
             guard let turns = table.turnsToExit(from: state) else {
@@ -241,7 +253,7 @@ struct LevelSolverTests {
             #expect(level.status(of: session) == .escaped)
             let statistics = solution.statistics
             let weights = table.weights
-            let choices = statistics.decisionTurns * weights.decision + statistics.trapOptions * weights.trapOption
+            let choices = statistics.decisionTurns * weights.decision + statistics.trapOptions * weights.trapOption + statistics.gazeTurns * weights.gaze
             let levelWide = statistics.lostnessPoints - statistics.unusedPoints
             #expect(interest + choices + levelWide == statistics.interest)
             #expect(table.interest(from: state).map { $0 + levelWide } == statistics.interest)

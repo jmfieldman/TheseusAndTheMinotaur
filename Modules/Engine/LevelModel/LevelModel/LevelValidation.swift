@@ -19,6 +19,9 @@ public enum LevelIssue: Hashable, Sendable, CustomStringConvertible {
     case featureOnExit
     case featureGridMismatch
     case tooManyPlates(Int)
+    case medusaWithoutWall(MedusaFace)
+    case medusaOnDoor(MedusaFace)
+    case medusaOnPlateLink(MedusaFace)
 
     public var description: String {
         switch self {
@@ -38,6 +41,9 @@ public enum LevelIssue: Hashable, Sendable, CustomStringConvertible {
         case .featureOnExit: "The exit tile can't hold spikes or other features"
         case .featureGridMismatch: "The feature grid doesn't match the board size"
         case let .tooManyPlates(count): "\(count) weight plates; at most \(Level.maxPlates) are allowed"
+        case let .medusaWithoutWall(face): "The Medusa face at \(face.tile) has no wall on its \(face.side.name) side"
+        case let .medusaOnDoor(face): "The Medusa face at \(face.tile) hangs on a door"
+        case let .medusaOnPlateLink(face): "The Medusa face at \(face.tile) hangs on a plate's door or gate"
         }
     }
 }
@@ -91,6 +97,15 @@ public extension Level {
             let plates = features.plates.count
             if plates > Self.maxPlates {
                 issues.append(.tooManyPlates(plates))
+            }
+            for face in features.medusas {
+                if Door(tile: face.tile, side: face.side) == entrance || Door(tile: face.tile, side: face.side) == exit {
+                    issues.append(.medusaOnDoor(face))
+                } else if !edges.hasWall(at: face.tile, side: face.side) {
+                    issues.append(.medusaWithoutWall(face))
+                } else if features.plate(linking: face.edge) != nil {
+                    issues.append(.medusaOnPlateLink(face))
+                }
             }
         }
         return issues

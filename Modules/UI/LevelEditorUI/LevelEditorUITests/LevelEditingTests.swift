@@ -262,3 +262,75 @@ struct PlateSnapshotTests {
         #expect(pressed.edges.hasWall(gate))
     }
 }
+
+/// The Medusa tool (`docs/features/medusa-wall.md`).
+struct MedusaEditingTests {
+    private let base = LevelEditing.newLevel(id: "medusa", width: 6, height: 6)
+
+    @Test func hangingAFaceBuildsItsWall() {
+        let hit = BoardHit.edge(tile: Tile(x: 2, y: 2), side: .north, isBoundary: false)
+        guard case let .changed(level) = LevelEditing.apply(.medusa, at: hit, to: base) else {
+            Issue.record("Expected a change")
+            return
+        }
+
+        let face = MedusaFace(tile: Tile(x: 2, y: 2), side: .north)
+        #expect(level.features.hasMedusa(face))
+        #expect(level.edges.hasWall(face.edge))
+        #expect(level.isValid)
+        // Clicking again takes the face down but leaves the wall.
+        guard case let .changed(removed) = LevelEditing.apply(.medusa, at: hit, to: level) else {
+            Issue.record("Expected a change")
+            return
+        }
+
+        #expect(removed.features.medusas.isEmpty)
+        #expect(removed.edges.hasWall(face.edge))
+    }
+
+    @Test func bothSidesOfAWallCanHaveFaces() {
+        var level = base
+        for hit in [BoardHit.edge(tile: Tile(x: 2, y: 2), side: .north, isBoundary: false), .edge(tile: Tile(x: 2, y: 3), side: .south, isBoundary: false)] {
+            if case let .changed(next) = LevelEditing.apply(.medusa, at: hit, to: level) {
+                level = next
+            }
+        }
+        #expect(level.features.medusas.count == 2)
+        #expect(level.isValid)
+    }
+
+    @Test func removingTheWallTakesDownItsFaces() {
+        var level = base
+        let face = MedusaFace(tile: Tile(x: 2, y: 2), side: .east)
+        level.edges.setWall(face.edge, true)
+        level.features.setMedusa(face, true)
+        guard case let .changed(edited) = LevelEditing.apply(.walls, at: .edge(tile: Tile(x: 2, y: 2), side: .east, isBoundary: false), to: level) else {
+            Issue.record("Expected a change")
+            return
+        }
+
+        #expect(edited.features.medusas.isEmpty)
+        #expect(edited.isValid)
+    }
+
+    @Test func facesStayOffDoorsAndPlateLinks() {
+        let door = BoardHit.edge(tile: base.exit.tile, side: base.exit.side, isBoundary: true)
+        #expect(LevelEditing.apply(.medusa, at: door, to: base) == .rejected("Medusa can't hang on a door."))
+        var level = base
+        level.features[Tile(x: 1, y: 1)] = .plate
+        level.features.setLink(Edge(tile: Tile(x: 3, y: 3), side: .east), to: Tile(x: 1, y: 1))
+        let linked = BoardHit.edge(tile: Tile(x: 3, y: 3), side: .east, isBoundary: false)
+        #expect(LevelEditing.apply(.medusa, at: linked, to: level) == .rejected("That wall is a plate's door or gate."))
+    }
+
+    @Test func theOuterWallTakesFaces() {
+        let hit = BoardHit.edge(tile: Tile(x: 5, y: 2), side: .east, isBoundary: true)
+        guard case let .changed(level) = LevelEditing.apply(.medusa, at: hit, to: base) else {
+            Issue.record("Expected a change")
+            return
+        }
+
+        #expect(level.features.hasMedusa(MedusaFace(tile: Tile(x: 5, y: 2), side: .east)))
+        #expect(level.isValid)
+    }
+}

@@ -259,6 +259,25 @@ struct Problem: Sendable {
     let exit: Int
     let pinnedMinotaur: Int?
 
+    /// A wall side where the generator may hang a Medusa face.
+    struct Mount: Sendable {
+        let face: MedusaFace
+        /// Compact tile the face looks into.
+        let tile: Int
+        let bit: UInt8
+        /// Soft-edge index of its wall (forced to a wall while the face is
+        /// there), or -1 on the outer wall.
+        let soft: Int
+    }
+
+    /// Every wall side a generated face may use: unlocked tile, not a door,
+    /// and a soft interior wall or the outer wall.
+    let mounts: [Mount]
+    /// Faces of locked faces, per compact tile.
+    let fixedFaceMasks: [UInt8]
+    /// Allowed count of generator-managed faces.
+    let medusaRange: ClosedRange<Int>
+
     var pinnedCount: Int {
         pinnedLinks.count
     }
@@ -273,6 +292,14 @@ struct Problem: Sendable {
         var fixedLinkEdges = Set<Edge>()
         for plate in features.plates where features.isLocked(plate) {
             fixedLinkEdges.formUnion(features.links(of: plate))
+        }
+        // A face is locked when its wall is locked or the tile it looks into
+        // is; a locked face's wall stays put.
+        func isLockedFace(_ face: MedusaFace) -> Bool {
+            features.isLocked(face.tile) || (base.edges.isInterior(face.edge) && base.edges.lock(face.edge) != .soft)
+        }
+        for face in features.medusas where isLockedFace(face) && base.edges.isInterior(face.edge) {
+            fixedLinkEdges.insert(face.edge)
         }
 
         var softEdges: [SoftEdge] = []
@@ -360,6 +387,54 @@ struct Problem: Sendable {
         }
         baseGenome.plateCount = genes.count
 
+        // Medusa faces: locked ones are fixed; the rest become genes.
+        var mounts: [Mount] = []
+        var mountIndex: [MedusaFace: Int] = [:]
+        for y in 0 ..< base.height {
+            for x in 0 ..< base.width {
+                let tile = Tile(x: x, y: y)
+                guard !features.isLocked(tile) else {
+                    continue
+                }
+
+                for side in Direction.allCases {
+                    let face = MedusaFace(tile: tile, side: side)
+                    let door = Door(tile: tile, side: side)
+                    guard door != base.entrance, door != base.exit else {
+                        continue
+                    }
+
+                    let soft: Int
+                    if base.edges.isInterior(face.edge) {
+                        guard let index = softIndex[face.edge] else {
+                            continue
+                        }
+
+                        soft = index
+                    } else {
+                        soft = -1
+                    }
+                    mountIndex[face] = mounts.count
+                    mounts.append(Mount(face: face, tile: x + y * width, bit: side.bit, soft: soft))
+                }
+            }
+        }
+        var medusaGenes: [UInt16] = []
+        for face in features.medusas where !isLockedFace(face) {
+            openFeatures.setMedusa(face, false)
+            if let index = mountIndex[face], medusaGenes.count < Genome.maxPlates {
+                medusaGenes.append(UInt16(index))
+            }
+        }
+        for (slot, mount) in medusaGenes.enumerated() {
+            baseGenome.medusas[slot] = mount
+        }
+        baseGenome.medusaCount = medusaGenes.count
+        self.mounts = mounts
+        let medusaLimit = configuration.featureLimits.medusas
+        let medusaUpper = min(max(medusaLimit.max, 0), Genome.maxPlates, mounts.count)
+        self.medusaRange = min(max(medusaLimit.min, 0), medusaUpper) ... medusaUpper
+
         var openLevel = base
         openLevel.edges = openEdges
         openLevel.features = openFeatures
@@ -383,6 +458,7 @@ struct Problem: Sendable {
         let compiled = CompiledLevel(openLevel)
         self.fixedMasks = compiled.wallMasks
         self.tileFlags = compiled.tileFlags
+        self.fixedFaceMasks = compiled.faceMasks
         self.entrance = compiled.entrance
         self.exit = compiled.exit
         self.pinnedMinotaur = base.isMinotaurStartPinned ? compiled.minotaurStart : nil
@@ -417,7 +493,26 @@ struct Problem: Sendable {
             }
             plates = PlateTable(tileCount: base.width * base.height, plates: entries)
         }
-        return CompiledLevel(width: base.width, height: base.height, wallMasks: masks, tileFlags: flags, plates: plates, entrance: entrance, exit: exit, minotaurStart: minotaur)
+        var faces: [UInt8]?
+        if genome.medusaCount > 0 || fixedFaceMasks.contains(where: { $0 != 0 }) {
+            var masks = fixedFaceMasks
+            for slot in 0 ..< genome.medusaCount {
+                let mount = mounts[Int(genome.medusas[slot])]
+                masks[mount.tile] |= mount.bit
+            }
+            faces = masks
+        }
+        return CompiledLevel(
+            width: base.width,
+            height: base.height,
+            wallMasks: masks,
+            tileFlags: flags,
+            plates: plates,
+            faceMasks: faces,
+            entrance: entrance,
+            exit: exit,
+            minotaurStart: minotaur,
+        )
     }
 
     // MARK: Genome operators
@@ -441,6 +536,12 @@ struct Problem: Sendable {
         while genome.plateCount < plateTarget {
             addPlate(&genome, rng: &rng)
         }
+        if medusaRange.upperBound > 0 {
+            let faces = medusaRange.lowerBound + rng.below(medusaRange.count)
+            for _ in 0 ..< faces {
+                addMedusa(&genome, rng: &rng)
+            }
+        }
         let target = spikeRange.lowerBound + rng.below(spikeRange.count)
         for _ in 0 ..< target {
             addSpike(&genome, rng: &rng)
@@ -459,6 +560,19 @@ struct Problem: Sendable {
         }
         if plateRange.upperBound > 0, rng.unit() < 0.5 {
             mutatePlates(&genome, rng: &rng)
+        }
+        if medusaRange.upperBound > 0, rng.unit() < 0.5 {
+            switch rng.below(3) {
+            case 0 where genome.medusaCount < medusaRange.upperBound:
+                addMedusa(&genome, rng: &rng)
+            case 1 where genome.medusaCount > medusaRange.lowerBound:
+                removeMedusa(&genome, slot: rng.below(genome.medusaCount))
+            default:
+                if genome.medusaCount > 0 {
+                    removeMedusa(&genome, slot: rng.below(genome.medusaCount))
+                    addMedusa(&genome, rng: &rng)
+                }
+            }
         }
         guard spikeRange.upperBound > 0, rng.unit() < 0.5 else {
             return
@@ -523,7 +637,70 @@ struct Problem: Sendable {
         if plateRange.upperBound > 0 || genome.plateCount > 0 {
             repairPlates(&genome, rng: &rng)
         }
+        if medusaRange.upperBound > 0 || genome.medusaCount > 0 {
+            repairMedusas(&genome, rng: &rng)
+        }
         repairSpikes(&genome, rng: &rng)
+    }
+
+    /// Faces on distinct mounts, never on a plate's link, within the
+    /// limits, each keeping its wall.
+    private func repairMedusas(_ genome: inout Genome, rng: inout SplitMix64) {
+        var slot = 0
+        while slot < genome.medusaCount {
+            let mount = Int(genome.medusas[slot])
+            let clash = (0 ..< slot).contains { genome.medusas[$0] == genome.medusas[slot] }
+            if mount >= mounts.count || clash || isLinked(mounts[mount].soft, genome) {
+                removeMedusa(&genome, slot: slot)
+            } else {
+                slot += 1
+            }
+        }
+        while genome.medusaCount > medusaRange.upperBound {
+            removeMedusa(&genome, slot: rng.below(genome.medusaCount))
+        }
+        while genome.medusaCount < medusaRange.lowerBound {
+            guard addMedusa(&genome, rng: &rng) else {
+                break
+            }
+        }
+        // A face keeps its wall.
+        for slot in 0 ..< genome.medusaCount {
+            let soft = mounts[Int(genome.medusas[slot])].soft
+            if soft >= 0 {
+                genome[soft] = true
+            }
+        }
+    }
+
+    private func isLinked(_ soft: Int, _ genome: Genome) -> Bool {
+        soft >= 0 && (0 ..< genome.plateCount).contains { genome.plates[$0].hasLink(UInt16(soft)) }
+    }
+
+    @discardableResult
+    private func addMedusa(_ genome: inout Genome, rng: inout SplitMix64) -> Bool {
+        guard genome.medusaCount < Genome.maxPlates else {
+            return false
+        }
+
+        var candidates: [Int] = []
+        for (index, mount) in mounts.enumerated() where !genome.hasMedusa(UInt16(index)) && !isLinked(mount.soft, genome) {
+            candidates.append(index)
+        }
+        guard !candidates.isEmpty else {
+            return false
+        }
+
+        genome.medusas[genome.medusaCount] = UInt16(candidates[rng.below(candidates.count)])
+        genome.medusaCount += 1
+        return true
+    }
+
+    private func removeMedusa(_ genome: inout Genome, slot: Int) {
+        for index in slot ..< genome.medusaCount - 1 {
+            genome.medusas[index] = genome.medusas[index + 1]
+        }
+        genome.medusaCount -= 1
     }
 
     private func repairPlates(_ genome: inout Genome, rng: inout SplitMix64) {
@@ -801,6 +978,15 @@ struct Problem: Sendable {
             for index in 0 ..< Int(gene.linkCount) {
                 level.features.setLink(softEdges[Int(gene.links[index])].edge, to: tile)
             }
+        }
+        // Medusa faces: unlocked ones are replaced by the genes.
+        for face in base.features.medusas where !base.features.isLocked(face.tile)
+            && !(base.edges.isInterior(face.edge) && base.edges.lock(face.edge) != .soft)
+        {
+            level.features.setMedusa(face, false)
+        }
+        for slot in 0 ..< genome.medusaCount {
+            level.features.setMedusa(mounts[Int(genome.medusas[slot])].face, true)
         }
         level.minotaurStart = Tile(x: candidate.minotaur % base.width, y: candidate.minotaur / base.width)
         level.solverSummary = statistics.summary

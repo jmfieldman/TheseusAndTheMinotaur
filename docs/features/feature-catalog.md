@@ -33,7 +33,7 @@ designer can still stack features deliberately in the editor.
 | [[manual-turnstile]] | junction | ✅ turnstiles | — | — | ✅ | Mechanical Halls |
 | [[teleporter]] | tile pair | ✅ portals | — | — | ✅ | Celestial Observatory |
 | [[moving-platform]] | tile over pits | ✅ moving tiles | — | — | ✅ | Infernal Dungeon |
-| [[medusa-wall]] | wall, line of sight | ✅ Medusa face | ✅ "gorgon" (LevelGen) | — | ✅ | Overgrown Temple |
+| [[medusa-wall]] | wall, line of sight | ✅ Medusa face | ✅ "gorgon" (LevelGen) | — | ✅ (+ Swift engine) | Overgrown Temple |
 | [[ice-tile]] | tile | ✅ | — | — | ✅ | Crystal Caverns |
 | [[conveyor]] | tile | listed (no ✅) | — | — | ✅ | — |
 | Impassable tile | tile | (bridge/chasm) | — | `Hole` flag, no behavior | ✅ | all |

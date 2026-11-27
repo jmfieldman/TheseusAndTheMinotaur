@@ -1,0 +1,285 @@
+{
+  "edges" : {
+    "height" : 8,
+    "locks" : [
+
+    ],
+    "walls" : [
+      {
+        "side" : "east",
+        "x" : 0,
+        "y" : 0
+      },
+      {
+        "side" : "north",
+        "x" : 1,
+        "y" : 0
+      },
+      {
+        "side" : "north",
+        "x" : 4,
+        "y" : 0
+      },
+      {
+        "side" : "north",
+        "x" : 5,
+        "y" : 0
+      },
+      {
+        "side" : "north",
+        "x" : 6,
+        "y" : 0
+      },
+      {
+        "side" : "east",
+        "x" : 6,
+        "y" : 0
+      },
+      {
+        "side" : "east",
+        "x" : 2,
+        "y" : 1
+      },
+      {
+        "side" : "north",
+        "x" : 3,
+        "y" : 1
+      },
+      {
+        "side" : "north",
+        "x" : 5,
+        "y" : 1
+      },
+      {
+        "side" : "east",
+        "x" : 5,
+        "y" : 1
+      },
+      {
+        "side" : "north",
+        "x" : 0,
+        "y" : 2
+      },
+      {
+        "side" : "east",
+        "x" : 0,
+        "y" : 2
+      },
+      {
+        "side" : "east",
+        "x" : 2,
+        "y" : 2
+      },
+      {
+        "side" : "east",
+        "x" : 4,
+        "y" : 2
+      },
+      {
+        "side" : "east",
+        "x" : 5,
+        "y" : 2
+      },
+      {
+        "side" : "north",
+        "x" : 0,
+        "y" : 3
+      },
+      {
+        "side" : "east",
+        "x" : 2,
+        "y" : 3
+      },
+      {
+        "side" : "north",
+        "x" : 4,
+        "y" : 3
+      },
+      {
+        "side" : "east",
+        "x" : 5,
+        "y" : 3
+      },
+      {
+        "side" : "north",
+        "x" : 7,
+        "y" : 3
+      },
+      {
+        "side" : "north",
+        "x" : 1,
+        "y" : 4
+      },
+      {
+        "side" : "east",
+        "x" : 2,
+        "y" : 4
+      },
+      {
+        "side" : "east",
+        "x" : 4,
+        "y" : 4
+      },
+      {
+        "side" : "east",
+        "x" : 6,
+        "y" : 4
+      },
+      {
+        "side" : "north",
+        "x" : 7,
+        "y" : 4
+      },
+      {
+        "side" : "north",
+        "x" : 0,
+        "y" : 5
+      },
+      {
+        "side" : "east",
+        "x" : 0,
+        "y" : 5
+      },
+      {
+        "side" : "east",
+        "x" : 1,
+        "y" : 5
+      },
+      {
+        "side" : "north",
+        "x" : 2,
+        "y" : 5
+      },
+      {
+        "side" : "north",
+        "x" : 4,
+        "y" : 5
+      },
+      {
+        "side" : "east",
+        "x" : 4,
+        "y" : 5
+      },
+      {
+        "side" : "north",
+        "x" : 5,
+        "y" : 5
+      },
+      {
+        "side" : "north",
+        "x" : 6,
+        "y" : 5
+      },
+      {
+        "side" : "east",
+        "x" : 6,
+        "y" : 5
+      },
+      {
+        "side" : "north",
+        "x" : 1,
+        "y" : 6
+      },
+      {
+        "side" : "north",
+        "x" : 2,
+        "y" : 6
+      },
+      {
+        "side" : "north",
+        "x" : 3,
+        "y" : 6
+      },
+      {
+        "side" : "north",
+        "x" : 4,
+        "y" : 6
+      },
+      {
+        "side" : "north",
+        "x" : 5,
+        "y" : 6
+      },
+      {
+        "side" : "north",
+        "x" : 6,
+        "y" : 6
+      }
+    ],
+    "width" : 8
+  },
+  "entrance" : {
+    "side" : "west",
+    "tile" : {
+      "x" : 0,
+      "y" : 0
+    }
+  },
+  "exit" : {
+    "side" : "east",
+    "tile" : {
+      "x" : 7,
+      "y" : 7
+    }
+  },
+  "features" : [
+    {
+      "kinds" : [
+        "spikes"
+      ],
+      "x" : 3,
+      "y" : 0
+    },
+    {
+      "kinds" : [
+        "plate"
+      ],
+      "links" : [
+        {
+          "side" : "east",
+          "x" : 3,
+          "y" : 5
+        }
+      ],
+      "x" : 4,
+      "y" : 5
+    },
+    {
+      "kinds" : [
+        "spikes"
+      ],
+      "x" : 5,
+      "y" : 7
+    }
+  ],
+  "formatVersion" : 1,
+  "generation" : {
+    "fitness" : 333,
+    "generations" : 150,
+    "seed" : 921051
+  },
+  "id" : "level-0001",
+  "isMinotaurStartPinned" : false,
+  "minotaurStart" : {
+    "x" : 2,
+    "y" : 7
+  },
+  "name" : "",
+  "notes" : "",
+  "solverSummary" : {
+    "decisionTurns" : 50,
+    "doomedStates" : 171,
+    "interest" : 333,
+    "minotaurActiveTurns" : 33,
+    "minotaurBlockedSteps" : 80,
+    "minotaurPlateSteps" : 0,
+    "minotaurSpikeBlocks" : 1,
+    "moveCount" : 65,
+    "reachableStates" : 430,
+    "trapOptions" : 19,
+    "turnsToExit" : 64,
+    "unusedPlates" : 1,
+    "unusedSpikes" : 1,
+    "waits" : 2
+  }
+}

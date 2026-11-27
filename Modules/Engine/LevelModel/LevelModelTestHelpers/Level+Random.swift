@@ -37,7 +37,9 @@ public extension Level {
     /// edge, the Minotaur anywhere else, interior walls at `density`.
     /// `plates` weight plates each link 1–3 random interior edges within 3
     /// tiles (walls or openings as they fell), never a door edge.
-    static func random(width: Int, height: Int, density: Double, seed: UInt64, spikes: Int = 0, plates: Int = 0) -> Level {
+    /// `medusas` faces hang on random walls (interior walls, or the outer
+    /// wall away from the doors), never on a plate's linked edge.
+    static func random(width: Int, height: Int, density: Double, seed: UInt64, spikes: Int = 0, plates: Int = 0, medusas: Int = 0) -> Level {
         var rng = FixtureRandom(seed: seed)
         var edges = EdgeGrid(width: width, height: height)
         for edge in edges.interiorEdges where rng.chance(density) {
@@ -78,6 +80,23 @@ public extension Level {
             for _ in 0 ..< 1 + rng.below(3) where !nearby.isEmpty {
                 features.setLink(nearby[rng.below(nearby.count)], to: tile)
             }
+        }
+        placed = 0
+        attempts = 0
+        while placed < medusas, attempts < 1000 {
+            attempts += 1
+            let tile = Tile(x: rng.below(width), y: rng.below(height))
+            let side = Direction.allCases[rng.below(4)]
+            let face = MedusaFace(tile: tile, side: side)
+            let door = Door(tile: tile, side: side)
+            guard edges.hasWall(at: tile, side: side), door != Door(tile: entrance, side: .west), door != Door(tile: exit, side: .east),
+                  features.plate(linking: face.edge) == nil, !features.hasMedusa(face)
+            else {
+                continue
+            }
+
+            features.setMedusa(face, true)
+            placed += 1
         }
         return Level(
             id: "random-\(seed)",

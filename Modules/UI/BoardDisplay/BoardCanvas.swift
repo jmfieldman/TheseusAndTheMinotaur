@@ -21,6 +21,7 @@ struct BoardCanvas: View {
             drawFloor(&context, geometry)
             drawSpikes(&context, geometry)
             drawPlates(&context, geometry)
+            drawGazes(&context, geometry)
             drawTileLocks(&context, geometry)
             drawDoors(&context, geometry)
             drawPaths(&context, geometry)
@@ -127,6 +128,68 @@ struct BoardCanvas: View {
                 context.stroke(segment, with: .color(tint), style: StrokeStyle(lineWidth: thickness * 0.55, lineCap: .round))
             } else {
                 context.stroke(segment, with: .color(tint.opacity(0.85)), style: StrokeStyle(lineWidth: max(1.5, thickness * 0.3), lineCap: .round, dash: [thickness * 0.5, thickness * 0.5]))
+            }
+        }
+    }
+
+    // MARK: Medusa
+
+    /// A faint band down the middle of every tile a face can see.
+    private func drawGazes(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        let tile = geometry.tileSize
+        for face in snapshot.medusas {
+            let tiles = snapshot.gaze(of: face)
+            guard let first = tiles.first, let last = tiles.last else {
+                continue
+            }
+
+            let start = geometry.rect(first)
+            let end = geometry.rect(last)
+            let vertical = face.gaze == .north || face.gaze == .south
+            let band = vertical
+                ? CGRect(x: start.midX - tile * 0.12, y: min(start.minY, end.minY), width: tile * 0.24, height: abs(end.midY - start.midY) + tile)
+                : CGRect(x: min(start.minX, end.minX), y: start.midY - tile * 0.12, width: abs(end.midX - start.midX) + tile, height: tile * 0.24)
+            context.fill(Path(roundedRect: band, cornerRadius: tile * 0.12), with: .color(BoardPalette.medusa.opacity(0.16)))
+            context.stroke(
+                Path(roundedRect: band, cornerRadius: tile * 0.12),
+                with: .color(BoardPalette.medusa.opacity(0.35)),
+                style: StrokeStyle(lineWidth: max(1, tile * 0.015), dash: [tile * 0.06, tile * 0.06]),
+            )
+        }
+    }
+
+    /// A stone medallion on the wall, facing into its tile: a serpent-green
+    /// rim, golden eyes, and snakes for hair toward the wall.
+    private func drawMedusas(_ context: inout GraphicsContext, _ geometry: BoardGeometry, thickness: CGFloat) {
+        let tile = geometry.tileSize
+        for face in snapshot.medusas {
+            let (start, end) = geometry.segment(face.tile, face.side)
+            let mid = CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2)
+            let inward = geometry.outward(face.side)
+            let center = CGPoint(x: mid.x - inward.dx * tile * 0.1, y: mid.y - inward.dy * tile * 0.1)
+            let radius = tile * 0.17
+            // Snakes: short wavy strokes fanning out behind the face.
+            let across = CGVector(dx: -inward.dy, dy: inward.dx)
+            for index in -2 ... 2 {
+                let spread = CGFloat(index) * 0.45
+                let base = CGPoint(x: center.x + (inward.dx + across.dx * spread) * radius * 0.7, y: center.y + (inward.dy + across.dy * spread) * radius * 0.7)
+                let tip = CGPoint(x: base.x + (inward.dx * 0.8 + across.dx * spread) * radius * 0.9, y: base.y + (inward.dy * 0.8 + across.dy * spread) * radius * 0.9)
+                let bend = CGPoint(x: (base.x + tip.x) / 2 + across.dx * radius * 0.25 * (index.isMultiple(of: 2) ? 1 : -1), y: (base.y + tip.y) / 2 + across.dy * radius * 0.25 * (index.isMultiple(of: 2) ? 1 : -1))
+                var snake = Path()
+                snake.move(to: base)
+                snake.addQuadCurve(to: tip, control: bend)
+                context.stroke(snake, with: .color(BoardPalette.medusa), style: StrokeStyle(lineWidth: max(1.5, tile * 0.04), lineCap: .round))
+            }
+            let disc = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
+            context.fill(Path(ellipseIn: disc.offsetBy(dx: 0, dy: thickness * 0.3)), with: .color(.black.opacity(0.25)))
+            context.fill(Path(ellipseIn: disc), with: .color(BoardPalette.medusaStone))
+            context.stroke(Path(ellipseIn: disc), with: .color(BoardPalette.medusa), lineWidth: max(1.5, tile * 0.035))
+            // Eyes, side by side across the gaze.
+            for sign in [-1.0, 1.0] {
+                let eye = CGPoint(x: center.x + across.dx * radius * 0.42 * sign - inward.dx * radius * 0.15, y: center.y + across.dy * radius * 0.42 * sign - inward.dy * radius * 0.15)
+                let size = radius * 0.34
+                context.fill(Path(ellipseIn: CGRect(x: eye.x - size / 2, y: eye.y - size / 2, width: size, height: size)), with: .color(BoardPalette.medusaEye))
+                context.fill(Path(ellipseIn: CGRect(x: eye.x - size / 5, y: eye.y - size / 5, width: size / 2.5, height: size / 2.5)), with: .color(.black.opacity(0.8)))
             }
         }
     }
@@ -353,6 +416,7 @@ struct BoardCanvas: View {
         context.stroke(wallPath, with: .color(BoardPalette.wallOutline), style: StrokeStyle(lineWidth: thickness + 2, lineCap: .round, lineJoin: .round))
         context.stroke(wallPath, with: .color(BoardPalette.wall), style: style)
         drawPlateLinks(&context, geometry, thickness: thickness)
+        drawMedusas(&context, geometry, thickness: thickness)
 
         for edge in lockedWalls {
             let (start, end) = geometry.segment(edge.tile, edge.side)
@@ -422,6 +486,7 @@ struct BoardCanvas: View {
         switch snapshot.outcome {
         case .ongoing: return
         case .captured, .impaled: color = BoardPalette.minotaurPath
+        case .petrified: color = BoardPalette.medusa
         case .escaped: color = BoardPalette.exitGlow
         }
         let rect = geometry.rect(theseus).insetBy(dx: -geometry.tileSize * 0.1, dy: -geometry.tileSize * 0.1)

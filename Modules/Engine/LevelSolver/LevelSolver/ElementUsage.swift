@@ -14,11 +14,15 @@ import LevelModel
 /// - A **plate** is used when one of its doors, opened by the plate, lets
 ///   Theseus or the Minotaur through, or when its doors or gates otherwise
 ///   change a Minotaur step (blocked by a closed gate, diverted, let through).
+/// - A **Medusa face** is used when, on the route, it forbids Theseus a move
+///   the walls would allow (it sees him and he must not step toward it).
 public struct ElementUsage: Hashable, Sendable {
     public var spikes = 0
     public var usedSpikes = 0
     public var plates = 0
     public var usedPlates = 0
+    public var medusas = 0
+    public var usedMedusas = 0
 
     public init() {}
 
@@ -28,6 +32,10 @@ public struct ElementUsage: Hashable, Sendable {
 
     public var unusedPlates: Int {
         plates - usedPlates
+    }
+
+    public var unusedMedusas: Int {
+        medusas - usedMedusas
     }
 
     /// Replays `actions` from `start` through the rules and records which
@@ -50,10 +58,22 @@ public struct ElementUsage: Hashable, Sendable {
             }
         }
 
+        var usedFace = Set<Int>()
         var state = start
         for action in actions {
             let from = Int(state.theseus)
             let minotaur = Int(state.minotaur)
+            // Faces that forbid him a move the walls allow, here.
+            if level.hasMedusas {
+                for direction in Direction.allCases
+                    where level.theseusLanding(from: from, Action(direction), raisedSpike: Int(state.raisedSpike), minotaur: minotaur) != nil
+                {
+                    let face = level.petrifyingFace(theseus: from, direction: direction, minotaur: minotaur)
+                    if face >= 0 {
+                        usedFace.insert(face)
+                    }
+                }
+            }
             // Theseus walks through a door that's a wall at rest.
             if hasPlates, let direction = action.direction, level.wallMasks[from] & direction.bit != 0 {
                 markPlates(tile: from, bits: direction.bit, theseus: from, minotaur: minotaur)
@@ -94,6 +114,8 @@ public struct ElementUsage: Hashable, Sendable {
             }
         }
         usage.usedPlates = usedPlate.count(where: \.self)
+        usage.medusas = level.medusaCount
+        usage.usedMedusas = usedFace.count
         return usage
     }
 }

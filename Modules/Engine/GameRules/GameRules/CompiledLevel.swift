@@ -27,6 +27,15 @@ public struct CompiledLevel: Sendable, Equatable {
     public let hasSpikes: Bool
     /// Weight plates (`docs/features/weight-plate.md`).
     public let plates: PlateTable
+    /// Medusa faces per tile: `Direction.bit` set for each side whose wall
+    /// carries a face looking into the tile (`docs/features/medusa-wall.md`).
+    public let faceMasks: [UInt8]
+    /// Whether any face exists.
+    public let hasMedusas: Bool
+    /// `tile * 4 + direction`: with the walls at rest, the tile whose wall a
+    /// gaze toward `direction` from `tile` ends on if that wall carries a
+    /// face looking back, else -1. Empty without faces.
+    public let gazeTargets: [Int16]
     public let entrance: Int
     public let exit: Int
     public let minotaurStart: Int
@@ -62,6 +71,13 @@ public struct CompiledLevel: Sendable, Equatable {
         self.plates = PlateTable(tileCount: level.width * level.height, plates: plateTiles.map { plate in
             (tile: plate.x + plate.y * width, edges: level.features.links(of: plate).map { PlateTable.LinkedEdge($0, width: width) })
         })
+        var faces = [UInt8](repeating: 0, count: level.width * level.height)
+        for face in level.features.medusas where level.contains(face.tile) {
+            faces[face.tile.x + face.tile.y * width] |= face.side.bit
+        }
+        self.faceMasks = faces
+        self.hasMedusas = faces.contains { $0 != 0 }
+        self.gazeTargets = Self.gazeTable(width: level.width, height: level.height, wallMasks: masks, faceMasks: faces)
         self.entrance = Self.index(of: level.entrance.tile, width: level.width, height: level.height)
         self.exit = Self.index(of: level.exit.tile, width: level.width, height: level.height)
         self.minotaurStart = Self.index(of: level.minotaurStart, width: level.width, height: level.height)
@@ -69,7 +85,17 @@ public struct CompiledLevel: Sendable, Equatable {
 
     /// Builds a compiled level directly from wall masks (used by the
     /// generator, which mutates masks without going through `Level`).
-    public init(width: Int, height: Int, wallMasks: [UInt8], tileFlags: [UInt8]? = nil, plates: PlateTable? = nil, entrance: Int, exit: Int, minotaurStart: Int) {
+    public init(
+        width: Int,
+        height: Int,
+        wallMasks: [UInt8],
+        tileFlags: [UInt8]? = nil,
+        plates: PlateTable? = nil,
+        faceMasks: [UInt8]? = nil,
+        entrance: Int,
+        exit: Int,
+        minotaurStart: Int,
+    ) {
         precondition(wallMasks.count == width * height, "Mask count must match the board")
         self.width = width
         self.height = height
@@ -81,9 +107,36 @@ public struct CompiledLevel: Sendable, Equatable {
         self.tileFlags = flags
         self.hasSpikes = flags.contains { $0 & TileFeatures.spikes.rawValue != 0 }
         self.plates = plates ?? .empty
+        let faces = faceMasks ?? [UInt8](repeating: 0, count: width * height)
+        precondition(faces.count == width * height, "Face count must match the board")
+        self.faceMasks = faces
+        self.hasMedusas = faces.contains { $0 != 0 }
+        self.gazeTargets = Self.gazeTable(width: width, height: height, wallMasks: wallMasks, faceMasks: faces)
         self.entrance = entrance
         self.exit = exit
         self.minotaurStart = minotaurStart
+    }
+
+    /// Precomputes ``gazeTargets`` for the walls at rest.
+    private static func gazeTable(width: Int, height: Int, wallMasks: [UInt8], faceMasks: [UInt8]) -> [Int16] {
+        guard faceMasks.contains(where: { $0 != 0 }) else {
+            return []
+        }
+
+        let count = width * height
+        var table = [Int16](repeating: -1, count: count * 4)
+        for tile in 0 ..< count {
+            for direction in Direction.allCases {
+                var current = tile
+                while wallMasks[current] & direction.bit == 0 {
+                    current += direction.dx + direction.dy * width
+                }
+                if faceMasks[current] & direction.bit != 0 {
+                    table[tile * 4 + Int(direction.rawValue)] = Int16(current)
+                }
+            }
+        }
+        return table
     }
 
     private static func coordinateTables(width: Int, height: Int) -> ([UInt8], [UInt8]) {
@@ -154,6 +207,51 @@ public struct CompiledLevel: Sendable, Equatable {
             mask ^= plates.toggles[underMinotaur * tileCount + tile]
         }
         return mask
+    }
+
+    /// The Medusa face that sees Theseus on `theseus` moving `direction`
+    /// (toward it), as `faceTile * 4 + direction`, or -1. The gaze runs from
+    /// the face straight out until a wall (live plate doors count); the
+    /// Minotaur's body on `minotaur` blocks it. Doesn't check whether the
+    /// move itself is blocked.
+    @inlinable
+    public func petrifyingFace(theseus: Int, direction: Direction, minotaur: Int) -> Int {
+        guard hasMedusas else {
+            return -1
+        }
+
+        let d = Int(direction.rawValue)
+        if !hasPlates {
+            let target = Int(gazeTargets[theseus * 4 + d])
+            guard target >= 0 else {
+                return -1
+            }
+
+            // The Minotaur blocks the gaze if he stands between them.
+            let step = offset(direction)
+            var current = theseus
+            while current != target {
+                current += step
+                if current == minotaur {
+                    return -1
+                }
+            }
+            return target * 4 + d
+        }
+        // Plates: walls depend on where the actors stand, so look live.
+        var current = theseus
+        while wallMask(current, theseus: theseus, minotaur: minotaur) & direction.bit == 0 {
+            current += offset(direction)
+            if current == minotaur {
+                return -1
+            }
+        }
+        return faceMasks[current] & direction.bit != 0 ? current * 4 + d : -1
+    }
+
+    /// Number of Medusa faces.
+    public var medusaCount: Int {
+        faceMasks.reduce(0) { $0 + $1.nonzeroBitCount }
     }
 
     /// Whether the tile at compact index `tile` has a weight plate.

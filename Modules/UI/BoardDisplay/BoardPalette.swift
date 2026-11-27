@@ -38,6 +38,12 @@ public enum BoardPalette {
     static let spikeMetalShade = Color(red: 0.50, green: 0.53, blue: 0.58)
     static let spikeWarning = Color(red: 0.95, green: 0.55, blue: 0.15)
     static let plateStone = Color(red: 0.74, green: 0.70, blue: 0.64)
+    /// Medusa: an emerald serpent green, her stone medallion and gaze.
+    static let medusa = Color(red: 0.20, green: 0.55, blue: 0.42)
+    static let medusaStone = Color(red: 0.62, green: 0.63, blue: 0.58)
+    static let medusaEye = Color(red: 0.98, green: 0.84, blue: 0.30)
+    static let stoneTop = Color(red: 0.66, green: 0.66, blue: 0.63)
+    static let stoneSide = Color(red: 0.44, green: 0.44, blue: 0.42)
     /// Weight plates and their linked edges share one of these tints, by
     /// plate order. Kept clear of Theseus blue, Minotaur red, exit gold and
     /// hint green.
