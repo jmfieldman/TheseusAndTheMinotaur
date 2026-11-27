@@ -10,6 +10,8 @@ import LevelModel
 import LevelModelTestHelpers
 import Testing
 
+/// A hang (deadlock or infinite loop) fails after a minute instead of stalling the run.
+@Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct LevelGenerationManagerImplTests {
     private func request(generations: Int = 8) -> GenerationRequest {

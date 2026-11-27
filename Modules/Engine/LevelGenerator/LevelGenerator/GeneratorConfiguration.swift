@@ -33,8 +33,11 @@ public struct GeneratorConfiguration: Hashable, Codable, Sendable {
     /// How many distinct best levels to return.
     public var resultCount: Int
     /// Two results with the same Minotaur start must differ in at least this
-    /// many walls, so the results aren't near-copies of one layout.
+    /// many walls or features, so the results aren't near-copies.
     public var minimumWallDifference: Int
+    /// How many unlocked (generator-managed) features of each kind the
+    /// generator may place. Locked features are extra and never change.
+    public var featureLimits: FeatureLimits
 
     public init(
         seed: UInt64 = 1,
@@ -51,6 +54,7 @@ public struct GeneratorConfiguration: Hashable, Codable, Sendable {
         turnBonus: Int = 0,
         resultCount: Int = 8,
         minimumWallDifference: Int = 4,
+        featureLimits: FeatureLimits = FeatureLimits(),
     ) {
         self.seed = seed
         self.populationSize = populationSize
@@ -66,5 +70,27 @@ public struct GeneratorConfiguration: Hashable, Codable, Sendable {
         self.turnBonus = turnBonus
         self.resultCount = resultCount
         self.minimumWallDifference = minimumWallDifference
+        self.featureLimits = featureLimits
+    }
+}
+
+/// An inclusive count range for one feature kind.
+public struct FeatureLimit: Hashable, Codable, Sendable {
+    public var min: Int
+    public var max: Int
+
+    public init(min: Int = 0, max: Int = 0) {
+        self.min = Swift.max(0, min)
+        self.max = Swift.max(self.min, max)
+    }
+}
+
+/// Per-kind limits on generator-managed features
+/// (`docs/features/feature-locks-and-limits.md`).
+public struct FeatureLimits: Hashable, Codable, Sendable {
+    public var spikes: FeatureLimit
+
+    public init(spikes: FeatureLimit = FeatureLimit()) {
+        self.spikes = spikes
     }
 }

@@ -27,6 +27,9 @@ public struct BoardSnapshot: Equatable, Sendable {
     public var spikes: [Tile]
     /// The spike trap that's currently up, if any.
     public var raisedSpike: Tile?
+    /// Tiles whose features the generator may not change (drawn when
+    /// `showsLocks`).
+    public var lockedTiles: [Tile]
 
     public init(
         edges: EdgeGrid,
@@ -42,6 +45,7 @@ public struct BoardSnapshot: Equatable, Sendable {
         outcome: BoardOutcome = .ongoing,
         spikes: [Tile] = [],
         raisedSpike: Tile? = nil,
+        lockedTiles: [Tile] = [],
     ) {
         self.edges = edges
         self.entrance = entrance
@@ -56,6 +60,7 @@ public struct BoardSnapshot: Equatable, Sendable {
         self.outcome = outcome
         self.spikes = spikes
         self.raisedSpike = raisedSpike
+        self.lockedTiles = lockedTiles
     }
 
     /// A snapshot of a level at its starting position.
@@ -69,6 +74,7 @@ public struct BoardSnapshot: Equatable, Sendable {
             isMinotaurPinned: level.isMinotaurStartPinned,
             showsLocks: showsLocks,
             spikes: level.features.tiles(with: .spikes),
+            lockedTiles: level.features.lockedTiles,
         )
     }
 

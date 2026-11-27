@@ -143,7 +143,7 @@ struct DesignPanel: View {
         }
 
         switch (viewModel.tool.value, hover) {
-        case (.walls, .edge(_, _, false)), (.locks, .edge(_, _, false)): return hover
+        case (.walls, .edge(_, _, false)), (.locks, .edge(_, _, false)), (.locks, .tile): return hover
         case (.entrance, .edge(_, _, true)), (.exit, .edge(_, _, true)): return hover
         case (.minotaur, _), (.spikes, _): return .tile(hover.tile)
         default: return nil

@@ -20,6 +20,7 @@ struct BoardCanvas: View {
             drawSlab(&context, geometry)
             drawFloor(&context, geometry)
             drawSpikes(&context, geometry)
+            drawTileLocks(&context, geometry)
             drawDoors(&context, geometry)
             drawPaths(&context, geometry)
             drawWalls(&context, geometry)
@@ -134,6 +135,32 @@ struct BoardCanvas: View {
             CGPoint(x: rect.minX + insetX, y: rect.maxY - insetY),
             CGPoint(x: rect.maxX - insetX, y: rect.maxY - insetY),
         ]
+    }
+
+    /// Brass corner brackets on locked tiles.
+    private func drawTileLocks(_ context: inout GraphicsContext, _ geometry: BoardGeometry) {
+        guard snapshot.showsLocks else {
+            return
+        }
+
+        let tile = geometry.tileSize
+        let arm = tile * 0.2
+        let inset = tile * 0.08
+        for locked in snapshot.lockedTiles {
+            let rect = geometry.rect(locked).insetBy(dx: inset, dy: inset)
+            var brackets = Path()
+            for (corner, dx, dy) in [
+                (CGPoint(x: rect.minX, y: rect.minY), 1.0, 1.0),
+                (CGPoint(x: rect.maxX, y: rect.minY), -1.0, 1.0),
+                (CGPoint(x: rect.minX, y: rect.maxY), 1.0, -1.0),
+                (CGPoint(x: rect.maxX, y: rect.maxY), -1.0, -1.0),
+            ] {
+                brackets.move(to: CGPoint(x: corner.x + dx * arm, y: corner.y))
+                brackets.addLine(to: corner)
+                brackets.addLine(to: CGPoint(x: corner.x, y: corner.y + dy * arm))
+            }
+            context.stroke(brackets, with: .color(BoardPalette.lockBrass), style: StrokeStyle(lineWidth: max(2, tile * 0.05), lineCap: .round, lineJoin: .round))
+        }
     }
 
     // MARK: Doors

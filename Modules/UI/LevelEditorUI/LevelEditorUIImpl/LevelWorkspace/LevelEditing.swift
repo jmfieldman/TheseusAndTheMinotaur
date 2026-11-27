@@ -31,7 +31,7 @@ public enum EditTool: String, CaseIterable, Sendable {
     public var help: String {
         switch self {
         case .walls: "Click or drag across edges to add or remove walls."
-        case .locks: "Click an edge to cycle: soft → locked wall → locked open."
+        case .locks: "Click an edge to cycle soft → locked wall → locked open. Click a tile's center to lock or unlock its features (a locked empty tile stays empty)."
         case .spikes: "Click a tile to add or remove a spike trap."
         case .entrance: "Click a boundary edge to place Theseus's entrance door."
         case .exit: "Click a boundary edge to place the exit door."
@@ -61,6 +61,12 @@ public enum LevelEditing {
             return setWall(edge, !level.edges.hasWall(edge), in: level)
 
         case .locks:
+            if case let .tile(tile) = hit {
+                // A tile lock freezes whatever is on the tile (or keeps it empty).
+                var edited = level
+                edited.features.setLocked(tile, !level.features.isLocked(tile))
+                return .changed(edited)
+            }
             guard case let .edge(tile, side, isBoundary) = hit, !isBoundary else {
                 return .unchanged
             }

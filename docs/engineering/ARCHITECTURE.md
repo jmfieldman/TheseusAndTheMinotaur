@@ -46,7 +46,7 @@ project.yml + .project-dependencies.yml ──xcodegen──▶ Theseus.xcodepro
 | `make` | After every pull or branch switch: dependencies, format, project. |
 | `make modules` | After adding or removing a module or changing imports. |
 | `make project` | Regenerate and reopen `Theseus.xcodeproj`. |
-| `make test` | All module tests, run natively as **Mac Catalyst** (no simulator needed). |
+| `make test` | All module tests, run natively as **Mac Catalyst** (no simulator needed). A watchdog (`TEST_TIMEOUT`, default 300 s) and per-test time allowances make hangs fail fast; heavy suites also carry `.timeLimit(.minutes(1))`. About 20 s. |
 | `make bench` | Engine benchmarks in Release (`EngineBenchmarkTests`). |
 | `make format` | SwiftFormat on changed files (the pre-commit hook does this too). |
 
@@ -171,10 +171,21 @@ best is kept. Candidates are rejected if they are shorter than `minTurns` or
 the Minotaur is active on less than `minMinotaurActiveRatio` of turns.
 Rejected candidates still get graded fitness so the search can climb out.
 Results are kept **diverse**: two results with the same Minotaur start must
-differ in at least `minimumWallDifference` walls. Tile features (spikes) are
-placed by the designer and carried through unchanged. When the generator
-learns to place features, it must never stack two on one tile, although
-the data model allows it (`docs/features/feature-catalog.md`).
+differ in at least `minimumWallDifference` walls or features.
+
+**Feature locks and limits** (`docs/features/feature-locks-and-limits.md`):
+each tile has a generator lock in `FeatureGrid` (a locked tile keeps its
+features, or stays empty). Unlocked spikes belong to the generator. The
+genome carries soft-edge bits followed by one bit per *eligible* tile (not
+locked, not a door, no other feature, so features never stack). Mutation
+adds, removes or moves spikes, and a repair step after crossover and
+mutation keeps the generator-managed count within
+`GeneratorConfiguration.featureLimits.spikes` (default `0 … 0`).
+
+**Worker threads:** candidates are scored on dedicated `Thread`s plus the
+calling thread. GCD is avoided because several runs blocking in a wait
+(as tests do) exhausted its capped thread pools and deadlocked, even on a
+private concurrent queue.
 
 ## Managers
 
@@ -206,9 +217,9 @@ Batched gestures fire one task: a wall-painting drag sends one
 | Area | What it does |
 |---|---|
 | Library sidebar | Saved levels (size, optimal moves, interest, a generated badge) plus the unsaved draft. New (⌘N) and Duplicate (⌘D). |
-| Design board | The stored level. Tools: walls (click or drag-paint), locks (cycle soft → locked wall → locked open), spikes, entrance, exit, Minotaur. Resize, pin the Minotaur, solution overlay, solver statistics, ranked Minotaur starts. Save (⌘S), revert, delete. |
+| Design board | The stored level. Tools: walls (click or drag-paint), locks (edges cycle soft → locked wall → locked open; tile centers toggle a feature lock), spikes, entrance, exit, Minotaur. Resize, pin the Minotaur, solution overlay, solver statistics, ranked Minotaur starts. Save (⌘S), revert, delete. |
 | Play board | A forked `GameSession` of the design level: keyboard play (arrows/WASD, space waits, Z/Y undo/redo, R restart, H hint, P route), animated hops and Minotaur steps, timeline scrubber, hint arrow, best-route overlay. It never changes the design. |
-| Generator | Seed, population, generations, minimum moves, Minotaur-active floor, interest weights. Run (⌘G) and stop (⌘.), live progress, and a candidate gallery: preview on the design board, or adopt into the draft. |
+| Generator | Seed, population, generations, minimum moves, Minotaur-active floor, per-feature min/max limits (spikes), interest weights. Run (⌘G) and stop (⌘.), live progress, and a candidate gallery: preview on the design board, or adopt into the draft. |
 
 Pure editing rules live in `LevelEditing` (a content builder in
 WeatherShmeather's terms) and are tested as data.

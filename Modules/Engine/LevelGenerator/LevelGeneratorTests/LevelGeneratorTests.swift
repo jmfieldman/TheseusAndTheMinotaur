@@ -21,6 +21,8 @@ private func baseLevel(size: Int = 6) -> Level {
     Level.random(width: size, height: size, density: 0, seed: 11)
 }
 
+/// A hang (deadlock or infinite loop) fails after a minute instead of stalling the run.
+@Suite(.timeLimit(.minutes(1)))
 struct LevelGeneratorTests {
     @Test func sameSeedSameResult() {
         let first = LevelGenerator.run(base: baseLevel(), configuration: quickConfiguration())
@@ -94,8 +96,11 @@ struct LevelGeneratorTests {
         }
     }
 
-    @Test func spikesArePreservedAndScored() throws {
-        let base = Level.random(width: 7, height: 7, density: 0, seed: 31, spikes: 5)
+    @Test func lockedSpikesArePreservedAndScored() throws {
+        var base = Level.random(width: 7, height: 7, density: 0, seed: 31, spikes: 5)
+        for tile in base.features.tiles(with: .spikes) {
+            base.features.setLocked(tile, true)
+        }
         var configuration = quickConfiguration()
         configuration.weights.minotaurSpikeBlock = 10
         let result = LevelGenerator.run(base: base, configuration: configuration)
@@ -105,6 +110,51 @@ struct LevelGeneratorTests {
             let solution = try #require(LevelSolver.solve(generated.level, weights: configuration.weights).startSolution)
             #expect(solution.summary == generated.level.solverSummary)
         }
+    }
+
+    @Test func unlockedSpikesAreRemovedWhenTheLimitIsZero() {
+        let base = Level.random(width: 7, height: 7, density: 0, seed: 31, spikes: 5)
+        let result = LevelGenerator.run(base: base, configuration: quickConfiguration())
+        for generated in result.levels {
+            #expect(generated.level.features.tiles(with: .spikes).isEmpty)
+        }
+    }
+
+    @Test(arguments: [(0, 3), (2, 2), (1, 6)])
+    func generatedSpikesStayWithinLimits(min: Int, max: Int) throws {
+        var base = baseLevel(size: 7)
+        // One locked spike, one locked empty tile, and both door tiles.
+        let lockedSpike = Tile(x: 3, y: 3)
+        let reserved = Tile(x: 4, y: 4)
+        base.features[lockedSpike] = .spikes
+        base.features.setLocked(lockedSpike, true)
+        base.features.setLocked(reserved, true)
+        var configuration = quickConfiguration()
+        configuration.featureLimits.spikes = FeatureLimit(min: min, max: max)
+        let result = LevelGenerator.run(base: base, configuration: configuration)
+        #expect(!result.levels.isEmpty)
+        for generated in result.levels {
+            let level = generated.level
+            #expect(level.isValid)
+            #expect(level.features[lockedSpike].contains(.spikes))
+            #expect(level.features.isLocked(lockedSpike))
+            #expect(level.features[reserved].isEmpty)
+            #expect(level.features.isLocked(reserved))
+            let generatedSpikes = level.features.tiles(with: .spikes).filter { !level.features.isLocked($0) }
+            #expect((min ... max).contains(generatedSpikes.count))
+            #expect(!generatedSpikes.contains(level.entrance.tile))
+            #expect(!generatedSpikes.contains(level.exit.tile))
+            let solution = try #require(LevelSolver.solve(level, weights: configuration.weights).startSolution)
+            #expect(solution.summary == level.solverSummary)
+        }
+    }
+
+    @Test func spikeGenerationIsDeterministic() {
+        var configuration = quickConfiguration(seed: 12)
+        configuration.featureLimits.spikes = FeatureLimit(min: 1, max: 4)
+        let first = LevelGenerator.run(base: baseLevel(), configuration: configuration)
+        let second = LevelGenerator.run(base: baseLevel(), configuration: configuration)
+        #expect(first.levels == second.levels)
     }
 
     @Test func pinnedMinotaurStaysPut() {

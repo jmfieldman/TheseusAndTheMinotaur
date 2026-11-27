@@ -87,6 +87,8 @@ private func allStates(_ level: CompiledLevel) -> [GameState] {
     return states
 }
 
+/// A hang (deadlock or infinite loop) fails after a minute instead of stalling the run.
+@Suite(.timeLimit(.minutes(1)))
 struct LevelSolverTests {
     @Test func trivialLevel() throws {
         // The Minotaur is sealed in the corner; Theseus just walks east.

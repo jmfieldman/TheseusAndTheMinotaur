@@ -24,17 +24,45 @@ public struct TileFeatures: OptionSet, Hashable, Sendable {
     }
 }
 
-/// The features of every tile on a board, one byte per tile.
+/// The features of every tile on a board, one byte per tile, plus a
+/// generator lock per tile. A locked tile's contents (features, or
+/// emptiness) are never changed by the generator; see
+/// `docs/features/feature-locks-and-limits.md`.
 public struct FeatureGrid: Hashable, Sendable {
     public let width: Int
     public let height: Int
     @usableFromInline var cells: [UInt8]
+    @usableFromInline var locks: [Bool]
 
     public init(width: Int, height: Int) {
         precondition(width > 0 && height > 0, "FeatureGrid needs a positive size")
         self.width = width
         self.height = height
         self.cells = [UInt8](repeating: 0, count: width * height)
+        self.locks = [Bool](repeating: false, count: width * height)
+    }
+
+    /// Whether the generator must leave `tile` exactly as it is.
+    @inlinable
+    public func isLocked(_ tile: Tile) -> Bool {
+        contains(tile) && locks[tile.x + tile.y * width]
+    }
+
+    public mutating func setLocked(_ tile: Tile, _ locked: Bool) {
+        if contains(tile) {
+            locks[tile.x + tile.y * width] = locked
+        }
+    }
+
+    /// Every locked tile, row by row.
+    public var lockedTiles: [Tile] {
+        var tiles: [Tile] = []
+        for y in 0 ..< height {
+            for x in 0 ..< width where locks[x + y * width] {
+                tiles.append(Tile(x: x, y: y))
+            }
+        }
+        return tiles
     }
 
     @inlinable
@@ -75,11 +103,15 @@ public struct FeatureGrid: Hashable, Sendable {
         cells.allSatisfy { $0 == 0 }
     }
 
-    /// A copy resized to `width` × `height`, keeping features that still fit.
+    /// A copy resized to `width` × `height`, keeping features and locks
+    /// that still fit.
     public func resized(width newWidth: Int, height newHeight: Int) -> FeatureGrid {
         var grid = FeatureGrid(width: newWidth, height: newHeight)
         for tile in occupiedTiles where grid.contains(tile) {
             grid[tile] = self[tile]
+        }
+        for tile in lockedTiles where grid.contains(tile) {
+            grid.setLocked(tile, true)
         }
         return grid
     }
@@ -87,16 +119,25 @@ public struct FeatureGrid: Hashable, Sendable {
 
 // MARK: - Codable
 
-/// Stored as a sparse list: `[{ "x": 2, "y": 3, "kinds": ["spikes"] }]`.
+/// Stored as a sparse list: `[{ "x": 2, "y": 3, "kinds": ["spikes"], "locked": true }]`.
+/// A locked empty tile has an empty `kinds` list.
 extension FeatureGrid {
     struct Record: Codable {
         var x: Int
         var y: Int
         var kinds: [String]
+        var locked: Bool?
     }
 
     var records: [Record] {
-        occupiedTiles.map { Record(x: $0.x, y: $0.y, kinds: self[$0].names) }
+        var records: [Record] = []
+        for y in 0 ..< height {
+            for x in 0 ..< width where cells[x + y * width] != 0 || locks[x + y * width] {
+                let tile = Tile(x: x, y: y)
+                records.append(Record(x: x, y: y, kinds: self[tile].names, locked: isLocked(tile) ? true : nil))
+            }
+        }
+        return records
     }
 
     init(width: Int, height: Int, records: [Record]) throws {
@@ -111,6 +152,7 @@ extension FeatureGrid {
                 features.insert(feature)
             }
             self[Tile(x: record.x, y: record.y)] = features
+            setLocked(Tile(x: record.x, y: record.y), record.locked ?? false)
         }
     }
 }

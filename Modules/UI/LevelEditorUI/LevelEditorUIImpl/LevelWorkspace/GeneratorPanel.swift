@@ -96,6 +96,19 @@ struct GeneratorPanel: View {
                 .gridCellColumns(3)
             }
             GridRow {
+                Text("Spikes").textStyle(.label)
+                HStack(spacing: .s) {
+                    WeightStepper(label: "min", value: configuration.featureLimits.spikes.min) { value in
+                        update { $0.featureLimits.spikes = FeatureLimit(min: value, max: max(value, $0.featureLimits.spikes.max)) }
+                    }
+                    WeightStepper(label: "max", value: configuration.featureLimits.spikes.max) { value in
+                        update { $0.featureLimits.spikes = FeatureLimit(min: min(value, $0.featureLimits.spikes.min), max: value) }
+                    }
+                    Text(spikeNote).textStyle(.caption).fixedSize(horizontal: false, vertical: true)
+                }
+                .gridCellColumns(3)
+            }
+            GridRow {
                 Text("Interest").textStyle(.label)
                 HStack(spacing: .s) {
                     WeightStepper(label: "moved", value: configuration.weights.minotaurMoved) { value in update { $0.weights.minotaurMoved = value } }
@@ -108,6 +121,24 @@ struct GeneratorPanel: View {
         }
     }
 
+    /// Explains what the generator will do with the draft's spikes.
+    private var spikeNote: String {
+        let level = viewModel.draft.value
+        let spikes = level.features.tiles(with: .spikes)
+        let locked = spikes.count(where: { level.features.isLocked($0) })
+        let unlocked = spikes.count - locked
+        let limit = configuration.featureLimits.spikes
+        var parts: [String] = []
+        if locked > 0 {
+            parts.append("\(locked) locked kept")
+        }
+        if unlocked > limit.max {
+            parts.append("\(unlocked - limit.max) unlocked will be removed (lock to keep)")
+        }
+        parts.append(limit.max == 0 ? "adds none" : "places \(limit.min)–\(limit.max)")
+        return parts.joined(separator: " · ")
+    }
+
     // MARK: Results
 
     @ViewBuilder
@@ -115,9 +146,9 @@ struct GeneratorPanel: View {
         let candidates = viewModel.candidates.value
         if candidates.isEmpty {
             VStack(alignment: .leading, spacing: .xs) {
-                Text("Evolves the soft walls of the design level (and the Minotaur's start unless pinned) toward the most interesting solvable layouts.")
+                Text("Evolves the soft walls, the unlocked spikes (within the limits) and, unless pinned, the Minotaur's start toward the most interesting solvable layouts.")
                     .textStyle(.callout)
-                Text("Locked walls, locked openings and both doors are never changed.")
+                Text("Locked walls, locked openings, locked tiles and both doors never change. The generator never stacks two features on one tile.")
                     .textStyle(.caption)
             }
         } else {

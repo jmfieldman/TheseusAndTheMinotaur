@@ -4,14 +4,15 @@
 //
 
 /// The generator's view of a level: one bit per *soft* interior edge (set =
-/// wall). Locked edges never appear here. A 16×16 board has 480 interior
-/// edges, so eight words always suffice and the genome lives inline, with no
-/// heap allocation.
+/// wall), followed by one bit per tile where the generator may place a
+/// spike. Locked edges and tiles never appear here. A 16×16 board has 480
+/// interior edges and 256 tiles, so twelve words always suffice and the
+/// genome lives inline, with no heap allocation.
 struct Genome: Sendable {
-    static let wordCount = 8
+    static let wordCount = 12
     static let maxBits = 64 * wordCount
 
-    var words: InlineArray<8, UInt64>
+    var words: InlineArray<12, UInt64>
 
     init() {
         self.words = InlineArray(repeating: 0)

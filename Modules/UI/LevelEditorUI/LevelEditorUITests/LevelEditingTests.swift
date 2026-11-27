@@ -87,6 +87,20 @@ struct LevelEditingTests {
         #expect(LevelEditing.apply(.spikes, at: .tile(base.exit.tile), to: base) == .rejected("Spikes can't go on the entrance or exit tile."))
     }
 
+    @Test func lockToolLocksTiles() throws {
+        let tile = Tile(x: 3, y: 3)
+        let spiked = try changed(LevelEditing.apply(.spikes, at: .tile(tile), to: base))
+        let locked = try changed(LevelEditing.apply(.locks, at: .tile(tile), to: spiked))
+        #expect(locked.features.isLocked(tile))
+        #expect(locked.features[tile].contains(.spikes))
+        // Edges near a tile still cycle the wall lock.
+        let edgeLocked = try changed(LevelEditing.apply(.locks, at: .edge(tile: tile, side: .north, isBoundary: false), to: locked))
+        #expect(edgeLocked.edges.lock(Edge(tile: tile, side: .north)) == .wall)
+        #expect(edgeLocked.features.isLocked(tile))
+        let unlocked = try changed(LevelEditing.apply(.locks, at: .tile(tile), to: locked))
+        #expect(!unlocked.features.isLocked(tile))
+    }
+
     @Test func doorsCantOpenOntoSpikes() throws {
         let spiked = try changed(LevelEditing.apply(.spikes, at: .tile(Tile(x: 0, y: 4)), to: base))
         let outcome = LevelEditing.apply(.entrance, at: .edge(tile: Tile(x: 0, y: 4), side: .west, isBoundary: true), to: spiked)

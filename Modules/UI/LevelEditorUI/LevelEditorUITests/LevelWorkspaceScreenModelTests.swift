@@ -19,6 +19,8 @@ import Testing
 
 /// Screen model tests drive the view model's tasks, exactly as the view does,
 /// and read its properties after they settle.
+/// A hang (deadlock or infinite loop) fails after a minute instead of stalling the run.
+@Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct LevelWorkspaceScreenModelTests {
     let library: MockLevelLibraryManager

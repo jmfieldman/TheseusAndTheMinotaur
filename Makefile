@@ -78,12 +78,17 @@ resources:
 
 # Run every module test target natively as Mac Catalyst (fast; no simulator).
 # Override TEST_DESTINATION to run on a simulator instead.
+# A watchdog kills the whole run after TEST_TIMEOUT seconds, and each test
+# gets an execution-time allowance, so a hang fails fast instead of stalling.
 test:
-	@cd Modules && xcodebuild test -quiet \
+	@cd Modules && perl -e 'alarm shift; exec @ARGV' $(TEST_TIMEOUT) xcodebuild test -quiet \
 		-scheme Modules-Package \
 		-destination '$(TEST_DESTINATION)' \
 		-collect-test-diagnostics never \
-		CODE_SIGNING_ALLOWED=NO
+		-test-timeouts-enabled YES \
+		-default-test-execution-time-allowance 60 \
+		-maximum-test-execution-time-allowance 120 \
+		CODE_SIGNING_ALLOWED=NO || (pkill -x xctest; exit 1)
 
 # Engine performance benchmarks, built optimized (Release).
 bench:
@@ -100,3 +105,4 @@ bench:
 xcodeproj_file := "Theseus.xcodeproj"
 xcodeproj_path := $(abspath $(xcodeproj_file))
 TEST_DESTINATION ?= platform=macOS,variant=Mac Catalyst
+TEST_TIMEOUT ?= 300

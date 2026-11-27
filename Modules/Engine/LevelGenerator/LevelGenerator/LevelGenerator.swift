@@ -67,10 +67,13 @@ public enum LevelGenerator {
         let workers = max(1, min(ProcessInfo.processInfo.activeProcessorCount, populationSize))
         let workspaces = (0 ..< workers).map { _ in SolverWorkspace() }
 
-        // Generation 0: the base level's own soft walls, plus random layouts.
-        var genomes = [problem.baseGenome]
+        // Generation 0: the base level's own soft walls and features (within
+        // the limits), plus random layouts.
+        var baseGenome = problem.baseGenome
+        problem.repair(&baseGenome, rng: &rng)
+        var genomes = [baseGenome]
         while genomes.count < populationSize {
-            genomes.append(Genome.random(bitCount: problem.softEdges.count, density: configuration.initialWallDensity, using: &rng))
+            genomes.append(problem.randomGenome(rng: &rng))
         }
         var population = problem.evaluate(genomes, workspaces: workspaces)
         var evaluations = population.count
@@ -96,15 +99,11 @@ public enum LevelGenerator {
                 var child = first.genome
                 if rng.unit() < configuration.crossoverRate {
                     let second = tournament(population, size: configuration.tournamentSize, rng: &rng)
-                    let mask = Genome.randomMask(bitCount: problem.softEdges.count, using: &rng)
+                    let mask = Genome.randomMask(bitCount: problem.totalBits, using: &rng)
                     child = first.genome.crossed(with: second.genome, mask: mask)
                 }
-                if !problem.softEdges.isEmpty {
-                    let flips = 1 + rng.below(max(configuration.maxMutationFlips, 1))
-                    for _ in 0 ..< flips {
-                        child.flip(rng.below(problem.softEdges.count))
-                    }
-                }
+                problem.mutate(&child, rng: &rng)
+                problem.repair(&child, rng: &rng)
                 children.append(child)
             }
 
@@ -228,10 +227,17 @@ struct Problem: Sendable {
     let softEdges: [SoftEdge]
     /// Wall masks with every soft edge open (boundary and locked walls set).
     let fixedMasks: [UInt8]
-    /// Tile features (spikes, …), fixed by the designer for now. When the
-    /// generator learns to place features it must never stack two on one
-    /// tile (`docs/features/feature-catalog.md`).
+    /// Tile feature flags with every generator-managed spike removed (locked
+    /// spikes and tiles the generator can't touch keep theirs).
     let tileFlags: [UInt8]
+    /// Compact tiles where the generator may place or remove a spike: not
+    /// locked, not a door tile, and holding no other feature (the generator
+    /// never stacks features; `docs/features/feature-locks-and-limits.md`).
+    let spikeTiles: [Int]
+    /// Genome bit of the first spike tile; edge bits come first.
+    let spikeBase: Int
+    /// Allowed count of generator-managed spikes.
+    let spikeRange: ClosedRange<Int>
     let baseGenome: Genome
     let entrance: Int
     let exit: Int
@@ -261,9 +267,35 @@ struct Problem: Sendable {
             ))
             openEdges.setWall(edge, false)
         }
+        // Spike tiles follow the edge bits.
+        var spikeTiles: [Int] = []
+        var openFeatures = base.features
+        for y in 0 ..< base.height {
+            for x in 0 ..< base.width {
+                let tile = Tile(x: x, y: y)
+                let others = base.features[tile].subtracting(.spikes)
+                guard !base.features.isLocked(tile), tile != base.entrance.tile, tile != base.exit.tile, others.isEmpty,
+                      softEdges.count + spikeTiles.count < Genome.maxBits
+                else {
+                    continue
+                }
+
+                if base.features[tile].contains(.spikes) {
+                    baseGenome[softEdges.count + spikeTiles.count] = true
+                    openFeatures[tile] = []
+                }
+                spikeTiles.append(x + y * base.width)
+            }
+        }
         var openLevel = base
         openLevel.edges = openEdges
+        openLevel.features = openFeatures
         self.softEdges = softEdges
+        self.spikeTiles = spikeTiles
+        self.spikeBase = softEdges.count
+        let limit = configuration.featureLimits.spikes
+        let upper = min(max(limit.max, 0), spikeTiles.count)
+        self.spikeRange = min(max(limit.min, 0), upper) ... upper
         self.baseGenome = baseGenome
         let compiled = CompiledLevel(openLevel)
         self.fixedMasks = compiled.wallMasks
@@ -273,13 +305,93 @@ struct Problem: Sendable {
         self.pinnedMinotaur = base.isMinotaurStartPinned ? compiled.minotaurStart : nil
     }
 
+    /// Edge bits plus spike bits.
+    var totalBits: Int {
+        spikeBase + spikeTiles.count
+    }
+
     func compiled(_ genome: Genome, minotaur: Int) -> CompiledLevel {
         var masks = fixedMasks
         for (bit, soft) in softEdges.enumerated() where genome[bit] {
             masks[soft.tileA] |= soft.bitA
             masks[soft.tileB] |= soft.bitB
         }
-        return CompiledLevel(width: base.width, height: base.height, wallMasks: masks, tileFlags: tileFlags, entrance: entrance, exit: exit, minotaurStart: minotaur)
+        var flags = tileFlags
+        for (offset, tile) in spikeTiles.enumerated() where genome[spikeBase + offset] {
+            flags[tile] |= TileFeatures.spikes.rawValue
+        }
+        return CompiledLevel(width: base.width, height: base.height, wallMasks: masks, tileFlags: flags, entrance: entrance, exit: exit, minotaurStart: minotaur)
+    }
+
+    // MARK: Genome operators
+
+    func spikeCount(_ genome: Genome) -> Int {
+        (0 ..< spikeTiles.count).count(where: { genome[spikeBase + $0] })
+    }
+
+    /// Random walls at the configured density and a random spike count
+    /// within the limits.
+    func randomGenome(rng: inout SplitMix64) -> Genome {
+        var genome = Genome.random(bitCount: softEdges.count, density: configuration.initialWallDensity, using: &rng)
+        let target = spikeRange.lowerBound + rng.below(spikeRange.count)
+        for _ in 0 ..< target {
+            addSpike(&genome, rng: &rng)
+        }
+        return genome
+    }
+
+    /// Flips a few soft walls, and sometimes adds, removes or moves a spike.
+    func mutate(_ genome: inout Genome, rng: inout SplitMix64) {
+        if !softEdges.isEmpty {
+            let flips = 1 + rng.below(max(configuration.maxMutationFlips, 1))
+            for _ in 0 ..< flips {
+                genome.flip(rng.below(softEdges.count))
+            }
+        }
+        guard spikeRange.upperBound > 0, rng.unit() < 0.5 else {
+            return
+        }
+
+        let count = spikeCount(genome)
+        switch rng.below(3) {
+        case 0 where count < spikeRange.upperBound:
+            addSpike(&genome, rng: &rng)
+        case 1 where count > spikeRange.lowerBound:
+            removeSpike(&genome, rng: &rng)
+        default:
+            if count > 0 {
+                removeSpike(&genome, rng: &rng)
+                addSpike(&genome, rng: &rng)
+            }
+        }
+    }
+
+    /// Brings the spike count back inside the limits (crossover can push it
+    /// out), adding or removing at random.
+    func repair(_ genome: inout Genome, rng: inout SplitMix64) {
+        var count = spikeCount(genome)
+        while count > spikeRange.upperBound {
+            removeSpike(&genome, rng: &rng)
+            count -= 1
+        }
+        while count < spikeRange.lowerBound {
+            addSpike(&genome, rng: &rng)
+            count += 1
+        }
+    }
+
+    private func addSpike(_ genome: inout Genome, rng: inout SplitMix64) {
+        let free = (0 ..< spikeTiles.count).filter { !genome[spikeBase + $0] }
+        if !free.isEmpty {
+            genome[spikeBase + free[rng.below(free.count)]] = true
+        }
+    }
+
+    private func removeSpike(_ genome: inout Genome, rng: inout SplitMix64) {
+        let placed = (0 ..< spikeTiles.count).filter { genome[spikeBase + $0] }
+        if !placed.isEmpty {
+            genome[spikeBase + placed[rng.below(placed.count)]] = false
+        }
     }
 
     func evaluate(_ genomes: [Genome], workspaces: [SolverWorkspace]) -> [Candidate] {
@@ -289,22 +401,32 @@ struct Problem: Sendable {
             buffer.deallocate()
         }
         let shared = UnsafeSendable(value: (buffer, workspaces, genomes, self))
-        // Explicit user-initiated workers: `concurrentPerform` inherits the
-        // caller's QoS, and callers on low-QoS or cooperative-pool threads
-        // (tests, `Task.detached`) were measured running ~25× slower.
-        let group = DispatchGroup()
-        let queue = DispatchQueue.global(qos: .userInitiated)
-        for worker in 0 ..< workspaces.count {
-            queue.async(group: group) {
-                let (buffer, workspaces, genomes, problem) = shared.value
-                var index = worker
-                while index < count {
-                    (buffer.baseAddress! + index).initialize(to: problem.evaluate(genomes[index], workspace: workspaces[worker]))
-                    index += workspaces.count
-                }
+        let work: @Sendable (Int) -> Void = { worker in
+            let (buffer, workspaces, genomes, problem) = shared.value
+            var index = worker
+            while index < count {
+                (buffer.baseAddress! + index).initialize(to: problem.evaluate(genomes[index], workspace: workspaces[worker]))
+                index += workspaces.count
             }
         }
-        group.wait()
+        // Workers are dedicated threads, and the calling thread takes a share
+        // itself. Not GCD: when several runs block threads in a wait (as tests
+        // do), GCD's capped pools stop adding threads and the run deadlocks.
+        // Not `concurrentPerform`: it inherits the caller's QoS, and callers on
+        // low-QoS threads were measured ~25× slower.
+        let finished = DispatchSemaphore(value: 0)
+        for worker in 1 ..< workspaces.count {
+            let thread = Thread {
+                work(worker)
+                finished.signal()
+            }
+            thread.qualityOfService = .userInitiated
+            thread.start()
+        }
+        work(0)
+        for _ in 1 ..< workspaces.count {
+            finished.wait()
+        }
         let results = Array(buffer)
         _ = buffer.deinitialize()
         return results
@@ -345,6 +467,14 @@ struct Problem: Sendable {
         var level = base
         for (bit, soft) in softEdges.enumerated() {
             level.edges.setWall(soft.edge, candidate.genome[bit])
+        }
+        for (offset, tile) in spikeTiles.enumerated() {
+            let position = Tile(x: tile % base.width, y: tile / base.width)
+            if candidate.genome[spikeBase + offset] {
+                level.features[position].insert(.spikes)
+            } else {
+                level.features[position].remove(.spikes)
+            }
         }
         level.minotaurStart = Tile(x: candidate.minotaur % base.width, y: candidate.minotaur / base.width)
         level.solverSummary = SolverSummary(

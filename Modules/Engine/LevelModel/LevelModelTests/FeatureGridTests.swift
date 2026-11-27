@@ -59,6 +59,22 @@ struct FeatureGridTests {
         }
     }
 
+    @Test func locksRoundTripIncludingEmptyTiles() throws {
+        var level = Level.random(width: 6, height: 6, density: 0.2, seed: 6, spikes: 3)
+        let spike = level.features.tiles(with: .spikes)[0]
+        let empty = try #require(level.edges.interiorEdges.map(\.tile).first { level.features[$0].isEmpty })
+        level.features.setLocked(spike, true)
+        level.features.setLocked(empty, true)
+        #expect(Set(level.features.lockedTiles) == [spike, empty])
+        let decoded = try LevelCoding.decode(LevelCoding.encode(level))
+        #expect(decoded == level)
+        #expect(decoded.features.isLocked(empty))
+        #expect(decoded.features[empty].isEmpty)
+        // Resizing keeps locks that fit.
+        level.resize(width: 4, height: 4)
+        #expect(level.features.lockedTiles.allSatisfy { $0.x < 4 && $0.y < 4 })
+    }
+
     @Test func spikesCantSitOnDoors() {
         var level = Level.random(width: 6, height: 6, density: 0.2, seed: 4)
         level.features[level.entrance.tile] = .spikes

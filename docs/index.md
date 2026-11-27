@@ -25,6 +25,7 @@ work starts from known ground.
 
 - [[feature-catalog]]: implementation matrix, actor interactions, state cost
 - [[mechanic-ratings]]: every idea rated on interest × generator difficulty, with keep/cut verdicts
+- [[feature-locks-and-limits]]: how locks and per-feature generator limits work, including the multi-tile design
 - [[spike-trap]] · [[crumbling-floor]] · [[groove-box]] · [[pressure-plate]] ·
   [[locking-gate]] · [[auto-turnstile]] · [[manual-turnstile]] ·
   [[teleporter]] · [[moving-platform]] · [[medusa-wall]] · [[ice-tile]] ·
