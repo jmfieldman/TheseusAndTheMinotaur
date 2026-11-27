@@ -15,6 +15,8 @@ public struct SolveTable: Sendable {
     private let interest: [UInt32]
     private let best: [UInt8]
     private let edgeInfo: [UInt8]
+    private let choice: [UInt8]
+    private let next: [UInt32]
     private let indexer: StateIndexer
     /// Number of states from which Theseus can escape.
     public let winnableStateCount: Int
@@ -27,6 +29,14 @@ public struct SolveTable: Sendable {
         self.interest = Array(UnsafeBufferPointer(start: workspace.interest, count: states))
         self.best = Array(UnsafeBufferPointer(start: workspace.best, count: states))
         self.edgeInfo = Array(UnsafeBufferPointer(start: workspace.edgeInfo, count: states * 5))
+        // Only winnable states have choice info; the rest read as "no decision".
+        var choice = [UInt8](repeating: 0, count: states)
+        for position in 0 ..< workspace.queueCount {
+            let state = Int(workspace.queue[position])
+            choice[state] = workspace.choice[state]
+        }
+        self.choice = choice
+        self.next = Array(UnsafeBufferPointer(start: workspace.next, count: states * 5))
         self.indexer = workspace.indexer
         self.winnableStateCount = workspace.queueCount
     }
@@ -81,14 +91,57 @@ public struct SolveTable: Sendable {
             }
 
             if let position = indexer.index(current) {
-                statistics.add(edgeInfo: edgeInfo[position * 5 + Int(action.rawValue)])
+                statistics.add(edgeInfo: edgeInfo[position * 5 + Int(action.rawValue)], choice: choice[position])
             }
             actions.append(action)
             records.append(record)
             current = nextState
         }
         statistics.turns = actions.count
+        if let start = indexer.index(state) {
+            statistics.addReachability(reachability(fromIndex: start), weights: weights)
+        }
         return Solution(start: state, actions: actions, records: records, statistics: statistics)
+    }
+
+    /// The states reachable from `state` by legal, non-fatal turns, and how
+    /// many of them can never win.
+    public func reachability(from state: GameState) -> Reachability? {
+        indexer.index(state).map(reachability(fromIndex:))
+    }
+
+    private func reachability(fromIndex start: Int) -> Reachability {
+        var seen = [Bool](repeating: false, count: dist.count)
+        var queue = [start]
+        seen[start] = true
+        var head = 0
+        var doomed = 0
+        while head < queue.count {
+            let state = queue[head]
+            head += 1
+            if dist[state] == SolverWorkspace.unreachable {
+                doomed += 1
+            }
+            for action in 0 ..< 5 {
+                let successor = next[state * 5 + action]
+                if successor != SolverWorkspace.noState, !seen[Int(successor)] {
+                    seen[Int(successor)] = true
+                    queue.append(Int(successor))
+                }
+            }
+        }
+        return Reachability(states: queue.count, doomed: doomed)
+    }
+
+    /// Whether `state` is a decision turn, and how many trap options it has
+    /// (`docs/levels/decision-interest.md`). `nil` for states that can't win.
+    public func choice(at state: GameState) -> (isDecision: Bool, traps: Int, movingOptions: Int)? {
+        guard let position = indexer.index(state), dist[position] != SolverWorkspace.unreachable else {
+            return nil
+        }
+
+        let info = choice[position]
+        return (info & ChoiceInfo.decisionBit != 0, Int(info & ChoiceInfo.trapMask), Int((info >> ChoiceInfo.movingShift) & 0b111))
     }
 
     /// The solution from the level's own start.
@@ -129,14 +182,7 @@ public struct Solution: Sendable, Equatable {
 
     /// The summary stored in level files.
     public var summary: SolverSummary {
-        SolverSummary(
-            turnsToExit: statistics.turns,
-            interest: statistics.interest,
-            minotaurActiveTurns: statistics.minotaurActiveTurns,
-            minotaurBlockedSteps: statistics.minotaurBlockedSteps,
-            waits: statistics.waits,
-            minotaurSpikeBlocks: statistics.minotaurSpikeBlocks,
-        )
+        statistics.summary
     }
 }
 
@@ -145,4 +191,22 @@ public struct MinotaurStartOption: Hashable, Sendable {
     public let tile: Tile
     public let turns: Int
     public let interest: Int
+}
+
+public extension RouteStatistics {
+    /// The summary stored in level files.
+    var summary: SolverSummary {
+        SolverSummary(
+            turnsToExit: turns,
+            interest: interest,
+            minotaurActiveTurns: minotaurActiveTurns,
+            minotaurBlockedSteps: minotaurBlockedSteps,
+            waits: waits,
+            minotaurSpikeBlocks: minotaurSpikeBlocks,
+            decisionTurns: decisionTurns,
+            trapOptions: trapOptions,
+            reachableStates: reachability.states,
+            doomedStates: reachability.doomed,
+        )
+    }
 }

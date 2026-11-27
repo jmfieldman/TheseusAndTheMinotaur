@@ -46,12 +46,14 @@ targets:
     sources:
       - path: Apps/LevelEditor/AppDelegate.swift
       - path: Apps/LevelEditor/SceneDelegate.swift
+      - path: Apps/LevelEditor/Assets.xcassets
     settings:
       base:
         INFOPLIST_FILE: Apps/LevelEditor/LevelEditor-Info.plist
         CODE_SIGN_ENTITLEMENTS: Apps/LevelEditor/LevelEditor.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: org.fieldman.theseus.level-editor
         PRODUCT_NAME: Theseus Level Editor
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         TARGETED_DEVICE_FAMILY: "2,6"
         SUPPORTS_MACCATALYST: YES
         DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER: NO

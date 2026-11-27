@@ -82,4 +82,4 @@ doubles cost.** Options for feature-rich levels:
 - Save/load in the canonical format ([[level-formats]]); import legacy levels.
 - Unit tests for the rules engine (no codebase has any).
 
-Related: [[state-encoding]] · [[level-formats]] · [[minotaur-ai]]
+Related: [[decision-interest]] · [[state-encoding]] · [[level-formats]] · [[minotaur-ai]]

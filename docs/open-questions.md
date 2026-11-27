@@ -26,6 +26,7 @@ date and reasoning.
 | 2026-11-27 | **Spike rules** decided; spikes are the first mechanic | [[spike-trap]] |
 | 2026-11-27 | Features may overlap in the data model; **the generator never stacks them** | [[feature-catalog#Feature overlap (decided 2026-11-27)]] |
 | 2026-11-27 | **Feature locks** (per tile, including locked-empty) and **per-kind generator limits** (min…max of unlocked features, default 0…0); multi-tile features move to instances when groove boxes arrive | [[feature-locks-and-limits]] |
+| 2026-11-27 | Interest also scores **the player's decisions**: decision turns, trap options, lostness, plus a minimum decision share; every term is a Generator-panel dial, defaults tuned by feel | [[decision-interest]] |
 | 2026-11-27 | This repo is the **main hub**; `docs/` is the research wiki | see `CLAUDE.md` |
 | (all versions) | Minotaur rule: horizontal first, greedy, 2 steps, never harmed | [[minotaur-ai]] |
 | (all versions) | Win is deferred until after the Minotaur's reply | [[core-rules]] |

@@ -36,6 +36,7 @@ work starts from known ground.
 - [[level-formats]]: theseustv `[Int]`, LevelGen, Adventure2025 flags, SDL JSON, proposed canonical format
 - [[state-encoding]]: static/dynamic split, the 64-bit state idea
 - [[level-generation-and-solving]]: BFS solvers, difficulty metrics, generators, scaling
+- [[decision-interest]]: scoring levels by the player's real decisions (junctions, traps, lostness), not just the Minotaur's activity
 - [[solver-scaling]]: benchmark showing the full-space solver wastes over 99% of its work; how to generate more complex levels
 
 ## Design

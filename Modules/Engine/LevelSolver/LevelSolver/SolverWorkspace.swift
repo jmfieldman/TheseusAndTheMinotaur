@@ -55,6 +55,13 @@ public final class SolverWorkspace: @unchecked Sendable {
     var interest: UnsafeMutablePointer<UInt32>
     /// Best action per state.
     var best: UnsafeMutablePointer<UInt8>
+    /// Packed choice info per winnable state (see `ChoiceInfo`).
+    var choice: UnsafeMutablePointer<UInt8>
+    /// Visit stamps for reachability scans (see `reachability(from:)`).
+    var mark: UnsafeMutablePointer<UInt32>
+    /// Queue for reachability scans.
+    var scan: UnsafeMutablePointer<UInt32>
+    private var markStamp: UInt32 = 0
     /// Reverse-edge CSR offsets (`stateCount + 1`).
     var inStart: UnsafeMutablePointer<UInt32>
     var inCursor: UnsafeMutablePointer<UInt32>
@@ -73,6 +80,9 @@ public final class SolverWorkspace: @unchecked Sendable {
         self.dist = .allocate(capacity: 1)
         self.interest = .allocate(capacity: 1)
         self.best = .allocate(capacity: 1)
+        self.choice = .allocate(capacity: 1)
+        self.mark = .allocate(capacity: 1)
+        self.scan = .allocate(capacity: 1)
         self.inStart = .allocate(capacity: 1)
         self.inCursor = .allocate(capacity: 1)
         self.preds = .allocate(capacity: 1)
@@ -91,6 +101,9 @@ public final class SolverWorkspace: @unchecked Sendable {
         dist.deallocate()
         interest.deallocate()
         best.deallocate()
+        choice.deallocate()
+        mark.deallocate()
+        scan.deallocate()
         inStart.deallocate()
         inCursor.deallocate()
         preds.deallocate()
@@ -115,6 +128,11 @@ public final class SolverWorkspace: @unchecked Sendable {
         dist = .allocate(capacity: states)
         interest = .allocate(capacity: states)
         best = .allocate(capacity: states)
+        choice = .allocate(capacity: states)
+        mark = .allocate(capacity: states)
+        mark.initialize(repeating: 0, count: states)
+        markStamp = 0
+        scan = .allocate(capacity: states)
         inStart = .allocate(capacity: states + 1)
         inCursor = .allocate(capacity: states)
         preds = .allocate(capacity: states * 5)
@@ -165,19 +183,77 @@ public final class SolverWorkspace: @unchecked Sendable {
         return raw == Self.noAction ? nil : Action(rawValue: raw)
     }
 
-    /// Totals along the chosen optimal route from `state`.
-    public func routeStatistics(from state: GameState) -> RouteStatistics? {
+    /// Totals along the chosen optimal route from `state`. With
+    /// `reachability`, also scans every state reachable from `state` and adds
+    /// the lostness points to the interest (the generator skips that scan
+    /// while comparing Minotaur starts, then adds it for the winner).
+    public func routeStatistics(from state: GameState, weights: InterestWeights, reachability: Bool = true) -> RouteStatistics? {
         guard var index = stateIndex(state), dist[index] != Self.unreachable else {
             return nil
         }
 
         var statistics = RouteStatistics(turns: Int(dist[index]), interest: Int(interest[index]))
+        let start = index
         while dist[index] > 0 {
             let action = Int(best[index])
-            statistics.add(edgeInfo: edgeInfo[index * 5 + action])
+            statistics.add(edgeInfo: edgeInfo[index * 5 + action], choice: choice[index])
             index = Int(next[index * 5 + action])
         }
+        if reachability {
+            statistics.addReachability(self.reachability(from: start), weights: weights)
+        }
         return statistics
+    }
+
+    /// Counts the states reachable from state index `start` by legal,
+    /// non-fatal turns, and how many of them can never win.
+    func reachability(from start: Int) -> Reachability {
+        markStamp &+= 1
+        if markStamp == 0 {
+            mark.update(repeating: 0, count: capacity)
+            markStamp = 1
+        }
+        let stamp = markStamp
+        mark[start] = stamp
+        scan[0] = UInt32(truncatingIfNeeded: start)
+        var head = 0
+        var tail = 1
+        var doomed = 0
+        while head < tail {
+            let state = Int(scan[head])
+            head += 1
+            if dist[state] == Self.unreachable {
+                doomed += 1
+            }
+            let base = state * 5
+            for action in 0 ..< 5 {
+                let successor = next[base + action]
+                if successor != Self.noState, mark[Int(successor)] != stamp {
+                    mark[Int(successor)] = stamp
+                    scan[tail] = successor
+                    tail += 1
+                }
+            }
+        }
+        return Reachability(states: tail, doomed: doomed)
+    }
+}
+
+/// How much of the game a player can wander into from a start.
+public struct Reachability: Hashable, Sendable {
+    /// States reachable by legal, non-fatal turns (including the start).
+    public var states: Int
+    /// Reachable states from which Theseus can never win.
+    public var doomed: Int
+
+    public init(states: Int, doomed: Int) {
+        self.states = states
+        self.doomed = doomed
+    }
+
+    /// Share of reachable states that are doomed.
+    public var doomedRatio: Double {
+        states == 0 ? 0 : Double(doomed) / Double(states)
     }
 }
 
@@ -190,6 +266,14 @@ public struct RouteStatistics: Hashable, Sendable {
     public var minotaurBlockedSteps = 0
     public var waits = 0
     public var minotaurSpikeBlocks = 0
+    /// Route turns where the player faced a real choice.
+    public var decisionTurns = 0
+    /// Trap options passed up at decision turns.
+    public var trapOptions = 0
+    /// States reachable from the start, and how many are doomed.
+    public var reachability = Reachability(states: 0, doomed: 0)
+    /// Interest from lostness (already included in `interest`).
+    public var lostnessPoints = 0
 
     public init(turns: Int, interest: Int) {
         self.turns = turns
@@ -199,6 +283,25 @@ public struct RouteStatistics: Hashable, Sendable {
     /// Share of turns in which the Minotaur moved (1 when there are no turns).
     public var minotaurActiveRatio: Double {
         turns == 0 ? 1 : Double(minotaurActiveTurns) / Double(turns)
+    }
+
+    /// Share of turns that were decisions (0 when there are no turns).
+    public var decisionRatio: Double {
+        turns == 0 ? 0 : Double(decisionTurns) / Double(turns)
+    }
+
+    mutating func add(edgeInfo info: UInt8, choice: UInt8) {
+        if choice & ChoiceInfo.decisionBit != 0 {
+            decisionTurns += 1
+            trapOptions += ChoiceInfo.traps(choice)
+        }
+        add(edgeInfo: info)
+    }
+
+    mutating func addReachability(_ reachability: Reachability, weights: InterestWeights) {
+        self.reachability = reachability
+        lostnessPoints = weights.lostnessPoints(reachable: reachability.states, doomed: reachability.doomed)
+        interest += lostnessPoints
     }
 
     mutating func add(edgeInfo info: UInt8) {

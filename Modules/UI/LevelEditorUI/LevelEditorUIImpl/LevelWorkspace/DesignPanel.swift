@@ -204,6 +204,13 @@ struct DesignPanel: View {
                         StatTile("\(summary.minotaurSpikeBlocks)", caption: "spike blocks", tint: DesignTokens.error)
                     }
                 }
+                HStack(spacing: .s) {
+                    StatTile("\(summary.decisionTurns)", caption: "decisions", tint: DesignTokens.accent)
+                    StatTile("\(Int((Double(summary.decisionTurns) / Double(max(summary.turnsToExit, 1)) * 100).rounded()))%", caption: "turns decided")
+                    StatTile("\(summary.trapOptions)", caption: "trap options")
+                    StatTile("\(Int((Double(summary.doomedStates) / Double(max(summary.reachableStates, 1)) * 100).rounded()))%", caption: "reachable doomed")
+                    StatTile(summary.reachableStates.formatted(), caption: "reachable states")
+                }
                 minotaurStarts(analysis)
                 Text("Solved \(analysis.winnableStates.formatted()) of \(analysis.totalStates.formatted()) states in \(analysis.solveMilliseconds.formatted(.number.precision(.fractionLength(1)))) ms")
                     .textStyle(.caption)

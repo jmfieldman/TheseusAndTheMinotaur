@@ -27,6 +27,10 @@ public struct GeneratorConfiguration: Hashable, Codable, Sendable {
     /// Candidates where the Minotaur sits still on more than this share of
     /// the route's turns are rejected (theseustv used about 0.52).
     public var minMinotaurActiveRatio: Double
+    /// Candidates where fewer than this share of the route's turns are
+    /// decisions are rejected, so forced corridors lose however busy the
+    /// Minotaur is (`docs/levels/decision-interest.md`).
+    public var minDecisionRatio: Double
     public var weights: InterestWeights
     /// Extra fitness per turn of route length, on top of interest.
     public var turnBonus: Int
@@ -50,6 +54,7 @@ public struct GeneratorConfiguration: Hashable, Codable, Sendable {
         initialWallDensity: Double = 0.35,
         minTurns: Int = 8,
         minMinotaurActiveRatio: Double = 0.5,
+        minDecisionRatio: Double = 0.2,
         weights: InterestWeights = .standard,
         turnBonus: Int = 0,
         resultCount: Int = 8,
@@ -66,6 +71,7 @@ public struct GeneratorConfiguration: Hashable, Codable, Sendable {
         self.initialWallDensity = initialWallDensity
         self.minTurns = minTurns
         self.minMinotaurActiveRatio = minMinotaurActiveRatio
+        self.minDecisionRatio = minDecisionRatio
         self.weights = weights
         self.turnBonus = turnBonus
         self.resultCount = resultCount

@@ -25,10 +25,13 @@ import LevelModel
 ///    reference solver).
 /// 4. **Reverse CSR + BFS** backward from every escaped state gives the
 ///    optimal turn count for every state.
-/// 5. **Interest DP** in BFS order gives, for every state, the *minimum*
-///    interest over its optimal routes. That's the pessimistic score: a
-///    player may take the dullest optimal route, so a level is only as
-///    interesting as that route.
+/// 5. **Choices.** Every winnable state's real options (successors) are
+///    sorted into optimal, slower and doomed by the successors' distances,
+///    marking decision turns and trap options (`docs/levels/decision-interest.md`).
+/// 6. **Interest DP** in BFS order gives, for every state, the *minimum*
+///    interest over its optimal routes, plus the state's own decision
+///    points. That's the pessimistic score: a player may take the dullest
+///    optimal route, so a level is only as interesting as that route.
 ///
 /// Because every state is solved, the best Minotaur start for a fixed
 /// entrance costs one extra scan, not one solve per candidate.
@@ -50,6 +53,7 @@ public enum LevelSolver {
         let dist = workspace.dist
         let interest = workspace.interest
         let best = workspace.best
+        let choice = workspace.choice
         let inStart = workspace.inStart
         let inCursor = workspace.inCursor
         let preds = workspace.preds
@@ -171,15 +175,53 @@ public enum LevelSolver {
         }
         workspace.queueCount = tail
 
-        // 5. Pessimistic interest, in non-decreasing distance order so every
-        //    optimal successor is final before its predecessors read it.
+        // 5–6. Choices and pessimistic interest, in non-decreasing distance
+        //      order so every optimal successor is final before its
+        //      predecessors read it.
+        let junction = weights.junctionOptions
         for position in 0 ..< tail {
             let state = Int(queue[position])
             let distance = dist[state]
             if distance == 0 {
+                choice[state] = 0
                 continue
             }
             let base = state * 5
+
+            // Real options: neither blocked, fatal nor a no-op (those have no
+            // successor). Every successor is at least distance - 1 away.
+            var moving = 0
+            var wrong = 0
+            var traps = 0
+            var movingOptimal = false
+            var waitOptimal = false
+            for action in 0 ..< 5 {
+                let successor = next[base + action]
+                if successor == none {
+                    continue
+                }
+                let target = dist[Int(successor)]
+                if action < 4 {
+                    moving += 1
+                }
+                if target == distance - 1 {
+                    if action < 4 {
+                        movingOptimal = true
+                    } else {
+                        waitOptimal = true
+                    }
+                } else {
+                    wrong += 1
+                    if target == unreachable {
+                        traps += 1
+                    }
+                }
+            }
+            // A junction with a wrong option, or a spot where only waiting works.
+            let isDecision = wrong > 0 && (moving >= junction || (waitOptimal && !movingOptimal))
+            let info = ChoiceInfo.make(decision: isDecision, traps: traps, moving: moving)
+            choice[state] = info
+
             var bestValue = UInt32.max
             var bestAction = SolverWorkspace.noAction
             for action in 0 ..< 5 {
@@ -193,7 +235,7 @@ public enum LevelSolver {
                     bestAction = UInt8(action)
                 }
             }
-            interest[state] = bestValue
+            interest[state] = bestValue &+ weights.weight(choice: info)
             best[state] = bestAction
         }
     }

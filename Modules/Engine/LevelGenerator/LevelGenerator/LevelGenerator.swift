@@ -440,7 +440,9 @@ struct Problem: Sendable {
         let starts: [Int] = pinnedMinotaur.map { [$0] } ?? Array(0 ..< level.tileCount)
         for minotaur in starts where minotaur != entrance && minotaur != exit {
             let state = GameState(theseus: UInt8(entrance), minotaur: UInt8(minotaur))
-            guard let statistics = workspace.routeStatistics(from: state) else {
+            // The reachability scan is the costly part, so starts compete
+            // without it and only the winner gets its lostness points.
+            guard let statistics = workspace.routeStatistics(from: state, weights: configuration.weights, reachability: false) else {
                 continue
             }
 
@@ -449,11 +451,19 @@ struct Problem: Sendable {
                 best = candidate
             }
         }
+        if best.statistics != nil,
+           let statistics = workspace.routeStatistics(from: GameState(theseus: UInt8(entrance), minotaur: UInt8(best.minotaur)), weights: configuration.weights)
+        {
+            best = Candidate(genome: genome, minotaur: best.minotaur, fitness: fitness(statistics), statistics: statistics)
+        }
         return best
     }
 
     func fitness(_ statistics: RouteStatistics) -> Int {
-        if statistics.turns < configuration.minTurns || statistics.minotaurActiveRatio < configuration.minMinotaurActiveRatio {
+        if statistics.turns < configuration.minTurns
+            || statistics.minotaurActiveRatio < configuration.minMinotaurActiveRatio
+            || statistics.decisionRatio < configuration.minDecisionRatio
+        {
             return rejectedFitness + statistics.turns
         }
         return statistics.interest + configuration.turnBonus * statistics.turns
@@ -477,14 +487,7 @@ struct Problem: Sendable {
             }
         }
         level.minotaurStart = Tile(x: candidate.minotaur % base.width, y: candidate.minotaur / base.width)
-        level.solverSummary = SolverSummary(
-            turnsToExit: statistics.turns,
-            interest: statistics.interest,
-            minotaurActiveTurns: statistics.minotaurActiveTurns,
-            minotaurBlockedSteps: statistics.minotaurBlockedSteps,
-            waits: statistics.waits,
-            minotaurSpikeBlocks: statistics.minotaurSpikeBlocks,
-        )
+        level.solverSummary = statistics.summary
         level.generation = GenerationInfo(seed: configuration.seed, generations: generations, fitness: candidate.fitness)
         return GeneratedLevel(level: level, fitness: candidate.fitness, statistics: statistics)
     }

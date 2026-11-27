@@ -17,6 +17,8 @@ private struct ReferenceSolver {
     let weights: InterestWeights
     private(set) var dist: [GameState: Int] = [:]
     private(set) var interest: [GameState: Int] = [:]
+    private(set) var isDecision: [GameState: Bool] = [:]
+    private(set) var traps: [GameState: Int] = [:]
 
     init(level: CompiledLevel, weights: InterestWeights = .standard) {
         self.level = level
@@ -53,8 +55,52 @@ private struct ReferenceSolver {
 
                 best = min(best, Self.weight(record, weights) + tail)
             }
-            interest[state] = best
+            // Choices: every real option, judged by where it leads.
+            let distance = dist[state] ?? 0
+            var moving = 0, wrong = 0, trapCount = 0
+            var movingOptimal = false, waitOptimal = false
+            for (action, next, record) in level.legalTurns(from: state) where !record.status.isLoss {
+                if action != .wait {
+                    moving += 1
+                }
+                if let target = dist[next], target == distance - 1 {
+                    if action == .wait {
+                        waitOptimal = true
+                    } else {
+                        movingOptimal = true
+                    }
+                } else {
+                    wrong += 1
+                    if dist[next] == nil {
+                        trapCount += 1
+                    }
+                }
+            }
+            let decision = wrong > 0 && (moving >= weights.junctionOptions || (waitOptimal && !movingOptimal))
+            isDecision[state] = decision
+            traps[state] = decision ? trapCount : 0
+            interest[state] = best + (decision ? weights.decision + trapCount * weights.trapOption : 0)
         }
+    }
+
+    /// Reachable states from `start` by legal, non-fatal turns, and how many can't win.
+    func reachability(from start: GameState) -> Reachability {
+        var seen: Set<GameState> = [start]
+        var queue = [start]
+        var head = 0
+        while head < queue.count {
+            let state = queue[head]
+            head += 1
+            guard level.status(of: state) == .ongoing else {
+                continue
+            }
+
+            for (_, next, record) in level.legalTurns(from: state) where !record.status.isLoss && !seen.contains(next) {
+                seen.insert(next)
+                queue.append(next)
+            }
+        }
+        return Reachability(states: queue.count, doomed: queue.count(where: { dist[$0] == nil }))
     }
 
     static func weight(_ record: TurnRecord, _ weights: InterestWeights) -> Int {
@@ -138,16 +184,29 @@ struct LevelSolverTests {
         let size = 4 + seed % 3
         let spikes = seed % 2 == 0 ? 0 : 1 + seed % 5
         let level = CompiledLevel(Level.random(width: size, height: size + (seed % 2), density: 0.25 + Double(seed % 4) * 0.08, seed: UInt64(seed), spikes: spikes))
-        let weights = InterestWeights(minotaurMoved: 1 + seed % 2, minotaurBlockedStep: 3, wait: seed % 3, minotaurSpikeBlock: 2 + seed % 4)
+        let weights = InterestWeights(
+            minotaurMoved: 1 + seed % 2,
+            minotaurBlockedStep: 3,
+            wait: seed % 3,
+            minotaurSpikeBlock: 2 + seed % 4,
+            decision: 1 + seed % 4,
+            trapOption: seed % 3,
+            junctionOptions: 2 + seed % 3,
+            lostness: seed % 3,
+        )
         let table = LevelSolver.solve(level, weights: weights)
         let reference = ReferenceSolver(level: level, weights: weights)
         for state in allStates(level) {
             let expectedDistance = reference.dist[state]
             #expect(table.turnsToExit(from: state) == expectedDistance, "distance at \(state)")
-            if expectedDistance != nil {
+            if let expectedDistance, expectedDistance > 0 {
                 #expect(table.interest(from: state) == reference.interest[state], "interest at \(state)")
+                let choice = table.choice(at: state)
+                #expect(choice?.isDecision == reference.isDecision[state], "decision at \(state)")
+                #expect(choice.map { $0.isDecision ? $0.traps : 0 } == reference.traps[state], "traps at \(state)")
             }
         }
+        #expect(table.reachability(from: level.initialState) == reference.reachability(from: level.initialState))
     }
 
     /// Every optimal route replays through the rules engine to an escape in
@@ -176,7 +235,11 @@ struct LevelSolverTests {
                 session = next
             }
             #expect(level.status(of: session) == .escaped)
-            #expect(interest == solution.statistics.interest)
+            let statistics = solution.statistics
+            let weights = table.weights
+            let choices = statistics.decisionTurns * weights.decision + statistics.trapOptions * weights.trapOption
+            #expect(interest + choices + statistics.lostnessPoints == statistics.interest)
+            #expect(table.interest(from: state).map { $0 + statistics.lostnessPoints } == statistics.interest)
         }
     }
 
@@ -209,7 +272,7 @@ struct LevelSolverTests {
                 continue
             }
 
-            let statistics = try #require(workspace.routeStatistics(from: level.initialState))
+            let statistics = try #require(workspace.routeStatistics(from: level.initialState, weights: .standard))
             #expect(statistics == solution.statistics)
             #expect(statistics.turns == solution.turnsToExit)
             let summary = solution.summary

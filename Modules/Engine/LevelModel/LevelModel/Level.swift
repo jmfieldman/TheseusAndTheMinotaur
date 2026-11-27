@@ -167,8 +167,28 @@ public struct SolverSummary: Hashable, Codable, Sendable {
     public var waits: Int
     /// Minotaur steps blocked or diverted by raised spikes.
     public var minotaurSpikeBlocks: Int
+    /// Optimal-route turns where the player faced a real choice
+    /// (`docs/levels/decision-interest.md`).
+    public var decisionTurns: Int
+    /// Trap options (survive the turn, can never win) at those turns.
+    public var trapOptions: Int
+    /// States reachable from the start by legal, non-fatal turns.
+    public var reachableStates: Int
+    /// Reachable states from which Theseus can never win.
+    public var doomedStates: Int
 
-    public init(turnsToExit: Int, interest: Int, minotaurActiveTurns: Int, minotaurBlockedSteps: Int, waits: Int, minotaurSpikeBlocks: Int = 0) {
+    public init(
+        turnsToExit: Int,
+        interest: Int,
+        minotaurActiveTurns: Int,
+        minotaurBlockedSteps: Int,
+        waits: Int,
+        minotaurSpikeBlocks: Int = 0,
+        decisionTurns: Int = 0,
+        trapOptions: Int = 0,
+        reachableStates: Int = 0,
+        doomedStates: Int = 0,
+    ) {
         self.turnsToExit = turnsToExit
         self.moveCount = turnsToExit + 1
         self.interest = interest
@@ -176,6 +196,10 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         self.minotaurBlockedSteps = minotaurBlockedSteps
         self.waits = waits
         self.minotaurSpikeBlocks = minotaurSpikeBlocks
+        self.decisionTurns = decisionTurns
+        self.trapOptions = trapOptions
+        self.reachableStates = reachableStates
+        self.doomedStates = doomedStates
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -186,6 +210,10 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         case minotaurBlockedSteps
         case waits
         case minotaurSpikeBlocks
+        case decisionTurns
+        case trapOptions
+        case reachableStates
+        case doomedStates
     }
 
     public init(from decoder: any Decoder) throws {
@@ -197,6 +225,10 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         self.minotaurBlockedSteps = try container.decode(Int.self, forKey: .minotaurBlockedSteps)
         self.waits = try container.decode(Int.self, forKey: .waits)
         self.minotaurSpikeBlocks = try container.decodeIfPresent(Int.self, forKey: .minotaurSpikeBlocks) ?? 0
+        self.decisionTurns = try container.decodeIfPresent(Int.self, forKey: .decisionTurns) ?? 0
+        self.trapOptions = try container.decodeIfPresent(Int.self, forKey: .trapOptions) ?? 0
+        self.reachableStates = try container.decodeIfPresent(Int.self, forKey: .reachableStates) ?? 0
+        self.doomedStates = try container.decodeIfPresent(Int.self, forKey: .doomedStates) ?? 0
     }
 }
 

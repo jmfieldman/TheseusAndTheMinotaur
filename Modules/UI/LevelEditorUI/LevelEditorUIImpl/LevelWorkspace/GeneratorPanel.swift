@@ -18,8 +18,13 @@ struct GeneratorPanel: View {
     var body: some View {
         Panel("Generator", accessory: { runControls }) {
             HStack(alignment: .top, spacing: .l) {
-                settings
-                    .frame(width: 470)
+                // Full height when there's room; scrolls when the design
+                // panel above has grown.
+                ViewThatFits(in: .vertical) {
+                    settings
+                    ScrollView(.vertical) { settings }
+                }
+                .frame(width: 560)
                 Divider().overlay(DesignTokens.separator)
                 results
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -68,7 +73,7 @@ struct GeneratorPanel: View {
     // MARK: Settings
 
     private var settings: some View {
-        Grid(alignment: .leading, horizontalSpacing: .m, verticalSpacing: .s) {
+        Grid(alignment: .leading, horizontalSpacing: .m, verticalSpacing: .xs) {
             GridRow {
                 Text("Seed").textStyle(.label)
                 HStack(spacing: .xs) {
@@ -88,12 +93,9 @@ struct GeneratorPanel: View {
             }
             GridRow {
                 Text("Minotaur active").textStyle(.label)
-                HStack(spacing: .xs) {
-                    Slider(value: Binding(get: { configuration.minMinotaurActiveRatio }, set: { value in update { $0.minMinotaurActiveRatio = (value * 20).rounded() / 20 } }), in: 0 ... 1)
-                        .tint(DesignTokens.accent)
-                    Text("≥\(Int(configuration.minMinotaurActiveRatio * 100))%").textStyle(.mono).frame(width: 40)
-                }
-                .gridCellColumns(3)
+                RatioSlider(value: configuration.minMinotaurActiveRatio) { value in update { $0.minMinotaurActiveRatio = value } }
+                Text("Decisions").textStyle(.label)
+                RatioSlider(value: configuration.minDecisionRatio) { value in update { $0.minDecisionRatio = value } }
             }
             GridRow {
                 Text("Spikes").textStyle(.label)
@@ -109,12 +111,23 @@ struct GeneratorPanel: View {
                 .gridCellColumns(3)
             }
             GridRow {
-                Text("Interest").textStyle(.label)
+                Text("Minotaur interest").textStyle(.label)
                 HStack(spacing: .s) {
                     WeightStepper(label: "moved", value: configuration.weights.minotaurMoved) { value in update { $0.weights.minotaurMoved = value } }
                     WeightStepper(label: "trapped", value: configuration.weights.minotaurBlockedStep) { value in update { $0.weights.minotaurBlockedStep = value } }
                     WeightStepper(label: "wait", value: configuration.weights.wait) { value in update { $0.weights.wait = value } }
+                    WeightStepper(label: "spike block", value: configuration.weights.minotaurSpikeBlock) { value in update { $0.weights.minotaurSpikeBlock = value } }
                     WeightStepper(label: "per move", value: configuration.turnBonus) { value in update { $0.turnBonus = value } }
+                }
+                .gridCellColumns(3)
+            }
+            GridRow {
+                Text("Choice interest").textStyle(.label)
+                HStack(spacing: .s) {
+                    WeightStepper(label: "decision", value: configuration.weights.decision) { value in update { $0.weights.decision = value } }
+                    WeightStepper(label: "trap option", value: configuration.weights.trapOption) { value in update { $0.weights.trapOption = value } }
+                    WeightStepper(label: "lost /10%", value: configuration.weights.lostness) { value in update { $0.weights.lostness = value } }
+                    WeightStepper(label: "junction ≥", value: configuration.weights.junctionOptions, range: 2 ... 4) { value in update { $0.weights.junctionOptions = value } }
                 }
                 .gridCellColumns(3)
             }
@@ -149,6 +162,8 @@ struct GeneratorPanel: View {
                 Text("Evolves the soft walls, the unlocked spikes (within the limits) and, unless pinned, the Minotaur's start toward the most interesting solvable layouts.")
                     .textStyle(.callout)
                 Text("Locked walls, locked openings, locked tiles and both doors never change. The generator never stacks two features on one tile.")
+                    .textStyle(.caption)
+                Text("Interest = Minotaur terms + choice terms. A decision is a turn with at least \(configuration.weights.junctionOptions) ways to move (or where only waiting works) and a wrong option. A trap option survives the turn but can never win. Lost scores the share of reachable states that are doomed. Levels below the Decisions share are rejected.")
                     .textStyle(.caption)
             }
         } else {
@@ -186,6 +201,7 @@ private struct CandidateCard: View {
                 Text("#\(index + 1)").textStyle(.heading)
                 Text("\(candidate.statistics.turns + 1)m").textStyle(.mono)
                 Text("✦\(candidate.statistics.interest)").textStyle(.mono, color: DesignTokens.accent)
+                Text("◆\(candidate.statistics.decisionTurns)").textStyle(.mono)
                 Spacer(minLength: 0)
             }
             HStack(spacing: .xs) {
@@ -223,14 +239,28 @@ private struct NumberStepper: View {
     }
 }
 
+private struct RatioSlider: View {
+    let value: Double
+    let onChange: (Double) -> Void
+
+    var body: some View {
+        HStack(spacing: .xs) {
+            Slider(value: Binding(get: { value }, set: { onChange(($0 * 20).rounded() / 20) }), in: 0 ... 1)
+                .tint(DesignTokens.accent)
+            Text("≥\(Int(value * 100))%").textStyle(.mono).frame(width: 40)
+        }
+    }
+}
+
 private struct WeightStepper: View {
     let label: String
     let value: Int
+    var range: ClosedRange<Int> = 0 ... 20
     let onChange: (Int) -> Void
 
     var body: some View {
         VStack(spacing: .xxs) {
-            NumberStepper(value: value, range: 0 ... 20, onChange: onChange)
+            NumberStepper(value: value, range: range, onChange: onChange)
             Text(label).textStyle(.caption).lineLimit(1).fixedSize()
         }
     }
