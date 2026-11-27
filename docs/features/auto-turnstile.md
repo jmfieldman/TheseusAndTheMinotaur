@@ -1,0 +1,35 @@
+---
+title: Auto-turnstile (rotating platform)
+tags: [feature]
+implemented: [sdl]
+---
+
+# Auto-turnstile
+
+A 2×2 block of tiles around a **junction** (shared corner) that **rotates 90°
+every environment phase**, carrying walls, actors and other features. The
+closest implementation of the PDF's "moving tiles / moving walls". Part of
+the [[feature-catalog]].
+
+## SDL behavior
+
+- Junction `(jc, jr)` = the vertex shared by NW `(jc-1,jr)`, NE `(jc,jr)`,
+  SE `(jc,jr-1)`, SW `(jc-1,jr-1)`. `direction`: `cw` / `ccw`.
+- Each env phase, **all four walls of each of the 4 tiles** (including the
+  outer perimeter edges) are rotated onto the destination tile.
+- Actors on those tiles are carried (no `on_enter`/`on_leave` hooks fire),
+  and **other features on those tiles move too**.
+- No collision check inside the rotation itself. The env-phase checks catch
+  the outcome.
+
+## Visuals
+
+`SDL/design/13-auto-turnstile-animations.md`: a raised 12-sided metal
+diamond-plate platform, a rotation direction marker, **gears below the floor**
+spinning at different ratios, actors following an **arc**, 0.25 s with a
+small overshoot-and-settle.
+
+State cost: the rotation (2 bits), but carried features complicate state
+encoding because positions become dynamic.
+
+Related: [[manual-turnstile]] · [[moving-platform]]

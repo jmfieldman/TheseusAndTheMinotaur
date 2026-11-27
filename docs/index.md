@@ -1,0 +1,82 @@
+---
+title: Theseus research hub
+tags: [hub]
+---
+
+# Theseus research hub
+
+The research wiki for **Theseus and the Minotaur**, Jason Fieldman's
+turn-based logic-maze game, now being rebuilt as an **Apple-native** game. It
+collects what earlier codebases, design docs and notes established, so new
+work starts from known ground.
+
+> **New here?** Read [[core-rules]] → [[minotaur-ai]] → [[codebases-overview]]
+> → [[apple-native-port]] → [[open-questions]].
+
+## The game
+
+- [[origins]]: Robert Abbott's 1990 logic maze and our versions since
+- [[core-rules]]: board, actors, turn, win/lose, scoring, strategy
+- [[minotaur-ai]]: the horizontal-first greedy chase (identical everywhere)
+- [[turn-resolution]]: phase order, feature hooks, undo, animation playback, input buffering
+- [[rule-variants]]: where the implementations disagree; decisions needed
+
+## Features (expanded game)
+
+- [[feature-catalog]]: implementation matrix, actor interactions, state cost
+- [[mechanic-ratings]]: every idea rated on interest × generator difficulty, with keep/cut verdicts
+- [[spike-trap]] · [[crumbling-floor]] · [[groove-box]] · [[pressure-plate]] ·
+  [[locking-gate]] · [[auto-turnstile]] · [[manual-turnstile]] ·
+  [[teleporter]] · [[moving-platform]] · [[medusa-wall]] · [[ice-tile]] ·
+  [[conveyor]]
+
+## Levels
+
+- [[level-formats]]: theseustv `[Int]`, LevelGen, Adventure2025 flags, SDL JSON, proposed canonical format
+- [[state-encoding]]: static/dynamic split, the 64-bit state idea
+- [[level-generation-and-solving]]: BFS solvers, difficulty metrics, generators, scaling
+- [[solver-scaling]]: benchmark showing the full-space solver wastes over 99% of its work; how to generate more complex levels
+
+## Design
+
+- [[art-direction]]: **current target look** (Nov 2026 watercolor and voxel-biome references)
+- [[watercolor-rendering]]: how to build the watercolor look with shaders
+- [[biome-encroachment]]: procedural biome dressing that spills into the board
+- [[visual-style]]: voxel diorama, camera, lighting, animation language (SDL era)
+- [[concept-art]]: images from the ideas PDF
+- [[biomes]]: themed worlds and their features
+- [[zoom-overworld]]: **current overworld direction**, a seamless orthographic zoom from the live level to a map of level snapshots
+- [[progression-and-overworld]]: stars, overworld graph, tutorial, saves
+- [[ui-and-input]]: semantic actions, platform bindings, HUD, audio
+
+## Ideas
+
+- [[ideas-pdf]]: summary of `theseus.pdf` (features, enemies, gamification, graphics)
+- [[enemy-ideas]]: snake, cyclops, harpies… and tools (whip, Icarus boots, keys)
+
+## Codebases
+
+- [[codebases-overview]]: side-by-side comparison and lineage
+- [[theseustv]] (shipped 2015, SceneKit): [[theseustv-deep-dive]]
+- [[theseus-adventure-2025]] (Obj-C state library + editor): [[theseus-adventure-2025-deep-dive]]
+- [[sdl-prototype]] (C/OpenGL, all 12 features): [[sdl-prototype-deep-dive]]
+
+## Planning
+
+- [[apple-native-port]]: SceneKit vs RealityKit, proposed structure, port map
+- [[editor-generator-plan]]: **next up**, the Swift core, solver, editor and generator in phases
+- [[open-questions]]: decisions made and pending
+- [[glossary]]
+
+## Sources
+
+| Source | Location |
+|---|---|
+| Shipped game + LevelGen | `~/Development/theseustv` |
+| Adventure2025 library + editor | `~/Development/TheseusAdventure2025` |
+| SDL prototype + 14 design docs | `./SDL` (`SDL/design/`) |
+| Ideas PDF | `~/Downloads/theseus.pdf` (images copied to `assets/concept-art/`) |
+
+## Wiki conventions
+
+See `docs/README.md`.

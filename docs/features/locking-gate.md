@@ -1,0 +1,25 @@
+---
+title: Locking gate
+tags: [feature]
+implemented: [sdl]
+---
+
+# Locking gate
+
+A doorway on an edge that **locks permanently after it's used**. The SDL also
+uses the same visual for the entrance and exit doors. Part of the
+[[feature-catalog]].
+
+| | SDL design | SDL code |
+|---|---|---|
+| Lock trigger | any actor passes through | any actor **leaves the gate's cell through `side`** (entering through it doesn't lock) |
+| After locking | a wall | a real wall, mirrored to the neighbor |
+| One-way? | `passable_from` | both directions pass before locking |
+
+Ideas PDF: "Locked gates: key is on the level somewhere?" Keys aren't
+implemented. They would add one inventory bit per key; see [[enemy-ideas]].
+
+Luring the Minotaur through a gate to seal a route is a nice trick, since
+the Minotaur can lock gates in SDL.
+
+Related: [[pressure-plate]] · [[core-rules#Entrance and exit]]
