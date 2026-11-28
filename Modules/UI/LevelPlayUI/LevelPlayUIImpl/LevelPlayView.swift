@@ -28,6 +28,8 @@ public struct LevelPlayView: HostedView {
     @State private var headerBottom: CGFloat = 0
     @State private var controlsTop: CGFloat = 0
     @State private var screenHeight: CGFloat = 0
+    /// tvOS: the Play/Pause action menu is open.
+    @State private var showsActions = false
 
     public init(viewModel: LevelPlayViewModel) {
         self.viewModel = viewModel
@@ -57,11 +59,41 @@ public struct LevelPlayView: HostedView {
                 .padding(.vertical, 8)
                 outcomeCard
                     .animation(.easeOut(duration: 0.25), value: viewModel.hud.value.outcome)
+                #if os(tvOS)
+                if showsActions {
+                    actionMenu
+                        .transition(.opacity)
+                }
+                #endif
             }
         }
         .environment(\.colorScheme, .dark)
+        #if os(tvOS)
+        .focusable(!showsActions && viewModel.hud.value.outcome == .playing)
+        .focusEffectDisabled()
+        .onPlayPauseCommand {
+            withAnimation(.easeOut(duration: 0.15)) {
+                showsActions.toggle()
+            }
+        }
+        .onExitCommand {
+            // Menu closes the action menu first, then leaves the level.
+            if showsActions {
+                withAnimation(.easeOut(duration: 0.15)) {
+                    showsActions = false
+                }
+            } else {
+                viewModel.backTask.fire()
+            }
+        }
+        #endif
         .onAppear {
             hardware.start { action in
+                // The remote's swipes and clicks drive the menu while it's open.
+                guard !showsActions else {
+                    return
+                }
+
                 viewModel.actionTask.fire(action)
             }
         }
@@ -75,7 +107,7 @@ public struct LevelPlayView: HostedView {
     private var header: some View {
         let hud = viewModel.hud.value
         return HStack(alignment: .firstTextBaseline) {
-            if viewModel.canGoBack {
+            if viewModel.canGoBack, Self.hasTouchControls {
                 Button {
                     viewModel.backTask.fire()
                 } label: {
@@ -121,6 +153,7 @@ public struct LevelPlayView: HostedView {
         return BoardSceneView(cue: viewModel.cue.value, speed: viewModel.playbackSpeed.value, showsPost: showsPost, boardSource: viewModel.boardSource, insets: insets) { token in
             viewModel.cueFinishedTask.fire(token)
         }
+        #if os(iOS)
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 16)
@@ -130,6 +163,17 @@ public struct LevelPlayView: HostedView {
                     }
                 },
         )
+        #endif
+    }
+
+    /// iPhone has the on-screen D-pad, buttons and back button; Apple TV uses
+    /// the remote (Menu goes back, Play/Pause opens the action menu).
+    static var hasTouchControls: Bool {
+        #if os(tvOS)
+        false
+        #else
+        true
+        #endif
     }
 
     @ViewBuilder private var note: some View {
@@ -179,7 +223,46 @@ public struct LevelPlayView: HostedView {
 
     // MARK: Controls
 
-    private var controls: some View {
+    @ViewBuilder private var controls: some View {
+        if Self.hasTouchControls {
+            touchControls
+        } else {
+            Text("Swipe to move · click to wait · Play/Pause for Undo and Restart")
+                .font(.system(.footnote, design: .rounded))
+                .foregroundStyle(GameStyle.secondaryText)
+                .padding(.bottom, 20)
+        }
+    }
+
+    #if os(tvOS)
+    /// Play/Pause: Undo, Wait, Restart. It stays open after Undo and Wait so
+    /// the player can repeat them; Restart closes it.
+    private var actionMenu: some View {
+        VStack(spacing: 18) {
+            Text("Actions")
+                .font(.system(.title3, design: .serif, weight: .semibold))
+            HStack(spacing: 24) {
+                GameButton("Undo", symbol: .arrowUturnBackward, prominent: true) { viewModel.actionTask.fire(.undo) }
+                    .disabled(!viewModel.hud.value.canUndo)
+                GameButton("Wait", symbol: .hourglass) { viewModel.actionTask.fire(.wait) }
+                    .disabled(viewModel.hud.value.outcome != .playing)
+                GameButton("Restart", symbol: .arrowCounterclockwise) {
+                    viewModel.actionTask.fire(.reset)
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        showsActions = false
+                    }
+                }
+            }
+            .frame(maxWidth: 900)
+        }
+        .foregroundStyle(GameStyle.text)
+        .padding(32)
+        .background(GameStyle.tint, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+    }
+    #endif
+
+    private var touchControls: some View {
         HStack(alignment: .center, spacing: 24) {
             if viewModel.handedness.value == .left {
                 directionPad

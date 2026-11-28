@@ -199,14 +199,9 @@ struct SettingsSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Settings")
                 .font(.system(.title2, design: .serif, weight: .semibold))
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Music")
-                Slider(value: Binding(get: { viewModel.musicVolume.value }, set: { viewModel.musicVolumeTask.fire($0) }), in: 0 ... 1)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Sound effects")
-                Slider(value: Binding(get: { viewModel.effectsVolume.value }, set: { viewModel.effectsVolumeTask.fire($0) }), in: 0 ... 1)
-            }
+            VolumeControl(title: "Music", value: Binding(get: { viewModel.musicVolume.value }, set: { viewModel.musicVolumeTask.fire($0) }))
+            VolumeControl(title: "Sound effects", value: Binding(get: { viewModel.effectsVolume.value }, set: { viewModel.effectsVolumeTask.fire($0) }))
+            #if os(iOS)
             VStack(alignment: .leading, spacing: 6) {
                 Text("D-pad")
                 Picker("D-pad", selection: Binding(get: { viewModel.handedness.value }, set: { viewModel.handednessTask.fire($0) })) {
@@ -215,6 +210,7 @@ struct SettingsSheet: View {
                 }
                 .pickerStyle(.segmented)
             }
+            #endif
             Spacer(minLength: 0)
         }
         .font(.system(.body, design: .rounded))
@@ -223,5 +219,31 @@ struct SettingsSheet: View {
         .padding(20)
         .background(GameStyle.background.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
+    }
+}
+
+/// A volume setting: a slider on iPhone; on Apple TV (no sliders) − and +
+/// buttons in steps of 10%.
+struct VolumeControl: View {
+    let title: String
+    @Binding var value: Double
+
+    var body: some View {
+        #if os(tvOS)
+        HStack(spacing: 24) {
+            Text(title)
+            Spacer()
+            Button("−") { value = max(0, ((value - 0.1) * 10).rounded() / 10) }
+            Text("\(Int((value * 100).rounded()))%")
+                .monospacedDigit()
+                .frame(minWidth: 90)
+            Button("+") { value = min(1, ((value + 0.1) * 10).rounded() / 10) }
+        }
+        #else
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+            Slider(value: $value, in: 0 ... 1)
+        }
+        #endif
     }
 }

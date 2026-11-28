@@ -65,9 +65,19 @@ public struct MapFraming: Equatable, Sendable {
         self.topInset = topInset
     }
 
-    /// Points per tile across.
+    /// At least this many rows of map show at once (a wide screen would
+    /// otherwise zoom right in): the map fills the width of a portrait
+    /// screen, and is centered with sky either side on a landscape TV.
+    public static let minimumRows = 18.0
+
+    /// Points per tile.
     public var pointsPerTile: Double {
-        viewWidth / mapWidth
+        min(viewWidth / mapWidth, viewHeight / Self.minimumRows)
+    }
+
+    /// The map's left edge on screen, points.
+    var leftInset: Double {
+        (viewWidth - mapWidth * pointsPerTile) / 2
     }
 
     /// Points per tile down the screen, for a point on the floor.
@@ -82,7 +92,7 @@ public struct MapFraming: Equatable, Sendable {
 
     /// Where a floor point (tiles) is in the scrolling content, points.
     public func contentPoint(x: Double, z: Double) -> CGPoint {
-        CGPoint(x: x * pointsPerTile, y: topInset + z * rowPoints)
+        CGPoint(x: leftInset + x * pointsPerTile, y: topInset + z * rowPoints)
     }
 
     /// The map z (tiles) at the middle of the screen for a scroll offset.
@@ -95,9 +105,9 @@ public struct MapFraming: Equatable, Sendable {
         min(max(0, topInset + z * rowPoints - viewHeight / 2), max(0, contentHeight - viewHeight))
     }
 
-    /// The camera's half width, world units (tiles): the map fills the width.
+    /// The camera's half width, world units (tiles).
     var halfWidth: Double {
-        mapWidth / 2
+        viewWidth / (2 * pointsPerTile)
     }
 
     /// The map z range (tiles) on screen, padded for tall props.
@@ -242,7 +252,9 @@ public final class MapSceneController {
         }
 
         let aspect = framing.viewHeight / framing.viewWidth
-        let halfWidth = VoxelFraming.viewWidth(width: level.width, height: level.height, aspect: aspect) / 2
+        // The level screen's band: small HUD on a landscape TV.
+        let band = aspect < 1 ? VoxelFraming.landscapeBand : VoxelFraming.boardBand
+        let halfWidth = VoxelFraming.viewWidth(width: level.width, height: level.height, aspect: aspect, band: band) / 2
         // Screen points per tile at that zoom, and the shift that puts the
         // board's center at `boardCenter` from the top.
         let points = framing.viewWidth / (2 * halfWidth)

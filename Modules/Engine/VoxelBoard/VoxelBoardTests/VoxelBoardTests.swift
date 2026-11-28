@@ -166,6 +166,14 @@ struct VoxelFramingTests {
         #expect(Double(8 * 16 + m.west + m.east) >= view * 16)
     }
 
+    @Test func marginsFillALandscapeTV() {
+        let m = VoxelFraming.margins(width: 8, height: 8)
+        let view = VoxelFraming.viewWidth(width: 8, height: 8, aspect: VoxelFraming.landscapeAspect, band: VoxelFraming.landscapeBand)
+        #expect(Double(8 * 16 + m.west + m.east) >= view * 16)
+        let depth = view * VoxelFraming.landscapeAspect / sin(VoxelFraming.pitchDegrees * .pi / 180)
+        #expect(Double(8 * 16 + m.north + m.south) >= depth * 16)
+    }
+
     @Test func tallBoardsGetWiderSides() {
         let tall = VoxelFraming.margins(width: 4, height: 16)
         let square = VoxelFraming.margins(width: 4, height: 4)

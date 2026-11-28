@@ -18,8 +18,8 @@
   "biomeID" : "shore",
   "chunkCount" : 3,
   "chunkTiles" : 12,
-  "fingerprint" : "60d6ef88cdeba336",
-  "generatorVersion" : 3001,
+  "fingerprint" : "6f384cad1b72c613",
+  "generatorVersion" : 4001,
   "height" : 29,
   "id" : "shore",
   "levels" : [

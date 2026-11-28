@@ -18,7 +18,7 @@ import LevelModel
 /// and the walking surface is at y = ``VoxelScale/floorY``.
 public struct VoxelBoard: Sendable, Equatable {
     /// Bumped when the builder's output for the same level changes.
-    public static let generatorVersion = 3
+    public static let generatorVersion = 4
 
     public var levelID: String
     /// A fingerprint of the level content the board was built from; a board
@@ -169,13 +169,13 @@ extension VoxelLight: Codable {}
 
 extension AmbientEffect: Codable {}
 
-/// How the game frames a board on a portrait screen, and the scenery margins
-/// that framing needs. The world fills the screen: the board fits the width
-/// with room beside it, sits a little above the middle, and the ground runs
-/// on north and south until it fades into the sky at the screen's edges.
-/// Margins depend only on the board's size, so a saved board is the same on
-/// every device; they're sized for the tallest and the widest portrait
-/// screens the game supports.
+/// How the game frames a board, and the scenery margins that framing needs.
+/// The world fills the screen: on a portrait phone the board fits the width
+/// with room beside it; on a landscape TV it fits the height. It sits a
+/// little above the middle, and the ground runs on until it fades into the
+/// sky at the screen's edges. Margins depend only on the board's size, so a
+/// saved board is the same on every device; they cover the tallest and
+/// widest portrait phones and a 16:9 TV (decided 2026-11-28).
 public enum VoxelFraming {
     /// Camera pitch below the horizon, degrees (the study's).
     public static let pitchDegrees: Double = 66
@@ -189,21 +189,27 @@ public enum VoxelFraming {
     public static let boardBand = 0.55
     /// Where the board's center sits, as a fraction of the screen from the top.
     public static let boardCenter = 0.44
+    /// A landscape TV (height / width), and the share of its height the
+    /// board may use (the TV's HUD is small: no on-screen controls).
+    public static let landscapeAspect = 9.0 / 16.0
+    public static let landscapeBand = 0.78
 
-    /// The visible width, tiles, for a board on a screen of `aspect`.
-    public static func viewWidth(width: Int, height: Int, aspect: Double) -> Double {
+    /// The visible width, tiles, for a board on a screen of `aspect` (height
+    /// / width) where the board may use `band` of the height.
+    public static func viewWidth(width: Int, height: Int, aspect: Double, band: Double = boardBand) -> Double {
         let pitch = pitchDegrees * .pi / 180
         let boardTall = Double(height) * sin(pitch) + 0.3
-        return max(Double(width) + 2 * sideRoom, boardTall / (boardBand * aspect))
+        return max(Double(width) + 2 * sideRoom, boardTall / (band * aspect))
     }
 
     /// Scenery margins in voxels: (west, east, north, south).
     public static func margins(width: Int, height: Int) -> (west: Int, east: Int, north: Int, south: Int) {
         let tile = Double(VoxelScale.tile)
         let pitch = pitchDegrees * .pi / 180
-        let side = (viewWidth(width: width, height: height, aspect: shortestAspect) - Double(width)) / 2 + 0.5
-        // Ground visible top to bottom on the tallest screen.
-        let depth = viewWidth(width: width, height: height, aspect: tallestAspect) * tallestAspect / sin(pitch)
+        let landscape = viewWidth(width: width, height: height, aspect: landscapeAspect, band: landscapeBand)
+        let side = (max(viewWidth(width: width, height: height, aspect: shortestAspect), landscape) - Double(width)) / 2 + 0.5
+        // Ground visible top to bottom on the tallest phone (or the TV).
+        let depth = max(viewWidth(width: width, height: height, aspect: tallestAspect) * tallestAspect, landscape * landscapeAspect) / sin(pitch)
         let north = boardCenter * depth - Double(height) / 2 + 1
         let south = (1 - boardCenter) * depth - Double(height) / 2 + 1
         func voxels(_ tiles: Double) -> Int {

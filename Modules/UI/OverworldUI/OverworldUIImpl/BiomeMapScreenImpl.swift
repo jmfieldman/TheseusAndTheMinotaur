@@ -27,9 +27,11 @@ public final class BiomeMapScreenImpl: HostingScreen<BiomeMapScreenModel, BiomeM
         self.init(controllerModel: BiomeMapScreenModel(biomeID: builder.biomeID))
     }
 
+    #if os(iOS)
     override public var supportedInterfaceOrientations: UIInterfaceOrientationMask {
         .portrait
     }
+    #endif
 
     override public func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -285,6 +287,7 @@ public struct BiomeMapView: HostedView {
         let solved = badges.count { $0.state == .solved || $0.state == .gold }
         let gold = badges.count { $0.state == .gold }
         return HStack(spacing: 12) {
+            #if os(iOS)
             Button {
                 viewModel.backTask.fire()
             } label: {
@@ -294,6 +297,7 @@ public struct BiomeMapView: HostedView {
                     .contentShape(Rectangle())
             }
             .accessibilityLabel("Crete")
+            #endif
             Text(viewModel.name)
                 .font(.system(.title3, design: .serif, weight: .semibold))
             Spacer()
@@ -313,6 +317,8 @@ public struct BiomeMapView: HostedView {
         .padding(.horizontal, 16)
     }
 
+    @Namespace private var focusSpace
+
     private func markers(_ framing: MapFraming) -> some View {
         ZStack(alignment: .topLeading) {
             ForEach(viewModel.badges.value) { badge in
@@ -328,15 +334,23 @@ public struct BiomeMapView: HostedView {
                 .buttonStyle(.plain)
                 .disabled(badge.state == .locked)
                 .accessibilityLabel(badge.name)
+                #if os(tvOS)
+                .prefersDefaultFocus(badge.isNext, in: focusSpace)
+                #endif
                 .position(x: topLeft.x + size.width / 2, y: topLeft.y + size.height / 2)
             }
         }
+        #if os(tvOS)
+        .focusScope(focusSpace)
+        #endif
     }
 }
 
 /// What sits over a level on the map.
 struct MarkerOverlay: View {
     let badge: MapLevelBadge
+    /// tvOS: the remote's focus is on it (the map cursor).
+    @Environment(\.isFocused) private var isFocused
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -351,10 +365,12 @@ struct MarkerOverlay: View {
                 .background(GameStyle.tint, in: Capsule())
                 .background(.ultraThinMaterial, in: Capsule())
                 .overlay {
-                    if badge.isNext {
-                        Capsule().stroke(GameStyle.accent, lineWidth: 2)
+                    if badge.isNext || isFocused {
+                        Capsule().stroke(isFocused ? Color.white : GameStyle.accent, lineWidth: isFocused ? 3 : 2)
                     }
                 }
+                .scaleEffect(isFocused ? 1.15 : 1)
+                .animation(.easeOut(duration: 0.12), value: isFocused)
                 .offset(y: -30)
         }
     }

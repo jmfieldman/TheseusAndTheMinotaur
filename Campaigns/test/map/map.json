@@ -18,8 +18,8 @@
   "biomeID" : "crete",
   "chunkCount" : 4,
   "chunkTiles" : 12,
-  "fingerprint" : "111e866cb0524227",
-  "generatorVersion" : 3001,
+  "fingerprint" : "3d77d1896dd736cc",
+  "generatorVersion" : 4001,
   "height" : 38,
   "id" : "crete:test",
   "levels" : [

@@ -121,10 +121,10 @@ over it on frosted panels (`LevelPlayView`).
   soft side vignette), so no hard frame edge shows.
 - Swipes work anywhere on the screen.
 
-**Planned (decided 2026-11-28):** replace the portrait-only margins with
-a **square** of ground around the level, large enough for portrait phones
-and iPads and landscape Apple TV alike; the camera crops per device
-([[game-structure#Level boards fill any screen]]).
+**Built (2026-11-28):** margins now also cover a 16:9 landscape TV (the
+board using 78% of its height), as well as the tallest and widest portrait
+phones; the camera crops per device
+([[game-structure#Level boards fill any screen]]). Generator version 4.
 
 Later: a sparse scatter of props on the far ground, gentle parallax.
 

@@ -122,6 +122,34 @@ after their animation.
 | Undo | Undo button | Z / U | B |
 | Restart | Restart button | R | Y |
 
+## Apple TV (2026-11-28)
+
+The `Theseus` target builds for iOS and tvOS (`supportedDestinations`, one
+bundle id, so both apps share the iCloud key-value store and saves).
+
+- **Level screen**: no on-screen controls or swipes. The Siri Remote's
+  clickpad swipes move and a click waits (`HardwareInputMonitor`, as
+  before). **Play/Pause** opens the action menu (Undo, Wait, Restart); it
+  stays open after Undo and Wait and closes after Restart, and remote
+  moves are ignored while it's open. **Menu** closes the menu, else goes
+  back to the biome map. Gamepads keep their buttons (A wait, B undo, Y
+  restart).
+- **Maps**: the markers are buttons, so the remote's focus is the cursor:
+  it jumps between selectable levels (locked ones can't take focus), the
+  scroll view follows it, and the next level starts focused. A focused
+  marker grows and gets a white outline. Menu goes back (Crete, then the
+  title, then the Home screen). The header back buttons are iPhone-only.
+- **Landscape**: maps show at least 18 rows (`MapFraming.minimumRows`), so
+  on a TV the map is centered with sky either side. Level boards carry
+  scenery for a 16:9 TV too (`VoxelFraming.landscapeAspect`, the board
+  using 78% of the height), so the level fills the TV screen
+  (`VoxelBoard.generatorVersion` 4; boards and maps regenerated).
+- **Settings**: volumes are − / + buttons (tvOS has no sliders); the D-pad
+  side setting is iPhone-only.
+- tvOS always opens on the title menu.
+- **Not run yet**: this Mac has no tvOS Simulator runtime, so tvOS is
+  build-checked only.
+
 ## Look: the voxel board (2026-11-27)
 
 The board is the [[voxel-art-study]] look, generated per level and saved

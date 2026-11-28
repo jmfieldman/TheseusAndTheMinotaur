@@ -27,9 +27,11 @@ public final class LevelPlayScreenImpl: HostingScreen<LevelPlayScreenModel, Leve
         self.init(controllerModel: LevelPlayScreenModel(levelID: builder.levelID, canGoBack: true))
     }
 
+    #if os(iOS)
     override public var supportedInterfaceOrientations: UIInterfaceOrientationMask {
         .portrait
     }
+    #endif
 }
 
 /// Owns the playthrough: a `GameSession` (the rules), the input buffer, and

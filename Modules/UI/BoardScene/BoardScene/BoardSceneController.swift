@@ -351,7 +351,7 @@ public final class BoardSceneController {
         // board into the band between the HUD and the controls instead.
         let band = max(0.3, 1 - viewport.top - viewport.bottom)
         let boardTall = Float(height) * sin(pitch) + 0.3
-        var halfHeight = Float(VoxelFraming.viewWidth(width: width, height: height, aspect: Double(1 / aspect))) / aspect / 2
+        var halfHeight = Float(VoxelFraming.viewWidth(width: width, height: height, aspect: Double(1 / aspect), band: Double(band))) / aspect / 2
         halfHeight = max(halfHeight, (boardTall + 0.4) / (2 * band))
         // Center the board in that band: shift the look-at point south so
         // the board rises on screen.

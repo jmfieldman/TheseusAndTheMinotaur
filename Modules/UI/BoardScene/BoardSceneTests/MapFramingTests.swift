@@ -31,4 +31,11 @@ struct MapFramingTests {
         #expect(abs(end.x - b.x) < 1E-9 && abs(end.z - b.z) < 1E-9 && abs(end.halfWidth - b.halfWidth) < 1E-9)
         #expect(MapCamera.between(a, b, 0.5, lift: 1).halfWidth > 7.9)
     }
+
+    @Test func aWideScreenShowsTheMapCenteredWithSkyBeside() {
+        let tv = MapFraming(viewWidth: 1920, viewHeight: 1080, mapWidth: 14, mapHeight: 40)
+        #expect(abs(tv.pointsPerTile - 1080 / MapFraming.minimumRows) < 1E-9)
+        #expect(abs(tv.contentPoint(x: 0, z: 0).x - 540) < 1E-6)
+        #expect(abs(tv.contentPoint(x: 7, z: 0).x - 960) < 1E-6)
+    }
 }

@@ -18,8 +18,8 @@
   "biomeID" : "forest",
   "chunkCount" : 3,
   "chunkTiles" : 12,
-  "fingerprint" : "fa969912d5274227",
-  "generatorVersion" : 3001,
+  "fingerprint" : "b56cdf17f927447c",
+  "generatorVersion" : 4001,
   "height" : 30,
   "id" : "forest",
   "levels" : [

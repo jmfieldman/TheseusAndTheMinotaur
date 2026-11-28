@@ -61,11 +61,12 @@ targets:
         CODE_SIGN_IDENTITY[sdk=macosx*]: "-"
         OTHER_SWIFT_FLAGS: -Xcc -Wno-incomplete-umbrella
 
-  # The game (iPhone for now; tvOS later). Plays the levels in Levels/,
-  # bundled read-only. See docs/engineering/game-app.md.
+  # The game: iPhone and Apple TV, one target (one bundle id, so iCloud
+  # saves are shared). Plays the campaigns in Campaigns/, bundled read-only.
+  # See docs/engineering/game-app.md.
   Theseus:
     type: application
-    platform: iOS
+    supportedDestinations: [iOS, tvOS]
     dependencies:
       - package: Modules
         products:
@@ -88,7 +89,7 @@ targets:
         PRODUCT_NAME: Theseus
         # No app icon yet.
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,3"
         SUPPORTS_MACCATALYST: NO
         SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
         OTHER_SWIFT_FLAGS: -Xcc -Wno-incomplete-umbrella

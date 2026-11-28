@@ -22,9 +22,11 @@ public final class TitleScreenImpl: HostingScreen<TitleScreenModel, TitleView>, 
         self.init(controllerModel: TitleScreenModel())
     }
 
+    #if os(iOS)
     override public var supportedInterfaceOrientations: UIInterfaceOrientationMask {
         .portrait
     }
+    #endif
 }
 
 /// The title menu's logic: which slot Continue opens, the slot picker,

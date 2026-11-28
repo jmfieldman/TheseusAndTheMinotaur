@@ -26,9 +26,11 @@ public final class CreteMapScreenImpl: HostingScreen<CreteMapScreenModel, CreteM
         self.init(controllerModel: CreteMapScreenModel())
     }
 
+    #if os(iOS)
     override public var supportedInterfaceOrientations: UIInterfaceOrientationMask {
         .portrait
     }
+    #endif
 
     override public func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
@@ -207,6 +209,7 @@ public struct CreteMapView: HostedView {
                     .frame(maxHeight: .infinity)
             }
             HStack(spacing: 12) {
+                #if os(iOS)
                 Button {
                     viewModel.backTask.fire()
                 } label: {
@@ -216,6 +219,7 @@ public struct CreteMapView: HostedView {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Title")
+                #endif
                 Text("Crete")
                     .font(.system(.title3, design: .serif, weight: .semibold))
                 Spacer()
@@ -264,6 +268,8 @@ public struct CreteMapView: HostedView {
 /// A biome's label on Crete: name, progress or what's needed, wreaths.
 struct BiomeMarker: View {
     let card: CreteBiomeCard
+    /// tvOS: the remote's focus is on it (the map cursor).
+    @Environment(\.isFocused) private var isFocused
 
     var body: some View {
         VStack(spacing: 3) {
@@ -289,6 +295,13 @@ struct BiomeMarker: View {
         .padding(.vertical, 6)
         .background(GameStyle.tint, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay {
+            if isFocused {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.white, lineWidth: 3)
+            }
+        }
+        .scaleEffect(isFocused ? 1.12 : 1)
+        .animation(.easeOut(duration: 0.12), value: isFocused)
         .opacity(card.isOpen ? 1 : 0.75)
     }
 }

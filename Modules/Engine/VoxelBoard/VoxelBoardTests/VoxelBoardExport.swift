@@ -21,7 +21,7 @@ struct VoxelBoardExport {
         let folder = try #require(Self.folder)
         for file in LevelDirectory(root: folder).scan().files {
             // Campaign folders also hold campaign.json and biome.json.
-            guard !["campaign.json", "biome.json"].contains(file.url.lastPathComponent) else {
+            guard !["campaign.json", "biome.json", VoxelMapFile.headerName].contains(file.url.lastPathComponent) else {
                 continue
             }
 
