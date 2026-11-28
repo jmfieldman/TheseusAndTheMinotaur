@@ -86,18 +86,28 @@ static float3 sampleBilinear(texture2d<half, access::read> t, float2 uv) {
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
-/// The frame plus bloom (two blur levels), under the vignette.
-kernel void voxelComposite(texture2d<half, access::read> source [[texture(0)]],
-                           texture2d<half, access::write> target [[texture(1)]],
-                           texture2d<half, access::read> bloomNear [[texture(2)]],
-                           texture2d<half, access::read> bloomFar [[texture(3)]],
-                           constant PostParameters &params [[buffer(0)]],
-                           device float4 *probe [[buffer(1)]],
-                           uint2 gid [[thread_position_in_grid]]) {
-    if (gid.x >= target.get_width() || gid.y >= target.get_height()) {
-        return;
-    }
+struct CompositeVertex {
+    float4 position [[position]];
+};
 
+/// A triangle covering the whole target.
+vertex CompositeVertex voxelCompositeVertex(uint vid [[vertex_id]]) {
+    float2 p = float2((vid << 1) & 2, vid & 2);
+    CompositeVertex out;
+    out.position = float4(p * 2.0 - 1.0, 0.0, 1.0);
+    return out;
+}
+
+/// The frame plus bloom (two blur levels), under the vignette. A render
+/// pass rather than a compute kernel: the target is often an sRGB format,
+/// which shaders may not write directly but render passes may.
+fragment half4 voxelCompositeFragment(CompositeVertex in [[stage_in]],
+                                      texture2d<half, access::read> source [[texture(0)]],
+                                      texture2d<half, access::read> bloomNear [[texture(2)]],
+                                      texture2d<half, access::read> bloomFar [[texture(3)]],
+                                      constant PostParameters &params [[buffer(0)]],
+                                      device float4 *probe [[buffer(1)]]) {
+    uint2 gid = uint2(in.position.xy);
     float2 uv = (float2(gid) + 0.5) / params.size;
     float3 c = float3(source.read(gid).rgb);
     // The probe: the frame's color at the board's center, before any
@@ -118,5 +128,5 @@ kernel void voxelComposite(texture2d<half, access::read> source [[texture(0)]],
     float top = params.fadeTop > 0.0 ? 1.0 - smoothstep(0.0, params.fadeTop, uv.y) : 0.0;
     float bottom = params.fadeBottom > 0.0 ? 1.0 - smoothstep(0.0, params.fadeBottom, 1.0 - uv.y) : 0.0;
     c = mix(c, params.sky, max(top, bottom));
-    target.write(half4(half3(c), 1.0h), gid);
+    return half4(half3(c), 1.0h);
 }

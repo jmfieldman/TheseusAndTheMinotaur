@@ -94,7 +94,10 @@ Changes from the study:
   Toolchain.
 - **Post-process** (`VoxelPost.metal`): bloom on bright glowing voxels (a
   prefilter, then two blurred levels) and the biome's vignette (the study's
-  CSS radial gradient). RealityKit allows one post-process effect per view,
+  CSS radial gradient). Bloom runs as compute kernels; the final composite
+  is a render pass (a full-screen triangle), because the frame's target is
+  often sRGB, which compute shaders may not write (Metal validation
+  rejects it). RealityKit allows one post-process effect per view,
   so the style goes through `VoxelPostControl`. Long-press the level name
   (Debug) to turn it off.
 - **Actors** are voxel models re-posed on the CPU each frame through the

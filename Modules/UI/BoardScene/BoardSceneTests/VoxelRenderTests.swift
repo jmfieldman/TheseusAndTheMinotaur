@@ -12,7 +12,7 @@ struct VoxelRenderTests {
     @Test func theShadersCompileIntoTheModule() throws {
         let device = try #require(MTLCreateSystemDefaultDevice())
         let library = try VoxelShaders.library(device)
-        for name in ["voxelSurface", "voxelGeometry", "bloomPrefilter", "bloomDownsample", "bloomBlur", "voxelComposite"] {
+        for name in ["voxelSurface", "voxelGeometry", "bloomPrefilter", "bloomDownsample", "bloomBlur", "voxelCompositeVertex", "voxelCompositeFragment"] {
             #expect(library.makeFunction(name: name) != nil, "\(name)")
         }
         var effect = VoxelPostEffect()

@@ -90,6 +90,9 @@ private struct PostParameters {
 public struct VoxelPostEffect: PostProcessEffect {
     public let control: VoxelPostControl
     private var pipelines: [String: any MTLComputePipelineState] = [:]
+    private var library: (any MTLLibrary)?
+    /// The composite's render pipelines, by target pixel format.
+    private var compositePipelines: [MTLPixelFormat: any MTLRenderPipelineState] = [:]
     private let scratchTextures = ScratchTextures()
 
     public init(control: VoxelPostControl = VoxelPostControl()) {
@@ -98,7 +101,7 @@ public struct VoxelPostEffect: PostProcessEffect {
 
     /// Whether every kernel loaded (diagnostics and tests).
     var isPrepared: Bool {
-        pipelines.count == 4
+        pipelines.count == 3 && library != nil
     }
 
     public mutating func prepare(for device: any MTLDevice) {
@@ -106,11 +109,31 @@ public struct VoxelPostEffect: PostProcessEffect {
             return
         }
 
-        for name in ["bloomPrefilter", "bloomDownsample", "bloomBlur", "voxelComposite"] {
+        self.library = library
+        for name in ["bloomPrefilter", "bloomDownsample", "bloomBlur"] {
             if let function = library.makeFunction(name: name), let pipeline = try? device.makeComputePipelineState(function: function) {
                 pipelines[name] = pipeline
             }
         }
+    }
+
+    /// The composite render pipeline for a target format.
+    private mutating func compositePipeline(_ device: any MTLDevice, format: MTLPixelFormat) -> (any MTLRenderPipelineState)? {
+        if let pipeline = compositePipelines[format] {
+            return pipeline
+        }
+
+        guard let library else {
+            return nil
+        }
+
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = library.makeFunction(name: "voxelCompositeVertex")
+        descriptor.fragmentFunction = library.makeFunction(name: "voxelCompositeFragment")
+        descriptor.colorAttachments[0].pixelFormat = format
+        let pipeline = try? device.makeRenderPipelineState(descriptor: descriptor)
+        compositePipelines[format] = pipeline
+        return pipeline
     }
 
     private func scratch(_ device: any MTLDevice, width: Int, height: Int) -> (half: [any MTLTexture], quarter: [any MTLTexture])? {
@@ -139,7 +162,8 @@ public struct VoxelPostEffect: PostProcessEffect {
         let height = context.targetColorTexture.height
         guard let style = control.style, isPrepared,
               let prefilter = pipelines["bloomPrefilter"], let downsample = pipelines["bloomDownsample"],
-              let blur = pipelines["bloomBlur"], let composite = pipelines["voxelComposite"],
+              let blur = pipelines["bloomBlur"],
+              let composite = compositePipeline(context.device, format: context.targetColorTexture.pixelFormat),
               let scratch = scratch(context.device, width: width, height: height),
               let encoder = context.commandBuffer.makeComputeCommandEncoder()
         else {
@@ -193,16 +217,27 @@ public struct VoxelPostEffect: PostProcessEffect {
         blurPair(scratch.quarter)
         blurPair(scratch.quarter)
 
-        encoder.setTexture(context.sourceColorTexture, index: 0)
-        encoder.setTexture(context.targetColorTexture, index: 1)
-        encoder.setTexture(scratch.half[0], index: 2)
-        encoder.setTexture(scratch.quarter[0], index: 3)
-        encoder.setBytes(&parameters, length: MemoryLayout<PostParameters>.stride, index: 0)
-        if let probe = control.probeBuffer(context.device) {
-            encoder.setBuffer(probe, offset: 0, index: 1)
-        }
-        dispatch(composite, over: context.targetColorTexture)
         encoder.endEncoding()
+
+        // The composite draws into the target with a render pass.
+        let pass = MTLRenderPassDescriptor()
+        pass.colorAttachments[0].texture = context.targetColorTexture
+        pass.colorAttachments[0].loadAction = .dontCare
+        pass.colorAttachments[0].storeAction = .store
+        guard let render = context.commandBuffer.makeRenderCommandEncoder(descriptor: pass) else {
+            return
+        }
+
+        render.setRenderPipelineState(composite)
+        render.setFragmentTexture(context.sourceColorTexture, index: 0)
+        render.setFragmentTexture(scratch.half[0], index: 2)
+        render.setFragmentTexture(scratch.quarter[0], index: 3)
+        render.setFragmentBytes(&parameters, length: MemoryLayout<PostParameters>.stride, index: 0)
+        if let probe = control.probeBuffer(context.device) {
+            render.setFragmentBuffer(probe, offset: 0, index: 1)
+        }
+        render.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        render.endEncoding()
     }
 }
 
