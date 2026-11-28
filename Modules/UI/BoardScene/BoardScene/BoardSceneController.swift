@@ -28,7 +28,7 @@ public final class BoardSceneController {
     /// Playback rate (fast-forward when an input is buffered).
     public var speed: Double = 1
     /// The biome look.
-    public var style = BoardStyle.stoneLabyrinth
+    public var style = BoardStyle.sandstone
 
     /// Camera pitch below the horizon (SDL default 65°).
     public var pitchDegrees: Float = 65 {

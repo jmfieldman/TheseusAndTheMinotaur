@@ -103,7 +103,22 @@ public struct BoardStyle: Equatable, Sendable {
         edgeBorderDepth: 1,
     )
 
-    public static let all: [BoardStyle] = [.stoneLabyrinth, .darkForest, .mechanicalHalls, .crystalCaverns]
+    /// Warm sandstone tuned for the watercolor look
+    /// (`docs/assets/references/ref-watercolor-boxes.jpg`): a high-contrast
+    /// cream and taupe checker, sandy tan walls, soft offset shadows. Not
+    /// an SDL biome.
+    public static let sandstone = BoardStyle(
+        name: "sandstone",
+        palette: Palette(floorA: [0.86, 0.79, 0.67], floorB: [0.60, 0.55, 0.48], wall: [0.80, 0.66, 0.46], accent: [0.95, 0.76, 0.22], platformSide: [0.42, 0.34, 0.26]),
+        wall: WallSurface(slabWidthMin: 0.18, slabWidthMax: 0.32, mortarWidth: 0.06, mortarDarkness: 0.55, bevelWidth: 0.20, bevelDarkness: 0.14, colorVariation: 0.18, grainIntensity: 0.08, grainScale: 10, wear: 0.30, gapColor: [0.30, 0.22, 0.15]),
+        floorColorJitter: 0.025,
+        floorShadow: Shadow(softness: 0.5, pad: 0.05, offset: [0.08, -0.10], blurRadius: 6, intensity: 0.5, scale: 1),
+        actorShadow: Shadow(softness: 0.5, pad: 0, offset: [0.07, -0.09], blurRadius: 6, intensity: 0.45, scale: 1.2),
+        doorFrameBlocks: 4,
+        edgeBorderDepth: 1,
+    )
+
+    public static let all: [BoardStyle] = [.sandstone, .stoneLabyrinth, .darkForest, .mechanicalHalls, .crystalCaverns]
 }
 
 /// The SDL lighting model (`SDL/src/render/lighting.c:11-28`,

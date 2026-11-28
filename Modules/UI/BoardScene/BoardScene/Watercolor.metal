@@ -20,6 +20,7 @@ struct WatercolorParameters {
     float wash;             // 0 = rendered colors, 1 = full wash onto paper
     float keepSaturated;    // how much saturated colors resist the wash
     float turbulence;       // low-frequency pigment density variation
+    float stains;           // colored pigment blotches
     float granulation;      // high-frequency paper grain in the pigment
     float edgeDarkening;    // pigment pooling at color edges
     float inkStrength;      // ink lines at strong color edges
@@ -143,6 +144,15 @@ kernel void watercolor(texture2d<half, access::read> source [[texture(0)]],
     float3 glazed = params.paper * (1.0 - (1.0 - c) * (1.0 - wash * 0.72));
     c = mix(c, glazed, wash);
 
+    // Stains: large soft blotches where the pigment shifts warm (ochre) or
+    // cool (blue-grey), like the reference washes. Saturated colors keep theirs.
+    float stainNoise = fbm(reference * 0.008 + 17.3);
+    float3 ochre = float3(1.06, 0.97, 0.80);
+    float3 cool = float3(0.86, 0.95, 1.02);
+    float3 stainTint = mix(cool, ochre, smoothstep(0.35, 0.65, stainNoise));
+    float stainAmount = params.stains * (1.0 - smoothstep(0.35, 0.75, saturation)) * (0.4 + 1.2 * abs(stainNoise - 0.5));
+    c *= mix(float3(1.0), stainTint, saturate(stainAmount * 2.0));
+
     // Pigment turbulence (blotchy washes) and granulation (pigment in paper valleys).
     float turbulence = (fbm(reference * 0.02 + 3.7) - 0.5) * 2.0;
     float d = 1.0 + params.turbulence * turbulence + params.granulation * (paperHeight - 0.5) * 2.0;
@@ -157,8 +167,8 @@ kernel void watercolor(texture2d<half, access::read> source [[texture(0)]],
 
     // Deckled vignette: the frame's edge darkens unevenly, like a painted sheet.
     float2 edgeDistance = min(uv, 1.0 - uv);
-    float border = min(edgeDistance.x, edgeDistance.y) + (fbm(reference * 0.03) - 0.5) * 0.04;
-    float vignette = 1.0 - params.vignette * (1.0 - smoothstep(0.0, 0.12, border));
+    float border = min(edgeDistance.x, edgeDistance.y) + (fbm(reference * 0.03) - 0.5) * 0.03;
+    float vignette = 1.0 - params.vignette * (1.0 - smoothstep(0.0, 0.07, border));
     c *= vignette;
 
     target.write(half4(half3(saturate(c)), 1.0h), gid);

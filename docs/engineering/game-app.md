@@ -125,7 +125,7 @@ Metal Toolchain.
 - **Walls:** one box per tile edge, plus a corner block wherever a horizontal and a vertical wall meet. Segments are trimmed at corners.
   - The surface is the SDL wall shader run per texel: full-height stone slabs of jittered width with mortar gaps, worn bevels, per-slab color variation and grain.
   - The SDL vertex gradient darkens the floor seam and the top.
-  - Styles come from the SDL biome configs (`BoardStyle`: stone labyrinth, dark forest, mechanical halls, crystal caverns), so each biome's walls feel different.
+  - Styles come from the SDL biome configs (`BoardStyle`: stone labyrinth, dark forest, mechanical halls, crystal caverns), so each biome's walls feel different. The game defaults to **sandstone**, a warm style tuned for watercolor against `ref-watercolor-boxes.jpg`. It isn't one of the SDL biomes.
 - **Floor:** a checker with seeded per-tile brightness jitter and an fbm wash. The floor lightmap adds wall shadows: padded, offset rectangles weighted by height, then a Gaussian blur.
 - **Light:** the SDL model.
   - Ambient plus half-Lambert from a light behind and to the west.

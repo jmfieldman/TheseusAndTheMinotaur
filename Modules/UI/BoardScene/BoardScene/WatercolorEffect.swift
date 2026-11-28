@@ -12,17 +12,20 @@ import simd
 public struct WatercolorStyle: Equatable, Sendable {
     /// Edge wobble in reference pixels (1 px at ~1000 px wide).
     public var wobble: Float = 1.6
-    /// How far colors wash toward the paper.
-    public var wash: Float = 0.75
+    /// How far colors wash toward the paper. Keep it low: a strong wash
+    /// flattens the value contrast that gives walls their depth.
+    public var wash: Float = 0.15
     /// How much saturated colors resist the wash.
     public var keepSaturated: Float = 0.85
-    public var turbulence: Float = 0.35
+    public var turbulence: Float = 0.42
+    /// Colored pigment blotches (ochre and blue-grey stains).
+    public var stains: Float = 0.22
     public var granulation: Float = 0.15
-    public var edgeDarkening: Float = 0.9
-    public var inkStrength: Float = 0.8
+    public var edgeDarkening: Float = 0.6
+    public var inkStrength: Float = 0.9
     /// Luminance gradient (Sobel) where an ink line starts.
     public var inkThreshold: Float = 0.35
-    public var vignette: Float = 0.35
+    public var vignette: Float = 0.18
     /// Re-seed the wobble four times a second for a hand-animated feel.
     public var boils = false
     public var paper = SIMD3<Float>(0.96, 0.93, 0.86)
@@ -60,6 +63,7 @@ private struct WatercolorParameters {
     var wash: Float
     var keepSaturated: Float
     var turbulence: Float
+    var stains: Float
     var granulation: Float
     var edgeDarkening: Float
     var inkStrength: Float
@@ -115,6 +119,7 @@ public struct WatercolorEffect: PostProcessEffect {
             wash: style.wash,
             keepSaturated: style.keepSaturated,
             turbulence: style.turbulence,
+            stains: style.stains,
             granulation: style.granulation,
             edgeDarkening: style.edgeDarkening,
             inkStrength: style.inkStrength,

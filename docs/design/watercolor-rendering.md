@@ -97,13 +97,21 @@ The first pass is built. It is one compute kernel run as a RealityKit post-proce
 It runs on top of the SDL-ported board, which stays as the "plain" look ([[game-app]]). In order, the kernel does:
 
 1. **Wobble:** samples the frame along a low-frequency paper-noise offset (≈1.6 reference px).
-2. **Wash:** a transparent glaze toward warm paper (0.96, 0.93, 0.86), `paper × (1 − (1 − c)(1 − 0.72·w))`. Saturated colors resist it (`keepSaturated`), so Theseus, the Minotaur and the exit stay strong.
-3. **Pigment density** (Bousseau `c − (c − c²)(d − 1)`), where `d` adds:
+2. **Wash:** a light glaze toward warm paper (0.96, 0.93, 0.86), `paper × (1 − (1 − c)(1 − 0.72·w))`, with `w` = 0.15. Saturated colors resist it (`keepSaturated`), so Theseus, the Minotaur and the exit stay strong. **Keep the wash low.** The first tuning (0.75) faded the board and flattened the light-top/dark-side contrast that gives walls depth. The paper feel comes from the palette, stains and paper texture instead.
+3. **Stains:** large soft blotches tinting the pigment ochre or blue-grey, as in the reference washes.
+4. **Pigment density** (Bousseau `c − (c − c²)(d − 1)`), where `d` adds:
    - low-frequency turbulence (blotchy washes)
    - paper granulation
    - pooling at color edges (Sobel on luminance)
-4. **Ink:** thin, slightly broken dark lines where the luminance gradient is strong (silhouettes, wall slabs, plates).
-5. **Deckled vignette** at the frame edge.
+5. **Ink:** thin, slightly broken dark lines where the luminance gradient is strong (silhouettes, wall slabs, plates).
+6. **Deckled vignette:** a thin, uneven darkening at the frame edge.
+
+The watercolor look depends as much on the **palette** as on the pass. The game uses `BoardStyle.sandstone`, matched to `ref-watercolor-boxes.jpg`:
+- a warm cream (0.86, 0.79, 0.67) and taupe (0.60, 0.55, 0.48) checker
+- sandy tan walls (0.80, 0.66, 0.46)
+- soft offset shadows (floor-shadow blur σ 3 texels, offset (0.08, −0.10))
+
+The darker SDL biome palettes wash out to grey.
 
 In watercolor mode the backdrop is drawn in the paper color, so the board sits on a sheet.
 
@@ -117,7 +125,7 @@ In watercolor mode the backdrop is drawn in the paper color, so the board sits o
 - Recreating a `RealityView` (for example with `.id`) and moving the scene root into it renders nothing. Keep one view.
 
 **Not done yet**
-- Per-biome watercolor palettes. The SDL stone palette washes to a cool grey; the references are warmer.
+- Watercolor palettes for the other biomes (only sandstone is tuned).
 - Lantern light washes (decal quads).
 - Pre-painting the static board once at higher quality.
 - The optional boil (`boils`) exists but is off.
