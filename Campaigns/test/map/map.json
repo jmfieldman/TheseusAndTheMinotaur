@@ -1,0 +1,49 @@
+{
+  "atmosphere" : {
+    "background" : 1193030,
+    "glow" : 0.75,
+    "groundColor" : 6969920,
+    "hemisphereIntensity" : 1.3,
+    "skyColor" : 14216437,
+    "sunColor" : 16774364,
+    "sunDirection" : [
+      -0.5,
+      1.4,
+      -0.3
+    ],
+    "sunIntensity" : 1.8,
+    "vignette" : 530982,
+    "vignetteAlpha" : 0.85
+  },
+  "biomeID" : "crete",
+  "chunkCount" : 4,
+  "chunkTiles" : 12,
+  "fingerprint" : "111e866cb0524227",
+  "generatorVersion" : 3001,
+  "height" : 38,
+  "id" : "crete:test",
+  "levels" : [
+    {
+      "height" : 2,
+      "id" : "shore",
+      "width" : 2,
+      "x" : 4,
+      "y" : 6
+    },
+    {
+      "height" : 2,
+      "id" : "stone",
+      "width" : 2,
+      "x" : 8,
+      "y" : 18
+    },
+    {
+      "height" : 2,
+      "id" : "forest",
+      "width" : 2,
+      "x" : 4,
+      "y" : 30
+    }
+  ],
+  "width" : 14
+}

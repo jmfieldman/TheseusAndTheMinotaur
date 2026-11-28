@@ -45,6 +45,22 @@ public extension CampaignBiome {
     }
 }
 
+/// The Crete map's layout from `campaign.json`: each biome's `position` is
+/// the center of its podium; the optional `map` block sets `width`,
+/// `height` and `seed`.
+public extension Campaign {
+    var creteLayout: CreteLayout {
+        let sites = biomes.map { CreteLayout.Site(id: $0.id, biome: $0.voxelBiome, x: Int($0.position.x.rounded()), y: Int($0.position.y.rounded())) }
+        let fitted = CreteLayout.fittedSize(sites)
+        return CreteLayout(id: slug, width: map?["width"]?.int ?? fitted.width, height: map?["height"]?.int ?? fitted.height, sites: sites, seed: map?["seed"]?.int ?? 0)
+    }
+
+    /// Where the Crete map is saved: `<campaign>/map/`.
+    var creteFolder: URL? {
+        directory.map(VoxelMapFile.folder(in:))
+    }
+}
+
 /// Saved biome maps: built once from the campaign data, then read as is
 /// until regenerated (`theseus-level maps`).
 public enum CampaignMaps {
@@ -55,8 +71,19 @@ public enum CampaignMaps {
 
     /// Builds and saves the maps that are missing or stale (all of them
     /// with `force`). Returns each biome's status, in order.
+    /// The Crete map is reported as "crete" (it's built unless `only`
+    /// names biomes without "crete").
     public static func regenerate(_ campaign: Campaign, biomes only: Set<String> = [], force: Bool = false) throws -> [(biome: String, status: Status)] {
         var report: [(biome: String, status: Status)] = []
+        if only.isEmpty || only.contains(creteID), let folder = campaign.creteFolder {
+            let layout = campaign.creteLayout
+            if !force, let header = try? VoxelMapFile.readHeader(in: folder), header.isCurrent(for: layout) {
+                report.append((creteID, .current))
+            } else {
+                try VoxelMapFile.write(CreteMapBuilder().build(layout), to: folder)
+                report.append((creteID, .built))
+            }
+        }
         for biome in campaign.biomes where only.isEmpty || only.contains(biome.id) {
             guard let folder = campaign.folder(of: biome) else {
                 continue
@@ -74,6 +101,18 @@ public enum CampaignMaps {
             report.append((biome.id, .built))
         }
         return report
+    }
+
+    /// The name `regenerate` reports the Crete map under.
+    public static let creteID = "crete"
+
+    /// The saved Crete map header if it's current, else nil.
+    public static func currentCreteHeader(_ campaign: Campaign) -> VoxelMapHeader? {
+        guard let folder = campaign.creteFolder, let header = try? VoxelMapFile.readHeader(in: folder), header.isCurrent(for: campaign.creteLayout) else {
+            return nil
+        }
+
+        return header
     }
 
     /// The saved map header if it's current for the biome's data, else nil.

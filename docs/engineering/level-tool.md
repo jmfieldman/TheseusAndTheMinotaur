@@ -67,7 +67,8 @@ bin/theseus-level play base-8x8-g-03 ennn.wss
 ## Biome maps
 
 `theseus-level maps CAMPAIGN [--biome ID]... [--force] [--preview DIR]`
-builds a campaign's biome maps (`<biome>/map/`) that are missing or stale;
+builds a campaign's Crete map (`map/`, named `crete`) and biome maps
+(`<biome>/map/`) that are missing or stale;
 `--force` rebuilds all of them, `--preview` writes a top-down PNG of each.
 `make maps` runs it for every campaign. See
 [[game-structure#How maps are built (2026-11-28)]].

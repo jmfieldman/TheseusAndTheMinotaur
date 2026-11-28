@@ -2,8 +2,36 @@
   "title": "Test Campaign",
   "start": "shore",
   "biomes": [
-    { "folder": "shore", "position": { "x": 2, "y": 10 } },
-    { "folder": "stone", "position": { "x": 8, "y": 6 }, "requires": { "wreaths": 1 } },
-    { "folder": "forest", "position": { "x": 14, "y": 3 }, "requires": { "wreaths": 2 } }
-  ]
+    {
+      "folder": "shore",
+      "position": {
+        "x": 5,
+        "y": 7
+      }
+    },
+    {
+      "folder": "stone",
+      "position": {
+        "x": 9,
+        "y": 19
+      },
+      "requires": {
+        "wreaths": 1
+      }
+    },
+    {
+      "folder": "forest",
+      "position": {
+        "x": 5,
+        "y": 31
+      },
+      "requires": {
+        "wreaths": 2
+      }
+    }
+  ],
+  "map": {
+    "width": 14,
+    "seed": 1
+  }
 }

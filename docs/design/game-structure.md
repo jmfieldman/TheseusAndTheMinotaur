@@ -207,9 +207,18 @@ it as the camera zooms in. Motion stays on top of the images:
   header with the biome's name and stars. Each level has a marker: its
   name, a white or gold star, or a lock and dimming; the next level to
   play is outlined in gold. Tap an open level to play it.
-- **Crete map**: for now a scrolling column of biome cards (name,
-  solved count, white and gold wreaths, "N more wreaths" when locked).
-  The voxel island comes later. Crete ↔ biome map crossfades.
+- **Crete map** (2026-11-28, `CreteMapBuilder`): a voxel island in the
+  sea, scrolling like a biome map. Each biome in `campaign.json` is a
+  `position` (the center of its podium, tiles; earlier biomes higher);
+  the optional `map` block sets `width`, `height`, `seed`. The island runs
+  along the chain of biomes with a ragged coast (sand, grass, rock, olive
+  trees), a sandy road joins each biome to the next, and at each biome a
+  disc of that biome's own terrain, lamps and props surrounds a small
+  checkered podium in its colors. Markers over the podiums show the name,
+  levels solved (or a lock and the wreaths still needed) and both
+  wreaths. Saved in `<campaign>/map/` like a biome map (the podiums are
+  its "levels"); `theseus-level maps` builds it with the biome maps
+  (`--biome crete` for only it). Crete ↔ biome map crossfades.
 - **Navigation**: title → Crete → biome map → level, rebuilt from the
   saved location on Continue and on the iOS 48-hour resume. Each screen
   saves its location as it appears.
@@ -229,8 +238,8 @@ it as the camera zooms in. Motion stays on top of the images:
   scrolling) appear once the chunks on screen are drawn.
 - **Controllers**: gamepads already have dedicated buttons (A waits, B
   undoes, Y restarts), as decided.
-- **Not yet**: the tvOS app and its cursor and Play/Pause menu, the voxel
-  Crete island, captured images for large maps.
+- **Not yet**: the tvOS app and its cursor and Play/Pause menu, captured
+  images for large maps.
 
 ### Validation
 

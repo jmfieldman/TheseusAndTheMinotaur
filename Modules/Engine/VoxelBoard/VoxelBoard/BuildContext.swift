@@ -186,6 +186,17 @@ public final class BuildContext {
         placeDoorsAndLamps()
     }
 
+    /// Map: makes a bare rectangle of voxels (no level) the "plinth" that
+    /// lamps and decorations gather around: the Crete map's biome podiums.
+    func focus(x0: Int, z0: Int, x1: Int, z1: Int) {
+        px0 = x0
+        px1 = x1
+        pz0 = z0
+        pz1 = z1
+        doors = []
+        lampSpots = [(px0 - 9, pz0 - 9), (px1 + 3, pz0 - 9), (px0 - 9, pz1 + 3), (px1 + 3, pz1 + 3)].map { ($0.0 + 3, $0.1 + 3) }
+    }
+
     private func placeDoorsAndLamps() {
         doors = []
         for spot in plan.doors {

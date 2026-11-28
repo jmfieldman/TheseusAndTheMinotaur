@@ -56,6 +56,7 @@ struct OverworldModelTests {
         #expect(cards.map(\.id) == ["shore", "stone", "forest"])
         #expect(cards.map(\.isOpen) == [true, false, false])
         #expect(cards.map(\.wreathsNeeded) == [0, 1, 2])
+        #expect(cards.map(\.x) == [4, 8, 4])
     }
 
     @Test func theSavedTestMapsAreCurrent() throws {
@@ -63,6 +64,7 @@ struct OverworldModelTests {
         for biome in campaign.biomes {
             #expect(CampaignMapsHelper.isCurrent(campaign, biome), "run bin/theseus-level maps Campaigns/test")
         }
+        #expect(CampaignMaps.currentCreteHeader(campaign) != nil, "run bin/theseus-level maps Campaigns/test")
     }
 }
 

@@ -29,7 +29,7 @@ enum Maps {
             lines.append("warning: \(issue.message)")
         }
         let only = Set(arguments.values("biome"))
-        if let unknown = only.first(where: { campaign.biome($0) == nil }) {
+        if let unknown = only.first(where: { campaign.biome($0) == nil && $0 != CampaignMaps.creteID }) {
             throw .usage("No biome “\(unknown)” in \(campaign.slug)")
         }
 
@@ -46,12 +46,13 @@ enum Maps {
         if let preview = arguments.value("preview") {
             let directory = URL(fileURLWithPath: preview, relativeTo: currentDirectory).standardizedFileURL
             for (id, _) in report {
-                guard let biome = campaign.biome(id), let biomeFolder = campaign.folder(of: biome) else {
+                let mapFolder: URL? = id == CampaignMaps.creteID ? campaign.creteFolder : campaign.biome(id).flatMap { campaign.folder(of: $0) }.map(VoxelMapFile.folder(in:))
+                guard let mapFolder else {
                     continue
                 }
 
                 do {
-                    let map = try VoxelMapFile.read(in: VoxelMapFile.folder(in: biomeFolder))
+                    let map = try VoxelMapFile.read(in: mapFolder)
                     let url = directory.appendingPathComponent("\(campaign.slug)-\(id).png")
                     try writePreview(map, to: url)
                     lines.append("preview: \(url.path)")

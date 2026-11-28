@@ -125,7 +125,7 @@ public struct MapBoardBuilder: Sendable {
 
         let levels = layout.entries.map { MapLevel(id: $0.level.id, x: $0.x, y: $0.y, width: $0.level.width, height: $0.level.height) }
         let fingerprint = Self.contentHash(layout, biome: biome)
-        let chunks = chunk(ctx.vol, pieces: pieces, effects: effects, lights: ctx.lights, layout: layout, biome: biome, seed: seed, fingerprint: fingerprint)
+        let chunks = Self.chunk(ctx.vol, pieces: pieces, effects: effects, lights: ctx.lights, id: layout.id, width: layout.width, height: layout.height, biomeID: biome.id, atmosphere: biome.atmosphere, seed: seed, fingerprint: fingerprint, version: Self.combinedVersion)
         return VoxelMap(id: layout.id, fingerprint: fingerprint, generatorVersion: Self.combinedVersion, biomeID: biome.id, width: layout.width, height: layout.height, atmosphere: biome.atmosphere, levels: levels, chunks: chunks)
     }
 
@@ -255,7 +255,9 @@ public struct MapBoardBuilder: Sendable {
 
     // MARK: Chunks
 
-    private func chunk(_ volume: VoxelVolume, pieces: [VoxelPiece], effects: [AmbientEffect], lights: [VoxelLight], layout: MapLayout, biome: any Biome, seed: Int, fingerprint: UInt64) -> [VoxelBoard] {
+    /// Splits a map volume into chunks of ``chunkTiles`` rows, each with the
+    /// pieces, effects and nearby lights that belong to it.
+    static func chunk(_ volume: VoxelVolume, pieces: [VoxelPiece], effects: [AmbientEffect], lights: [VoxelLight], id: String, width: Int, height: Int, biomeID: String, atmosphere: Atmosphere, seed: Int, fingerprint: UInt64, version: Int) -> [VoxelBoard] {
         let depth = Self.chunkTiles * VoxelScale.tile
         var chunks: [VoxelBoard] = []
         var z0 = 0
@@ -294,15 +296,15 @@ public struct MapBoardBuilder: Sendable {
             let chunkLights = near.enumerated().sorted { ($0.element.intensity, -$0.offset) > ($1.element.intensity, -$1.offset) }.prefix(10).map(\.element)
 
             chunks.append(VoxelBoard(
-                levelID: "\(layout.id)#\(chunks.count)",
+                levelID: "\(id)#\(chunks.count)",
                 levelFingerprint: fingerprint,
-                generatorVersion: Self.combinedVersion,
-                biomeID: biome.id,
+                generatorVersion: version,
+                biomeID: biomeID,
                 seed: seed,
-                width: layout.width,
-                height: layout.height,
+                width: width,
+                height: height,
                 boardOrigin: .zero,
-                atmosphere: biome.atmosphere,
+                atmosphere: atmosphere,
                 volume: slice.cropped() ?? slice,
                 pieces: chunkPieces,
                 lights: chunkLights,

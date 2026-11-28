@@ -51,9 +51,10 @@ public enum LevelTool {
                                       print the generator configuration (defaults
                                       plus overrides): the keys generate accepts
       maps CAMPAIGN [--biome ID]... [--force] [--preview DIR]
-                                      build the campaign's biome maps that are missing
-                                      or stale (--force: all), saved in <biome>/map/;
-                                      --preview writes a top-down PNG of each
+                                      build the campaign's Crete map (--biome crete) and
+                                      biome maps that are missing or stale (--force:
+                                      all), saved in map/ and <biome>/map/; --preview
+                                      writes a top-down PNG of each
       help [edit]
     """
 
