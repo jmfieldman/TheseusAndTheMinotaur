@@ -35,6 +35,8 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
     // MARK: State
 
     private let selectedID = MutableProperty<String?>(nil)
+    /// The library folder the draft saves into.
+    private let draftFolder = MutableProperty("")
     private let draft: MutableProperty<Level>
     /// The level as last loaded or saved; `nil` for a level not yet saved.
     private let savedLevel = MutableProperty<Level?>(nil)
@@ -53,6 +55,8 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
 
     public private(set) lazy var viewModel = LevelWorkspaceViewModel(
         entries: library.levels,
+        folders: library.folders,
+        draftFolder: Property(mirroring: draftFolder),
         selectedID: Property(mirroring: selectedID),
         isDirty: Property(tracking: { [draft, savedLevel] in
             draft.value != savedLevel.value
@@ -89,6 +93,9 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
         deleteTask: .weak(self) { `self` in await self.deleteCurrent() },
         renameTask: .weak(self) { `self`, name in self.editDraft { $0.name = name } },
         changeIDTask: .weak(self) { `self`, id in self.changeID(id) },
+        newLevelInFolderTask: .weak(self) { `self`, folder in await self.newLevel(in: folder) },
+        moveLevelTask: .weak(self) { `self`, move in self.moveLevel(move) },
+        createFolderTask: .weak(self) { `self`, name in self.createFolder(name) },
         toolTask: .weak(self) { `self`, tool in
             self.tool.value = tool
             self.mechanismSelection.value = nil
@@ -140,11 +147,17 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
         }
     }
 
+    /// A new level in the current level's folder.
     private func newLevel() async {
+        await newLevel(in: draftFolder.value)
+    }
+
+    private func newLevel(in folder: String) async {
         guard await confirmDiscardIfNeeded() else {
             return
         }
 
+        draftFolder.value = folder
         selectedID.value = nil
         savedLevel.value = nil
         setDraft(LevelEditing.newLevel(id: library.makeNewLevelID()))
@@ -165,11 +178,11 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
         var level = draft.value
         level.solverSummary = analysis.value.summary
         do {
-            try library.save(level)
+            try library.save(level, inFolder: draftFolder.value)
             draft.value = level
             savedLevel.value = level
             selectedID.value = level.id
-            show(.info, "Saved \(level.id).")
+            show(.info, draftFolder.value.isEmpty ? "Saved \(level.id)." : "Saved \(level.id) in \(draftFolder.value).")
         } catch {
             show(.error, error.message)
         }
@@ -223,7 +236,36 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
         editDraft { $0.id = id }
     }
 
+    private func moveLevel(_ move: LevelMove) {
+        do {
+            try library.move(id: move.id, toFolder: move.folder)
+        } catch {
+            show(.error, error.message)
+            return
+        }
+        if move.id == selectedID.value {
+            draftFolder.value = move.folder
+        }
+        show(.info, move.folder.isEmpty ? "Moved \(move.id) to the top level." : "Moved \(move.id) to \(move.folder).")
+    }
+
+    private func createFolder(_ name: String) {
+        let folder = name.trimmingCharacters(in: .whitespaces)
+        guard !library.folders.value.contains(folder) else {
+            show(.error, "There's already a folder named \(folder).")
+            return
+        }
+
+        do {
+            try library.createFolder(folder)
+            show(.info, "Created folder \(folder).")
+        } catch {
+            show(.error, error.message)
+        }
+    }
+
     private func load(_ level: Level) {
+        draftFolder.value = library.folder(of: level.id) ?? ""
         selectedID.value = level.id
         savedLevel.value = level
         setDraft(level)

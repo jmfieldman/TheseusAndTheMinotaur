@@ -8,9 +8,15 @@ import LevelLibraryManager
 import SFSafeSymbols
 import SwiftUI
 
-/// The level library: every saved level, plus the unsaved draft.
+/// The level library: every saved level, plus the unsaved draft. Levels in
+/// subfolders of `Levels/` sit under collapsible folder headers.
 struct LibrarySidebar: View {
     let viewModel: LevelWorkspaceViewModel
+
+    /// Collapsed folder paths, newline-separated (kept between launches).
+    @AppStorage("library.collapsedFolders") private var collapsedStorage = ""
+    @State private var isNamingFolder = false
+    @State private var newFolderName = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -21,10 +27,21 @@ struct LibrarySidebar: View {
                     if !viewModel.isSavedInLibrary.value {
                         draftRow
                     }
-                    ForEach(viewModel.entries.value) { entry in
+                    ForEach(entries(in: "")) { entry in
                         row(entry)
                     }
-                    if viewModel.entries.value.isEmpty {
+                    ForEach(viewModel.folders.value, id: \.self) { folder in
+                        if isVisible(folder) {
+                            folderHeader(folder)
+                            if !isCollapsed(folder) {
+                                ForEach(entries(in: folder)) { entry in
+                                    row(entry)
+                                        .padding(.leading, indent(folder) + .m)
+                                }
+                            }
+                        }
+                    }
+                    if viewModel.entries.value.isEmpty, viewModel.folders.value.isEmpty {
                         Text("No saved levels yet. Design one and press Save.")
                             .textStyle(.callout)
                             .padding(.m)
@@ -34,6 +51,15 @@ struct LibrarySidebar: View {
             }
         }
         .background(DesignTokens.panelBackground)
+        .alert("New Folder", isPresented: $isNamingFolder) {
+            TextField("Name", text: $newFolderName)
+            Button("Create") {
+                viewModel.createFolderTask.fire(newFolderName)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("A subfolder of Levels/, for a biome or any other grouping. Use / for a folder inside another.")
+        }
     }
 
     private var header: some View {
@@ -44,6 +70,20 @@ struct LibrarySidebar: View {
                     Text("Level Editor").textStyle(.label)
                 }
                 Spacer()
+                Button {
+                    newFolderName = ""
+                    isNamingFolder = true
+                } label: {
+                    Image(systemSymbol: .folderBadgePlus)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(DesignTokens.secondaryText)
+                        .frame(width: ControlHeight.compact, height: ControlHeight.compact)
+                        .background(DesignTokens.raisedBackground, in: .rect(cornerRadius: Radius.control))
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help("New folder")
+                .accessibilityLabel("New folder")
             }
             HStack(spacing: .xs) {
                 ToolButton("New", symbol: .plus) {
@@ -62,9 +102,10 @@ struct LibrarySidebar: View {
 
     private var draftRow: some View {
         let draft = viewModel.draft.value
+        let folder = viewModel.draftFolder.value
         return LibraryRow(
             title: draft.name.isEmpty ? draft.id : draft.name,
-            subtitle: "Unsaved · \(draft.id)",
+            subtitle: folder.isEmpty ? "Unsaved · \(draft.id)" : "Unsaved · \(folder)/\(draft.id)",
             size: "\(draft.width)×\(draft.height)",
             moves: viewModel.analysis.value.summary?.moveCount,
             interest: viewModel.analysis.value.summary?.interest,
@@ -91,6 +132,99 @@ struct LibrarySidebar: View {
             )
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            Menu("Move To") {
+                if !entry.folder.isEmpty {
+                    Button("Top Level") {
+                        viewModel.moveLevelTask.fire(LevelMove(id: entry.id, folder: ""))
+                    }
+                }
+                ForEach(viewModel.folders.value.filter { $0 != entry.folder }, id: \.self) { folder in
+                    Button(folder) {
+                        viewModel.moveLevelTask.fire(LevelMove(id: entry.id, folder: folder))
+                    }
+                }
+            }
+            .disabled(viewModel.folders.value.isEmpty)
+        }
+    }
+
+    // MARK: Folders
+
+    private func folderHeader(_ folder: String) -> some View {
+        let collapsed = isCollapsed(folder)
+        let count = entries(in: folder).count
+        return Button {
+            withAnimation(.snappy(duration: 0.2)) {
+                setCollapsed(folder, !collapsed)
+            }
+        } label: {
+            HStack(spacing: .s) {
+                Image(systemSymbol: .chevronRight)
+                    .font(TextStyle.caption.font.weight(.semibold))
+                    .foregroundStyle(DesignTokens.secondaryText)
+                    .rotationEffect(.degrees(collapsed ? 0 : 90))
+                    .frame(width: 12)
+                Image(systemSymbol: collapsed ? .folderFill : .folder)
+                    .font(TextStyle.callout.font)
+                    .foregroundStyle(DesignTokens.accent)
+                Text(name(of: folder)).textStyle(.heading).lineLimit(1)
+                Spacer(minLength: .xs)
+                Text("\(count)").textStyle(.caption)
+            }
+            .padding(.horizontal, .m)
+            .padding(.vertical, .s)
+            .padding(.leading, indent(folder))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("New Level Here") {
+                viewModel.newLevelInFolderTask.fire(folder)
+            }
+        }
+    }
+
+    private func entries(in folder: String) -> [LevelEntry] {
+        viewModel.entries.value.filter { $0.folder == folder }
+    }
+
+    private var collapsed: Set<String> {
+        Set(collapsedStorage.split(separator: "\n").map(String.init))
+    }
+
+    private func isCollapsed(_ folder: String) -> Bool {
+        collapsed.contains(folder)
+    }
+
+    private func setCollapsed(_ folder: String, _ isCollapsed: Bool) {
+        var folders = collapsed
+        if isCollapsed {
+            folders.insert(folder)
+        } else {
+            folders.remove(folder)
+        }
+        collapsedStorage = folders.sorted().joined(separator: "\n")
+    }
+
+    /// A nested folder shows only while every folder above it is open.
+    private func isVisible(_ folder: String) -> Bool {
+        var path = folder
+        while let slash = path.lastIndex(of: "/") {
+            path = String(path[..<slash])
+            if isCollapsed(path) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private func name(of folder: String) -> String {
+        folder.split(separator: "/").last.map(String.init) ?? folder
+    }
+
+    private func indent(_ folder: String) -> CGFloat {
+        CGFloat(folder.count { $0 == "/" }) * 16
     }
 }
 

@@ -196,3 +196,21 @@ private extension EdgeGrid {
         return copy
     }
 }
+
+struct LevelDirectoryTests {
+    @Test func scansSubfoldersInOrder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("level-directory-\(ProcessInfo.processInfo.globallyUniqueString)", isDirectory: true)
+        let manager = FileManager.default
+        for folder in ["forest", "caves/deep", "empty", ".hidden"] {
+            try manager.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        for path in ["b.json", "a.json", "forest/c.json", "caves/deep/d.json", ".hidden/e.json", "notes.txt"] {
+            try Data("{}".utf8).write(to: root.appendingPathComponent(path))
+        }
+        let listing = LevelDirectory(root: root).scan()
+        #expect(listing.files.map(\.name) == ["a", "b", "d", "c"])
+        #expect(listing.files.map(\.folder) == ["", "", "caves/deep", "forest"])
+        #expect(listing.folders == ["caves", "caves/deep", "empty", "forest"])
+        #expect(LevelDirectory(root: root).levelURL(id: "x", folder: "caves/deep").path.hasSuffix("caves/deep/x.json"))
+    }
+}

@@ -1,0 +1,13 @@
+#!/bin/zsh
+# theseus-level: the command-line level tool (docs/engineering/level-tool.md).
+# Builds the tool (release, incremental) and runs it with the given arguments.
+# Run `bin/theseus-level help` for the commands.
+root="${0:A:h:h}"
+package="$root/Tools/LevelTool"
+if ! swift build -c release --package-path "$package" -q > /tmp/theseus-level-build.$$.log 2>&1; then
+    cat /tmp/theseus-level-build.$$.log >&2
+    rm -f /tmp/theseus-level-build.$$.log
+    exit 1
+fi
+rm -f /tmp/theseus-level-build.$$.log
+exec "$package/.build/release/theseus-level" "$@"

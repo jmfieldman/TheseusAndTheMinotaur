@@ -54,7 +54,8 @@ architecture changes.
 | `docs/` | research wiki (above); `docs/engineering/` is the code guide |
 | `Modules/` | the Swift package: engine, foundation, managers, UI |
 | `Apps/LevelEditor/` | thin app shell for the Mac Catalyst level editor |
-| `Levels/` | level JSON files, read and written by the editor |
+| `Levels/` | level JSON files (optionally in subfolders, e.g. by biome), read and written by the editor and `theseus-level` |
+| `Tools/LevelTool/` | the `theseus-level` command-line level tool (run `bin/theseus-level help`; see `docs/engineering/level-tool.md`) |
 | `research/` | throwaway experiments and benchmarks |
 | `SDL/` | **Abandoned** C11/SDL3/OpenGL voxel prototype, kept as reference. It has its own `SDL/CLAUDE.md` and design docs in `SDL/design/`. Don't extend it; port from it. Its git history is under the old root paths (moved in `03a872f`). |
 

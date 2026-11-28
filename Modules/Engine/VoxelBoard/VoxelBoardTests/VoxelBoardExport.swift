@@ -9,7 +9,7 @@ import Testing
 import VoxelBoard
 
 /// `make voxels`: saves a `<id>.voxels` board next to every level JSON in
-/// `THESEUS_VOXEL_EXPORT` (the repo's `Levels/`), so each level looks the
+/// `THESEUS_VOXEL_EXPORT` (the repo's `Levels/`, subfolders included), so each level looks the
 /// same for everyone. Current boards are left alone; a stale one is rebuilt
 /// in the biome it was saved with. Skipped in normal test runs.
 struct VoxelBoardExport {
@@ -18,15 +18,15 @@ struct VoxelBoardExport {
     @Test(.enabled(if: folder != nil))
     func exportBoardsForEveryLevel() throws {
         let folder = try #require(Self.folder)
-        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-        for file in files where file.pathExtension == LevelCoding.fileExtension {
-            let level = try LevelCoding.decode(Data(contentsOf: file))
-            let target = VoxelBoardFile.url(for: level.id, in: folder)
+        for file in LevelDirectory(root: folder).scan().files {
+            let level = try LevelCoding.decode(Data(contentsOf: file.url))
+            let directory = file.url.deletingLastPathComponent()
+            let target = VoxelBoardFile.url(for: level.id, in: directory)
             if let data = try? Data(contentsOf: target), let saved = try? VoxelBoardFile.decode(data), VoxelBoardFile.isCurrent(saved, for: level) {
                 continue
             }
 
-            let board = VoxelBoardFile.loadOrBuild(level, folder: folder)
+            let board = VoxelBoardFile.loadOrBuild(level, folder: directory)
             try VoxelBoardFile.encode(board).write(to: target, options: .atomic)
         }
     }

@@ -7,7 +7,7 @@ let package = Package(
     name: "Modules",
     defaultLocalization: "en-US",
     platforms: [
-        .iOS(.v26), .tvOS(.v26), .macCatalyst(.v26),
+        .iOS(.v26), .tvOS(.v26), .macCatalyst(.v26), .macOS(.v26),
     ],
     products: [
         .library(name: "AppEnvironment", targets: ["AppEnvironment"]),
@@ -33,6 +33,7 @@ let package = Package(
         .library(name: "LevelPlayUIImpl", targets: ["LevelPlayUIImpl"]),
         .library(name: "LevelPlayUI", targets: ["LevelPlayUI"]),
         .library(name: "LevelSolver", targets: ["LevelSolver"]),
+        .library(name: "LevelTool", targets: ["LevelTool"]),
         .library(name: "Logging", targets: ["Logging"]),
         .library(name: "VoxelBoard", targets: ["VoxelBoard"]),
     ],
@@ -474,6 +475,30 @@ let package = Package(
                 "LevelSolver",
             ],
             path: "Engine/LevelSolver/LevelSolverTests",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "LevelTool",
+            dependencies: [
+                "GameRules",
+                "LevelGenerator",
+                "LevelModel",
+                "LevelSolver",
+            ],
+            path: "Engine/LevelTool/LevelTool",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .testTarget(
+            name: "LevelToolTests",
+            dependencies: [
+                "LevelModel",
+                "LevelTool",
+            ],
+            path: "Engine/LevelTool/LevelToolTests",
             exclude: [
             ],
             swiftSettings: [.treatAllWarnings(as: .error)],

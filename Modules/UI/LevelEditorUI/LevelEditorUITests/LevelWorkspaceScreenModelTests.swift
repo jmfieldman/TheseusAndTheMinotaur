@@ -196,6 +196,27 @@ struct LevelWorkspaceScreenModelTests {
         #expect(viewModel.isDirty.value)
     }
 
+    @Test func foldersCreateMoveAndSaveInPlace() async throws {
+        try await viewModel.createFolderTask.run("forest")
+        await settle()
+        #expect(viewModel.folders.value == ["forest"])
+        try await viewModel.moveLevelTask.run(LevelMove(id: "level-0001", folder: "forest"))
+        await settle()
+        #expect(viewModel.draftFolder.value == "forest")
+        #expect(library.folder(of: "level-0001") == "forest")
+        // A new level starts in the current level's folder and saves there.
+        try await viewModel.newLevelTask.run()
+        await settle()
+        #expect(viewModel.draftFolder.value == "forest")
+        try await viewModel.saveTask.run()
+        await settle()
+        #expect(library.folder(of: viewModel.draft.value.id) == "forest")
+        // New Level Here picks the folder.
+        try await viewModel.newLevelInFolderTask.run("")
+        await settle()
+        #expect(viewModel.draftFolder.value == "")
+    }
+
     @Test func invalidIDsAreRejected() async throws {
         try await viewModel.changeIDTask.run("Not Valid")
         await settle()

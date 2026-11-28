@@ -45,7 +45,7 @@ package:
 		--regen-imports \
 		--warnings-as-errors \
 		--root-path Modules \
-		--platforms ".iOS(.v26), .tvOS(.v26), .macCatalyst(.v26)" \
+		--platforms ".iOS(.v26), .tvOS(.v26), .macCatalyst(.v26), .macOS(.v26)" \
 		--swift-tools-version 6.2 \
 		--dependency-output-path local \
 		--verbose

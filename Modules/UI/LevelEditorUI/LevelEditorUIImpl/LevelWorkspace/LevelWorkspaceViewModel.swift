@@ -55,11 +55,27 @@ public struct BoardSize: Equatable, Sendable {
     }
 }
 
+/// A request to move a saved level to another library folder.
+public struct LevelMove: Equatable, Sendable {
+    public let id: String
+    /// `""` is the top level.
+    public let folder: String
+
+    public init(id: String, folder: String) {
+        self.id = id
+        self.folder = folder
+    }
+}
+
 /// What the workspace view reads, and what it can ask for.
 @Observable @MainActor
 public final class LevelWorkspaceViewModel {
-    // Library
+    /// Library
     public let entries: Property<[LevelEntry]>
+    /// The library's subfolders (`/`-separated paths), including empty ones.
+    public let folders: Property<[String]>
+    /// The folder the draft is saved in (`""` is the top level).
+    public let draftFolder: Property<String>
     public let selectedID: Property<String?>
     public let isDirty: Property<Bool>
     public let isSavedInLibrary: Property<Bool>
@@ -98,6 +114,10 @@ public final class LevelWorkspaceViewModel {
     public let deleteTask: SerialTask<Void, Void>
     public let renameTask: SerialTask<String, Void>
     public let changeIDTask: SerialTask<String, Void>
+    /// Starts a new level that will be saved in the given folder.
+    public let newLevelInFolderTask: SerialTask<String, Void>
+    public let moveLevelTask: SerialTask<LevelMove, Void>
+    public let createFolderTask: SerialTask<String, Void>
 
     // Design intents
     public let toolTask: SerialTask<EditTool, Void>
@@ -130,6 +150,8 @@ public final class LevelWorkspaceViewModel {
 
     public init(
         entries: Property<[LevelEntry]> = .constant([]),
+        folders: Property<[String]> = .constant([]),
+        draftFolder: Property<String> = .constant(""),
         selectedID: Property<String?> = .constant(nil),
         isDirty: Property<Bool> = .constant(false),
         isSavedInLibrary: Property<Bool> = .constant(false),
@@ -154,6 +176,9 @@ public final class LevelWorkspaceViewModel {
         deleteTask: SerialTask<Void, Void> = SerialTask {},
         renameTask: SerialTask<String, Void> = SerialTask { _ in },
         changeIDTask: SerialTask<String, Void> = SerialTask { _ in },
+        newLevelInFolderTask: SerialTask<String, Void> = SerialTask { _ in },
+        moveLevelTask: SerialTask<LevelMove, Void> = SerialTask { _ in },
+        createFolderTask: SerialTask<String, Void> = SerialTask { _ in },
         toolTask: SerialTask<EditTool, Void> = SerialTask { _ in },
         tapTask: SerialTask<BoardHit, Void> = SerialTask { _ in },
         paintTask: SerialTask<PaintStroke, Void> = SerialTask { _ in },
@@ -178,6 +203,8 @@ public final class LevelWorkspaceViewModel {
         dismissBannerTask: SerialTask<Void, Void> = SerialTask {},
     ) {
         self.entries = entries
+        self.folders = folders
+        self.draftFolder = draftFolder
         self.selectedID = selectedID
         self.isDirty = isDirty
         self.isSavedInLibrary = isSavedInLibrary
@@ -202,6 +229,9 @@ public final class LevelWorkspaceViewModel {
         self.deleteTask = deleteTask
         self.renameTask = renameTask
         self.changeIDTask = changeIDTask
+        self.newLevelInFolderTask = newLevelInFolderTask
+        self.moveLevelTask = moveLevelTask
+        self.createFolderTask = createFolderTask
         self.toolTask = toolTask
         self.tapTask = tapTask
         self.paintTask = paintTask

@@ -48,9 +48,18 @@ public final class LevelPlayScreenModel: HostingScreenModel {
     private var buffer = InputBuffer()
     private var token = 0
 
+    /// Each level's directory (its voxel board sits next to it), plus the
+    /// library root under `""`. The game's library is read-only, so a
+    /// snapshot is enough.
+    private var levelFolders: [String: URL] {
+        var folders = [String: URL](uniqueKeysWithValues: library.levels.value.map { ($0.id, library.directory(ofFolder: $0.folder)) })
+        folders[""] = library.directory
+        return folders
+    }
+
     /// The level's saved voxel board. Debug: `THESEUS_BIOME=<id>` previews
     /// the level in another biome, built on the spot.
-    nonisolated static func board(for level: Level, folder: URL) -> VoxelBoard {
+    nonisolated static func board(for level: Level, folder: URL?) -> VoxelBoard {
         #if DEBUG
         if let id = ProcessInfo.processInfo.environment["THESEUS_BIOME"], let biome = BiomeCatalog.biome(id: id) {
             return VoxelBoardBuilder().build(level, biome: biome)
@@ -68,7 +77,7 @@ public final class LevelPlayScreenModel: HostingScreenModel {
         playbackSpeed: Property(mirroring: playbackSpeed),
         hud: Property(mirroring: hud),
         loadError: Property(mirroring: loadError),
-        boardSource: { [directory = library.directory] level in Self.board(for: level, folder: directory) },
+        boardSource: { [folders = levelFolders] level in Self.board(for: level, folder: folders[level.id] ?? folders[""]) },
         actionTask: .weak(self) { `self`, action in self.submit(action) },
         cueFinishedTask: .weak(self) { `self`, token in self.cueFinished(token) },
     )

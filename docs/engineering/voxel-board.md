@@ -42,7 +42,8 @@ Level (JSON) ──► BoardPlan ──► build passes + Biome hooks ──► 
 4. The result, **`VoxelBoard`**, is the static volume plus **pieces**
    (small volumes that move), **lights**, and **ambient effects**. It's
    deterministic: same level, biome and `generatorVersion`, same board.
-5. **`VoxelBoardFile`** saves it as `Levels/<id>.voxels` (a JSON header plus
+5. **`VoxelBoardFile`** saves it as `<id>.voxels` beside the level's JSON
+   (in `Levels/` or one of its subfolders; [[level-tool#Level folders]]) (a JSON header plus
    run-length voxels, LZFSE-compressed; ~900 KB for an 8×8 level with the full-screen margins). A board
    is **current** when its level fingerprint (gameplay content only) and
    generator version match; `loadOrBuild` uses a current file, else rebuilds
