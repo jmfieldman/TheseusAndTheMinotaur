@@ -15,6 +15,17 @@ public enum EditTool: String, CaseIterable, Sendable {
     case spikes
     case plates
     case medusa
+    case pit
+    case crumbling
+    case ice
+    case conveyor
+    case teleporter
+    case toggle
+    case gate
+    case groove
+    case turnstile
+    case rotor
+    case movingFloor
     case entrance
     case exit
     case minotaur
@@ -26,6 +37,17 @@ public enum EditTool: String, CaseIterable, Sendable {
         case .spikes: "Spikes"
         case .plates: "Plates"
         case .medusa: "Medusa"
+        case .pit: "Pit"
+        case .crumbling: "Crumbling"
+        case .ice: "Ice"
+        case .conveyor: "Conveyor"
+        case .teleporter: "Teleporter"
+        case .toggle: "Toggle plate"
+        case .gate: "Gate"
+        case .groove: "Groove box"
+        case .turnstile: "Turnstile"
+        case .rotor: "Auto-turnstile"
+        case .movingFloor: "Moving floor"
         case .entrance: "Entrance"
         case .exit: "Exit"
         case .minotaur: "Minotaur"
@@ -39,6 +61,17 @@ public enum EditTool: String, CaseIterable, Sendable {
         case .spikes: "Click a tile to add or remove a spike trap."
         case .plates: "Click a tile to place a weight plate (or select one); click the selected plate to remove it. With a plate selected, click interior edges to link or unlink them: a wall becomes a door that opens while the plate is down, an opening a gate that closes."
         case .medusa: "Click near a wall, inside the tile it should watch, to hang a Medusa face there (or remove it). Theseus is turned to stone if he steps toward a face that sees him; the Minotaur's body blocks her gaze."
+        case .pit: "Click a tile to dig or fill a pit. Nobody can walk into a pit."
+        case .crumbling: "Click a tile to add or remove a crumbling floor. It falls into the chasm when Theseus leaves it; waiting on it drops him in. The Minotaur walks on it safely."
+        case .ice: "Click a tile to add or remove ice. Theseus slides across ice until he reaches plain floor or hits something."
+        case .conveyor: "Click a tile to add a conveyor, click again to turn it (east → south → west → north → off). It pushes whoever stands on it one tile each turn."
+        case .teleporter: "Click two tiles to link a teleporter pair; click a teleporter to remove its pair. Both actors teleport."
+        case .toggle: "Click a tile for plate A of a new group (selected); click again elsewhere for its plate B. With a group selected, click interior edges: first A flips the edge, then A keeps it and B flips it, then unlinked. Click the selected group's plate to remove it."
+        case .gate: "Click an interior edge to add or remove a locking gate: open until anyone walks through, then locked for good."
+        case .groove: "Click a tile, then another in the same row or column, to lay a groove with its box on the first tile. Click a groove tile to move the box there, or the box to remove the groove."
+        case .turnstile: "Click a grid corner to add or remove a turnstile; click the edges around it to add or remove its arms. Theseus pushes an arm round 90° and walks through behind it."
+        case .rotor: "Click a grid corner to add an auto-turnstile (clockwise), again for anticlockwise, again to remove. The 2×2 block and its walls turn every turn, carrying actors."
+        case .movingFloor: "Click tiles one after another to lay a moving floor's path over pits (each becomes a pit). Click the last tile to take it back; click the first tile to close a loop. With a floor selected, click a tile on its path to add or remove another floor starting there."
         case .entrance: "Click a boundary edge to place Theseus's entrance door."
         case .exit: "Click a boundary edge to place the exit door."
         case .minotaur: "Click a tile to place the Minotaur's start."
@@ -64,6 +97,9 @@ public enum LevelEditing {
             }
 
             let edge = Edge(tile: tile, side: side)
+            if let reason = mechanismOwner(of: edge, in: level) {
+                return .rejected(reason)
+            }
             return setWall(edge, !level.edges.hasWall(edge), in: level)
 
         case .locks:
@@ -136,6 +172,9 @@ public enum LevelEditing {
         case .plates:
             // Plate edits need the selection; see ``applyPlate(at:to:selected:)``.
             return applyPlate(at: hit, to: level, selected: nil).outcome
+
+        case .pit, .crumbling, .ice, .conveyor, .teleporter, .toggle, .gate, .groove, .turnstile, .rotor, .movingFloor:
+            return applyMechanism(tool, at: hit, to: level, selection: nil).outcome
 
         case .medusa:
             guard case let .edge(tile, side, _) = hit else {
@@ -240,13 +279,16 @@ public enum LevelEditing {
             var edited = level
             edited.features.setLink(edge, to: level.features.plate(linking: edge) == selected ? nil : selected)
             return (.changed(edited), selected)
+
+        case .corner:
+            return (.unchanged, selected)
         }
     }
 
     /// Sets every edge in a drag stroke to `present`.
     public static func paint(_ edges: [Edge], present: Bool, in level: Level) -> Outcome {
         var edited = level
-        for edge in edges where edited.edges.isInterior(edge) {
+        for edge in edges where edited.edges.isInterior(edge) && mechanismOwner(of: edge, in: level) == nil {
             edited = (try? setWall(edge, present, in: edited).level) ?? edited
         }
         return edited == level ? .unchanged : .changed(edited)
@@ -284,6 +326,9 @@ public enum LevelEditing {
 
         case let .tile(tile):
             return level.boundarySides(of: tile).first.map { Door(tile: tile, side: $0) }
+
+        case .corner:
+            return nil
         }
     }
 
@@ -362,6 +407,8 @@ public struct DraftAnalysis: Equatable, Sendable {
     public var winnableStates: Int
     public var totalStates: Int
     public var solveMilliseconds: Double
+    /// The solver gave up: too many states.
+    public var overflowed = false
 
     public static let empty = DraftAnalysis(summary: nil, theseusPath: [], minotaurPath: [], startOptions: [], winnableStates: 0, totalStates: 0, solveMilliseconds: 0)
 
@@ -383,15 +430,14 @@ public struct DraftAnalysis: Equatable, Sendable {
         let compiled = table.level
         var analysis = DraftAnalysis.empty
         analysis.totalStates = table.stateCount
+        analysis.overflowed = table.overflowed
         analysis.winnableStates = table.winnableStateCount
         analysis.solveMilliseconds = Double(elapsed.components.attoseconds) * 1E-15 + Double(elapsed.components.seconds) * 1000
         analysis.startOptions = Array(table.minotaurStartOptions().prefix(6))
         if let solution = table.startSolution {
             analysis.summary = solution.summary
-            analysis.theseusPath = [compiled.tile(at: Int(solution.start.theseus))] + solution.records.map { compiled.tile(at: Int($0.theseusTo)) }
-            analysis.minotaurPath = [compiled.tile(at: Int(solution.start.minotaur))] + solution.records.flatMap {
-                [compiled.tile(at: Int($0.minotaurAfterStep1)), compiled.tile(at: Int($0.minotaurAfterStep2))]
-            }
+            analysis.theseusPath = [compiled.tile(at: Int(solution.start.theseus))] + solution.records.flatMap { $0.theseusTiles.dropFirst().map { compiled.tile(at: Int($0)) } }
+            analysis.minotaurPath = [compiled.tile(at: Int(solution.start.minotaur))] + solution.records.flatMap { $0.minotaurTiles.dropFirst().map { compiled.tile(at: Int($0)) } }
         }
         return analysis
     }

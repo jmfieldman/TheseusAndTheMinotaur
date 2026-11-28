@@ -39,6 +39,9 @@ public struct CompiledLevel: Sendable, Equatable {
     public let entrance: Int
     public let exit: Int
     public let minotaurStart: Int
+    /// The newer mechanics, or `nil` when the level has none (then the
+    /// original fast rules and the dense solver apply).
+    public let mechanics: MechanicsTable?
 
     /// Compiles a level. The level should be valid (`Level.issues` empty);
     /// out-of-range doors or starts trap.
@@ -81,6 +84,7 @@ public struct CompiledLevel: Sendable, Equatable {
         self.entrance = Self.index(of: level.entrance.tile, width: level.width, height: level.height)
         self.exit = Self.index(of: level.exit.tile, width: level.width, height: level.height)
         self.minotaurStart = Self.index(of: level.minotaurStart, width: level.width, height: level.height)
+        self.mechanics = MechanicsTable.isNeeded(for: level) ? MechanicsTable(level) : nil
     }
 
     /// Builds a compiled level directly from wall masks (used by the
@@ -95,6 +99,7 @@ public struct CompiledLevel: Sendable, Equatable {
         entrance: Int,
         exit: Int,
         minotaurStart: Int,
+        mechanics: MechanicsTable? = nil,
     ) {
         precondition(wallMasks.count == width * height, "Mask count must match the board")
         self.width = width
@@ -115,6 +120,7 @@ public struct CompiledLevel: Sendable, Equatable {
         self.entrance = entrance
         self.exit = exit
         self.minotaurStart = minotaurStart
+        self.mechanics = mechanics
     }
 
     /// Precomputes ``gazeTargets`` for the walls at rest.
@@ -263,7 +269,12 @@ public struct CompiledLevel: Sendable, Equatable {
     /// The initial state: Theseus on the entrance, the Minotaur on its
     /// start, no spikes raised.
     public var initialState: GameState {
-        GameState(theseus: UInt8(entrance), minotaur: UInt8(minotaurStart))
+        initialState(minotaur: minotaurStart)
+    }
+
+    /// The initial state with the Minotaur starting on `minotaur`.
+    public func initialState(minotaur: Int) -> GameState {
+        GameState(theseus: UInt8(entrance), minotaur: UInt8(minotaur), mech: mechanics?.initialMech ?? 0)
     }
 }
 

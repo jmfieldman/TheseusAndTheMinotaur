@@ -105,6 +105,7 @@ public extension Level {
         case notes
         case edges
         case features
+        case mechanisms
         case entrance
         case exit
         case minotaurStart
@@ -126,6 +127,7 @@ public extension Level {
         } catch {
             throw DecodingError.dataCorruptedError(forKey: .features, in: container, debugDescription: "\(error)")
         }
+        features.mechanisms = try container.decodeIfPresent(Mechanisms.self, forKey: .mechanisms) ?? Mechanisms()
         self.entrance = try container.decode(Door.self, forKey: .entrance)
         self.exit = try container.decode(Door.self, forKey: .exit)
         self.minotaurStart = try container.decode(Tile.self, forKey: .minotaurStart)
@@ -142,6 +144,9 @@ public extension Level {
         try container.encode(notes, forKey: .notes)
         try container.encode(edges, forKey: .edges)
         try container.encode(features.records, forKey: .features)
+        if !features.mechanisms.isEmpty {
+            try container.encode(features.mechanisms, forKey: .mechanisms)
+        }
         try container.encode(entrance, forKey: .entrance)
         try container.encode(exit, forKey: .exit)
         try container.encode(minotaurStart, forKey: .minotaurStart)
@@ -186,6 +191,8 @@ public struct SolverSummary: Hashable, Codable, Sendable {
     public var gazeTurns: Int
     /// Medusa faces the best route never feels.
     public var unusedMedusas: Int
+    /// Newer mechanisms the best route never uses.
+    public var unusedMechanisms: Int
 
     public init(
         turnsToExit: Int,
@@ -203,6 +210,7 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         unusedPlates: Int = 0,
         gazeTurns: Int = 0,
         unusedMedusas: Int = 0,
+        unusedMechanisms: Int = 0,
     ) {
         self.turnsToExit = turnsToExit
         self.moveCount = turnsToExit + 1
@@ -220,6 +228,7 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         self.unusedPlates = unusedPlates
         self.gazeTurns = gazeTurns
         self.unusedMedusas = unusedMedusas
+        self.unusedMechanisms = unusedMechanisms
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -239,6 +248,7 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         case unusedPlates
         case gazeTurns
         case unusedMedusas
+        case unusedMechanisms
     }
 
     public init(from decoder: any Decoder) throws {
@@ -259,6 +269,7 @@ public struct SolverSummary: Hashable, Codable, Sendable {
         self.unusedPlates = try container.decodeIfPresent(Int.self, forKey: .unusedPlates) ?? 0
         self.gazeTurns = try container.decodeIfPresent(Int.self, forKey: .gazeTurns) ?? 0
         self.unusedMedusas = try container.decodeIfPresent(Int.self, forKey: .unusedMedusas) ?? 0
+        self.unusedMechanisms = try container.decodeIfPresent(Int.self, forKey: .unusedMechanisms) ?? 0
     }
 }
 

@@ -2,7 +2,7 @@
 title: Crumbling floor (weak floor / trip tile)
 tags: [feature]
 implemented: [levelgen-2020, adventure2025, sdl]
-status: rules agreed 2026-11-27
+status: rules agreed and implemented 2026-11-27
 aliases: [weak floor, trip tile, weak support]
 ---
 
@@ -39,5 +39,14 @@ adds an interesting timing dimension at the cost of a counter in the state.
 3. **The Minotaur walks on it freely** while it is still floor; he never
    breaks it.
 4. Budget: at most 6 per level ([[mechanic-ratings]]).
+
+## Implementation (2026-11-27)
+
+- **Model:** `TileFeatures.crumbling`; one bit of `GameState.mech` each.
+- **Rules:** collapses the moment Theseus leaves (event `crumbled`), so the
+  Minotaur can't follow; staying put (a wait, or pushing a turnstile) drops
+  him in: `GameStatus.fell`. The Minotaur walks on it freely.
+- **Generator:** within `featureLimits.crumbling` (default 0).
+- **Editor:** Crumbling tool; a cracked sandy tile, a hole once collapsed.
 
 Related: [[spike-trap]] · [[moving-platform]] · [[rule-variants]]

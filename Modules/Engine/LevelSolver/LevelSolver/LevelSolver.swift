@@ -19,8 +19,8 @@ import LevelModel
 ///    depend on where the Minotaur stands, so landings are computed per
 ///    state instead.
 /// 3. **Forward edges.** For each non-terminal state and each action, the
-///    successor state, or none if the action is blocked (wall or raised
-///    spike), suicidal (into the Minotaur, or waiting on a spike), captured,
+///    successor state, or none if the action is blocked (a wall), suicidal
+///    (into the Minotaur or raised spikes, or waiting on a spike), captured,
 ///    or a no-op. Built only from rules-engine primitives, so the solver
 ///    can't drift from the game (the tests replay every route through
 ///    `CompiledLevel.step` and cross-check every state against a naive
@@ -41,6 +41,10 @@ public enum LevelSolver {
     /// Solves `level` into `workspace`. Afterward the workspace answers
     /// queries about any state until the next solve.
     public static func solve(_ level: CompiledLevel, weights: InterestWeights = .standard, into workspace: SolverWorkspace) {
+        if level.mechanics != nil {
+            solveForward(level, weights: weights, into: workspace)
+            return
+        }
         let n = level.tileCount
         let plane = n * n
         workspace.prepare(for: level)
@@ -57,9 +61,6 @@ public enum LevelSolver {
         let best = workspace.best
         let choice = workspace.choice
         let inStart = workspace.inStart
-        let inCursor = workspace.inCursor
-        let preds = workspace.preds
-        let queue = workspace.queue
         let none = SolverWorkspace.noState
         let unreachable = SolverWorkspace.unreachable
 
@@ -112,8 +113,8 @@ public enum LevelSolver {
                         let landed = hasPlates && action < 4
                             ? level.theseusMove(from: theseus, directions[action], minotaur: minotaur) ?? -1
                             : Int(landing[theseus * 5 + action])
-                        // Blocked by a wall or the raised spike; walking into him.
-                        if landed < 0 || landed == raisedNow || landed == minotaur {
+                        // Blocked by a wall; walking into him.
+                        if landed < 0 || landed == minotaur {
                             next[base + action] = none
                             continue
                         }
@@ -127,6 +128,12 @@ public enum LevelSolver {
                         if hasMedusas, action < 4, level.petrifyingFace(theseus: theseus, direction: directions[action], minotaur: minotaur) >= 0 {
                             next[base + action] = none
                             choice[state] |= ChoiceInfo.gazeBit
+                            continue
+                        }
+                        // Walking onto the raised spike (checked after Medusa,
+                        // as in the rules): impaled.
+                        if landed == raisedNow {
+                            next[base + action] = none
                             continue
                         }
                         // The raised spike (Theseus's old tile) is behind him:
@@ -145,6 +152,34 @@ public enum LevelSolver {
                 }
             }
         }
+
+        var escaped: [Int] = []
+        for aux in 0 ..< auxCount where aux == 0 || workspace.auxTile(aux, of: exit) >= 0 {
+            for minotaur in 0 ..< n where minotaur != exit {
+                escaped.append(aux * plane + exit * n + minotaur)
+            }
+        }
+        propagate(workspace, states: states, escaped: escaped, weights: weights)
+    }
+
+    /// Steps 4–6, shared by the dense and forward solvers: reverse CSR,
+    /// backward BFS from `escaped`, choices and the pessimistic interest DP.
+    /// `next`, `edgeInfo`, `choice` (gaze bits), `dist` (unreachable),
+    /// `best`, `interest` and the in-degree counts in `inStart` must be
+    /// filled for `states` states.
+    static func propagate(_ workspace: SolverWorkspace, states: Int, escaped: [Int], weights: InterestWeights) {
+        let next = workspace.next
+        let edgeInfo = workspace.edgeInfo
+        let dist = workspace.dist
+        let interest = workspace.interest
+        let best = workspace.best
+        let choice = workspace.choice
+        let inStart = workspace.inStart
+        let inCursor = workspace.inCursor
+        let preds = workspace.preds
+        let queue = workspace.queue
+        let none = SolverWorkspace.noState
+        let unreachable = SolverWorkspace.unreachable
 
         // 4a. Reverse CSR.
         for state in 0 ..< states {
@@ -167,13 +202,10 @@ public enum LevelSolver {
 
         // 4b. BFS backward from every escaped state.
         var tail = 0
-        for aux in 0 ..< auxCount where aux == 0 || workspace.auxTile(aux, of: exit) >= 0 {
-            for minotaur in 0 ..< n where minotaur != exit {
-                let state = aux * plane + exit * n + minotaur
-                dist[state] = 0
-                queue[tail] = UInt32(truncatingIfNeeded: state)
-                tail += 1
-            }
+        for state in escaped {
+            dist[state] = 0
+            queue[tail] = UInt32(truncatingIfNeeded: state)
+            tail += 1
         }
         var head = 0
         while head < tail {

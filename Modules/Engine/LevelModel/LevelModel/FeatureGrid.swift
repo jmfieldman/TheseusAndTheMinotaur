@@ -18,9 +18,25 @@ public struct TileFeatures: OptionSet, Hashable, Sendable {
     /// A weight plate: down while occupied, flipping its linked edges
     /// (`docs/features/weight-plate.md`).
     public static let plate = TileFeatures(rawValue: 1 << 1)
+    /// An empty chasm: blocks both actors like a wall (`docs/features/pit.md`).
+    public static let pit = TileFeatures(rawValue: 1 << 2)
+    /// Crumbling floor: becomes a pit when Theseus leaves it
+    /// (`docs/features/crumbling-floor.md`).
+    public static let crumbling = TileFeatures(rawValue: 1 << 3)
+    /// Ice: Theseus slides across (`docs/features/ice-tile.md`).
+    public static let ice = TileFeatures(rawValue: 1 << 4)
+    /// A conveyor belt; its direction is in `FeatureGrid.conveyors`.
+    public static let conveyor = TileFeatures(rawValue: 1 << 5)
+    /// A teleporter; its partner is in `FeatureGrid.teleporters`.
+    public static let teleporter = TileFeatures(rawValue: 1 << 6)
+    /// A toggle plate; its group and role are in `FeatureGrid.togglePlates`.
+    public static let toggle = TileFeatures(rawValue: 1 << 7)
 
     /// Every feature kind, with the name used in level files.
-    public static let named: [(TileFeatures, String)] = [(.spikes, "spikes"), (.plate, "plate")]
+    public static let named: [(TileFeatures, String)] = [
+        (.spikes, "spikes"), (.plate, "plate"), (.pit, "pit"), (.crumbling, "crumbling"),
+        (.ice, "ice"), (.conveyor, "conveyor"), (.teleporter, "teleporter"), (.toggle, "toggle"),
+    ]
 
     public var names: [String] {
         Self.named.filter { contains($0.0) }.map(\.1)
@@ -80,6 +96,14 @@ public struct FeatureGrid: Hashable, Sendable {
     public private(set) var links: [PlateLink] = []
     /// Medusa faces, sorted by tile then side.
     public private(set) var medusas: [MedusaFace] = []
+    /// Conveyor directions, one per `.conveyor` tile, row by row.
+    public private(set) var conveyors: [ConveyorBelt] = []
+    /// Teleporter pairs; both tiles carry `.teleporter`.
+    public private(set) var teleporters: [TeleporterPair] = []
+    /// Toggle plates, one per `.toggle` tile, row by row.
+    public private(set) var togglePlates: [TogglePlate] = []
+    /// Gates, toggle links, grooves, turnstiles and moving floors.
+    public var mechanisms = Mechanisms()
 
     public init(width: Int, height: Int) {
         precondition(width > 0 && height > 0, "FeatureGrid needs a positive size")
@@ -129,6 +153,18 @@ public struct FeatureGrid: Hashable, Sendable {
                 if !newValue.contains(.plate) {
                     links.removeAll { $0.plate == tile }
                 }
+                if !newValue.contains(.conveyor) {
+                    conveyors.removeAll { $0.tile == tile }
+                }
+                if !newValue.contains(.teleporter), let pair = teleporters.first(where: { $0.partner(of: tile) != nil }) {
+                    teleporters.removeAll { $0 == pair }
+                    if let partner = pair.partner(of: tile), contains(partner) {
+                        cells[partner.x + partner.y * width] &= ~TileFeatures.teleporter.rawValue
+                    }
+                }
+                if !newValue.contains(.toggle) {
+                    togglePlates.removeAll { $0.tile == tile }
+                }
             }
         }
     }
@@ -171,6 +207,75 @@ public struct FeatureGrid: Hashable, Sendable {
             self[link.plate].contains(.plate) && contains(link.edge.tile) && contains(link.edge.neighbor) && seen.insert(link.edge).inserted
         }
         links.sort(by: Self.linkOrder)
+    }
+
+    // MARK: Conveyors, teleporters, toggle plates
+
+    /// The conveyor direction on `tile`, if it has a belt.
+    public func conveyor(at tile: Tile) -> Direction? {
+        conveyors.first { $0.tile == tile }?.direction
+    }
+
+    /// Puts a belt pushing `direction` on `tile` (adding `.conveyor`), or
+    /// removes it when `direction` is `nil`.
+    public mutating func setConveyor(_ tile: Tile, _ direction: Direction?) {
+        guard contains(tile) else {
+            return
+        }
+
+        conveyors.removeAll { $0.tile == tile }
+        if let direction {
+            cells[tile.x + tile.y * width] |= TileFeatures.conveyor.rawValue
+            conveyors.append(ConveyorBelt(tile: tile, direction: direction))
+            conveyors.sort { ($0.tile.y, $0.tile.x) < ($1.tile.y, $1.tile.x) }
+        } else {
+            cells[tile.x + tile.y * width] &= ~TileFeatures.conveyor.rawValue
+        }
+    }
+
+    /// The teleporter paired with the one on `tile`.
+    public func teleporterPartner(of tile: Tile) -> Tile? {
+        teleporters.lazy.compactMap { $0.partner(of: tile) }.first
+    }
+
+    /// Pairs two tiles as teleporters (unpairing either first).
+    public mutating func pairTeleporters(_ a: Tile, _ b: Tile) {
+        guard contains(a), contains(b), a != b else {
+            return
+        }
+
+        self[a].remove(.teleporter)
+        self[b].remove(.teleporter)
+        cells[a.x + a.y * width] |= TileFeatures.teleporter.rawValue
+        cells[b.x + b.y * width] |= TileFeatures.teleporter.rawValue
+        teleporters.append(TeleporterPair(a, b))
+        teleporters.sort { ($0.a.y, $0.a.x) < ($1.a.y, $1.a.x) }
+    }
+
+    /// The toggle plate on `tile`, if any.
+    public func togglePlate(at tile: Tile) -> TogglePlate? {
+        togglePlates.first { $0.tile == tile }
+    }
+
+    /// The toggle plates of `group`.
+    public func togglePlates(in group: Int) -> [TogglePlate] {
+        togglePlates.filter { $0.group == group }
+    }
+
+    /// Puts a toggle plate on `tile` (adding `.toggle`), or removes it.
+    public mutating func setTogglePlate(_ plate: TogglePlate?, at tile: Tile) {
+        guard contains(tile) else {
+            return
+        }
+
+        togglePlates.removeAll { $0.tile == tile }
+        if let plate {
+            cells[tile.x + tile.y * width] |= TileFeatures.toggle.rawValue
+            togglePlates.append(TogglePlate(tile: tile, group: plate.group, role: plate.role))
+            togglePlates.sort { ($0.tile.y, $0.tile.x) < ($1.tile.y, $1.tile.x) }
+        } else {
+            cells[tile.x + tile.y * width] &= ~TileFeatures.toggle.rawValue
+        }
     }
 
     // MARK: Medusa faces
@@ -241,6 +346,13 @@ public struct FeatureGrid: Hashable, Sendable {
         }
         grid.setLinks(links)
         grid.setMedusas(medusas)
+        grid.conveyors = conveyors.filter { grid.contains($0.tile) }
+        grid.teleporters = teleporters.filter { grid.contains($0.a) && grid.contains($0.b) }
+        for tile in grid.tiles(with: .teleporter) where grid.teleporterPartner(of: tile) == nil {
+            grid.cells[tile.x + tile.y * newWidth] &= ~TileFeatures.teleporter.rawValue
+        }
+        grid.togglePlates = togglePlates.filter { grid.contains($0.tile) }
+        grid.mechanisms = mechanisms.resized(width: newWidth, height: newHeight)
         return grid
     }
 }
@@ -266,6 +378,13 @@ extension FeatureGrid {
         var links: [LinkRecord]?
         /// Sides of this tile whose walls carry a Medusa face looking in.
         var medusa: [Direction]?
+        /// A conveyor's push direction.
+        var conveyor: Direction?
+        /// A teleporter's partner tile.
+        var teleport: Tile?
+        /// A toggle plate's group and role.
+        var toggleGroup: Int?
+        var toggleRole: ToggleRole?
     }
 
     var records: [Record] {
@@ -286,6 +405,10 @@ extension FeatureGrid {
                     locked: isLocked(tile) ? true : nil,
                     links: linked.isEmpty ? nil : linked,
                     medusa: faces.isEmpty ? nil : faces,
+                    conveyor: conveyor(at: tile),
+                    teleport: teleporterPartner(of: tile),
+                    toggleGroup: togglePlate(at: tile)?.group,
+                    toggleRole: togglePlate(at: tile)?.role,
                 ))
             }
         }
@@ -316,6 +439,21 @@ extension FeatureGrid {
         setMedusas(records.flatMap { record in
             (record.medusa ?? []).map { MedusaFace(tile: Tile(x: record.x, y: record.y), side: $0) }
         })
+        for record in records {
+            let tile = Tile(x: record.x, y: record.y)
+            if let direction = record.conveyor, self[tile].contains(.conveyor) {
+                setConveyor(tile, direction)
+            }
+            if let partner = record.teleport, self[tile].contains(.teleporter), teleporterPartner(of: tile) == nil,
+               self[partner].contains(.teleporter), teleporterPartner(of: partner) == nil
+            {
+                teleporters.append(TeleporterPair(tile, partner))
+            }
+            if let group = record.toggleGroup, self[tile].contains(.toggle) {
+                togglePlates.append(TogglePlate(tile: tile, group: group, role: record.toggleRole ?? .a))
+            }
+        }
+        teleporters.sort { ($0.a.y, $0.a.x) < ($1.a.y, $1.a.x) }
     }
 }
 

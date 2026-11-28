@@ -2,7 +2,7 @@
 title: Locking gate
 tags: [feature]
 implemented: [sdl]
-status: rules agreed 2026-11-27
+status: rules agreed and implemented 2026-11-27
 ---
 
 # Locking gate
@@ -30,5 +30,13 @@ the Minotaur can lock gates in SDL.
    him through to seal it is the point).
 2. **It locks immediately**, the moment an actor passes, so the
    Minotaur's second step can't come back through it.
+
+## Implementation (2026-11-27)
+
+- **Model:** `Mechanisms.gates` (open interior edges).
+- **Rules:** 1 bit each; locks the moment any actor crosses it (a step, a
+  slide, a belt, a Minotaur step, or Theseus stepping in behind a pushed box).
+- **Generator:** designer-placed only.
+- **Editor:** Gate tool; bronze posts, a solid bronze bar once locked.
 
 Related: [[pressure-plate]] · [[core-rules#Entrance and exit]]

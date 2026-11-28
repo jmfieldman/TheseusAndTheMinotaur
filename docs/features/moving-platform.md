@@ -2,7 +2,7 @@
 title: Moving platform
 tags: [feature]
 implemented: [sdl]
-status: rules agreed 2026-11-27
+status: rules agreed and implemented 2026-11-27
 ---
 
 # Moving platform
@@ -46,5 +46,18 @@ Called **moving floor tiles** by the user.
    phase, after Theseus moves and before the Minotaur. They share one global
    phase counter (turn count mod the lcm of their periods), so the solver
    adds one phase value, not state per element.
+
+## Implementation (2026-11-27)
+
+- **Model:** `Mechanisms.movingFloors` (`MovingFloor(path, loops, start)`);
+  path tiles are pits.
+- **Rules:** one shared clockwork phase (lcm of every period, at most 240);
+  environment step 3 carries riders (`.carried`); stepping onto a path tile
+  without a floor is blocked. Validation rejects floors that would meet or
+  swap.
+- **Generator:** designer-placed only.
+- **Editor:** Moving floor tool (lay the path tile by tile; click the first
+  tile to close a loop; click a path tile to add a second floor there); a
+  wooden platform over a dotted path.
 
 Related: [[auto-turnstile]] · [[crumbling-floor]]

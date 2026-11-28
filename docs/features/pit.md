@@ -2,7 +2,7 @@
 title: Pit
 tags: [feature, mechanic]
 aliases: [impassable tile, chasm]
-status: rules agreed 2026-11-27
+status: rules agreed and implemented 2026-11-27
 ---
 
 # Pit
@@ -23,5 +23,13 @@ The only way into a pit is to be standing on a crumbling floor when it
 gives way (waiting on it). Note that "blocked tiles become biome scenery"
 ([[voxel-art-study]]) covers tiles nobody can reach; a pit sits inside the
 playable maze.
+
+## Implementation (2026-11-27)
+
+- **Model:** `TileFeatures.pit`. Moving-floor paths are pit tiles too.
+- **Rules:** `CompiledLevel.isChasm` (a pit with no floor over it, or a
+  collapsed crumbling floor) blocks Theseus (a free no-op) and the Minotaur.
+- **Generator:** never places pits (the user's rule 2); it keeps the level's own.
+- **Editor:** Pit tool; drawn as a dark hole.
 
 Related: [[crumbling-floor]] · [[moving-platform]] · [[rule-variants]]

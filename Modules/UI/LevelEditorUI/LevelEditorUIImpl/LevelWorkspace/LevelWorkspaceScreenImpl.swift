@@ -40,6 +40,7 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
     private let savedLevel = MutableProperty<Level?>(nil)
     private let tool = MutableProperty(EditTool.walls)
     private let selectedPlate = MutableProperty<Tile?>(nil)
+    private let mechanismSelection = MutableProperty<MechanismSelection?>(nil)
     private let analysis = MutableProperty(DraftAnalysis.empty)
     private let showsSolutionOnDesign = MutableProperty(false)
     private let play = MutableProperty(PlayState.empty)
@@ -62,6 +63,7 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
         draft: Property(mirroring: draft),
         tool: Property(mirroring: tool),
         selectedPlate: Property(mirroring: selectedPlate),
+        mechanismSelection: Property(mirroring: mechanismSelection),
         analysis: Property(mirroring: analysis),
         showsSolutionOnDesign: Property(mirroring: showsSolutionOnDesign),
         play: Property(mirroring: play),
@@ -87,7 +89,10 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
         deleteTask: .weak(self) { `self` in await self.deleteCurrent() },
         renameTask: .weak(self) { `self`, name in self.editDraft { $0.name = name } },
         changeIDTask: .weak(self) { `self`, id in self.changeID(id) },
-        toolTask: .weak(self) { `self`, tool in self.tool.value = tool },
+        toolTask: .weak(self) { `self`, tool in
+            self.tool.value = tool
+            self.mechanismSelection.value = nil
+        },
         tapTask: .weak(self) { `self`, hit in self.tap(hit) },
         paintTask: .weak(self) { `self`, stroke in self.apply(LevelEditing.paint(stroke.edges, present: stroke.addsWalls, in: self.draft.value)) },
         resizeTask: .weak(self) { `self`, size in self.setDraft(LevelEditing.resize(self.draft.value, width: size.width, height: size.height)) },
@@ -227,6 +232,12 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
     // MARK: Design board
 
     private func tap(_ hit: BoardHit) {
+        if LevelEditing.selectingTools.contains(tool.value) {
+            let (outcome, selection) = LevelEditing.applyMechanism(tool.value, at: hit, to: draft.value, selection: mechanismSelection.value)
+            mechanismSelection.value = selection
+            apply(outcome)
+            return
+        }
         guard tool.value == .plates else {
             apply(LevelEditing.apply(tool.value, at: hit, to: draft.value))
             return
@@ -304,7 +315,7 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
                 state.lastEvent =
                     switch session.status {
                     case .escaped: "Theseus has escaped."
-                    case .captured, .impaled, .petrified: "Theseus is dead. Undo or restart."
+                    case .captured, .impaled, .petrified, .fell: "Theseus is dead. Undo or restart."
                     case .ongoing: "No winning move from here. Undo or restart."
                     }
             }
@@ -324,8 +335,7 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
             state.session = session
             switch result {
             case .blocked:
-                let landing = action.direction.flatMap { session.level.theseusMove(from: Int(session.state.theseus), $0) }
-                state.lastEvent = landing != nil && landing == Int(session.state.raisedSpike) ? "Blocked by raised spikes." : "Blocked by a wall."
+                state.lastEvent = "Blocked."
 
             case .noOp:
                 state.lastEvent = "Waiting changes nothing here."
@@ -338,8 +348,9 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
                 switch record.status {
                 case .ongoing: state.lastEvent = nil
                 case .captured: state.lastEvent = "Caught by the Minotaur!"
-                case .impaled: state.lastEvent = "Impaled! Waiting on a spike trap is fatal."
+                case .impaled: state.lastEvent = "Impaled! Spikes rise behind Theseus: never wait on a spike or step back onto it."
                 case .petrified: state.lastEvent = "Turned to stone! Never step toward Medusa while she can see you."
+                case .fell: state.lastEvent = "Fell into the chasm! A crumbling floor gives way if Theseus stays on it."
                 case .escaped: state.lastEvent = "Escaped in \(session.moveCount) moves."
                 }
             }
@@ -398,8 +409,8 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
 
     private func motion(for record: TurnRecord, level: CompiledLevel, reversed: Bool) -> BoardMotion {
         motionToken += 1
-        let theseus = [record.theseusFrom, record.theseusTo].map { level.tile(at: Int($0)) }
-        let minotaur = [record.minotaurFrom, record.minotaurAfterStep1, record.minotaurAfterStep2].map { level.tile(at: Int($0)) }
+        let theseus = record.theseusTiles.map { level.tile(at: Int($0)) }
+        let minotaur = record.minotaurTiles.map { level.tile(at: Int($0)) }
         return BoardMotion(token: motionToken, theseus: reversed ? theseus.reversed() : theseus, minotaur: reversed ? minotaur.reversed() : minotaur)
     }
 
@@ -414,10 +425,8 @@ public final class LevelWorkspaceScreenModel: HostingScreenModel {
             state.hint = state.showsHint ? table.bestAction(from: current) : nil
             if state.showsPath, let solution = table.solution(from: current) {
                 let level = session.level
-                state.theseusPath = [level.tile(at: Int(current.theseus))] + solution.records.map { level.tile(at: Int($0.theseusTo)) }
-                state.minotaurPath = [level.tile(at: Int(current.minotaur))] + solution.records.flatMap {
-                    [level.tile(at: Int($0.minotaurAfterStep1)), level.tile(at: Int($0.minotaurAfterStep2))]
-                }
+                state.theseusPath = [level.tile(at: Int(current.theseus))] + solution.records.flatMap { $0.theseusTiles.dropFirst().map { level.tile(at: Int($0)) } }
+                state.minotaurPath = [level.tile(at: Int(current.minotaur))] + solution.records.flatMap { $0.minotaurTiles.dropFirst().map { level.tile(at: Int($0)) } }
             } else {
                 state.theseusPath = []
                 state.minotaurPath = []

@@ -22,6 +22,7 @@ public enum LevelIssue: Hashable, Sendable, CustomStringConvertible {
     case medusaWithoutWall(MedusaFace)
     case medusaOnDoor(MedusaFace)
     case medusaOnPlateLink(MedusaFace)
+    case mechanism(MechanismIssue)
 
     public var description: String {
         switch self {
@@ -44,6 +45,7 @@ public enum LevelIssue: Hashable, Sendable, CustomStringConvertible {
         case let .medusaWithoutWall(face): "The Medusa face at \(face.tile) has no wall on its \(face.side.name) side"
         case let .medusaOnDoor(face): "The Medusa face at \(face.tile) hangs on a door"
         case let .medusaOnPlateLink(face): "The Medusa face at \(face.tile) hangs on a plate's door or gate"
+        case let .mechanism(issue): issue.description
         }
     }
 }
@@ -107,6 +109,7 @@ public extension Level {
                     issues.append(.medusaOnPlateLink(face))
                 }
             }
+            issues += mechanismIssues.map(LevelIssue.mechanism)
         }
         return issues
     }

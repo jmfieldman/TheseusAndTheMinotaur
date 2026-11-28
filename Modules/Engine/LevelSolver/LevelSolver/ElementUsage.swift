@@ -23,8 +23,17 @@ public struct ElementUsage: Hashable, Sendable {
     public var usedPlates = 0
     public var medusas = 0
     public var usedMedusas = 0
+    /// Newer mechanisms: crumbling floors, ice tiles, conveyors, teleporter
+    /// pairs, toggle groups, gates, groove boxes, turnstiles,
+    /// auto-turnstiles, and the moving floors (together, one element).
+    public var mechanisms = 0
+    public var usedMechanisms = 0
 
     public init() {}
+
+    public var unusedMechanisms: Int {
+        mechanisms - usedMechanisms
+    }
 
     public var unusedSpikes: Int {
         spikes - usedSpikes
@@ -59,6 +68,7 @@ public struct ElementUsage: Hashable, Sendable {
         }
 
         var usedFace = Set<Int>()
+        var mechanismUse = MechanismUse()
         var state = start
         for action in actions {
             let from = Int(state.theseus)
@@ -66,7 +76,7 @@ public struct ElementUsage: Hashable, Sendable {
             // Faces that forbid him a move the walls allow, here.
             if level.hasMedusas {
                 for direction in Direction.allCases
-                    where level.theseusLanding(from: from, Action(direction), raisedSpike: Int(state.raisedSpike), minotaur: minotaur) != nil
+                    where level.theseusLanding(from: from, Action(direction), minotaur: minotaur) != nil
                 {
                     let face = level.petrifyingFace(theseus: from, direction: direction, minotaur: minotaur)
                     if face >= 0 {
@@ -82,6 +92,9 @@ public struct ElementUsage: Hashable, Sendable {
                 break
             }
 
+            if level.mechanics != nil {
+                mechanismUse.record(record, level: level)
+            }
             if record.minotaurSpikeBlocks > 0, record.spikeAfter >= 0 {
                 usedSpike[Int(record.spikeAfter)] = true
             }
@@ -116,6 +129,100 @@ public struct ElementUsage: Hashable, Sendable {
         usage.usedPlates = usedPlate.count(where: \.self)
         usage.medusas = level.medusaCount
         usage.usedMedusas = usedFace.count
+        if level.mechanics != nil {
+            (usage.mechanisms, usage.usedMechanisms) = mechanismUse.totals(level)
+        }
         return usage
+    }
+}
+
+/// Tracks which newer mechanisms a replayed route touches.
+private struct MechanismUse {
+    var tiles = Set<Int>()
+    var teleporters = Set<Int>()
+    var toggles = Set<Int>()
+    var gates = Set<Int>()
+    var grooves = Set<Int>()
+    var turnstiles = Set<Int>()
+    var rotors = Set<Int>()
+    var rodeFloor = false
+
+    mutating func record(_ record: TurnRecord, level: CompiledLevel) {
+        guard let mechanics = level.mechanics else {
+            return
+        }
+
+        for event in record.events {
+            switch event {
+            case let .crumbled(tile): tiles.insert(Int(tile))
+            case let .gateLocked(gate): gates.insert(gate)
+            case let .togglePressed(group, _): toggles.insert(group)
+            case let .boxMoved(groove, _, _): grooves.insert(groove)
+            case let .turnstileTurned(turnstile, _, _): turnstiles.insert(turnstile)
+            case .clockTicked: break
+            }
+        }
+        for (start, moves) in [(record.theseusFrom, record.theseusMoves), (record.minotaurFrom, record.minotaurMoves)] {
+            var previous = Int(start)
+            for move in moves {
+                let tile = Int(move.tile)
+                switch move.kind {
+                case .slide:
+                    tiles.insert(previous)
+                    tiles.insert(tile)
+
+                case .teleport:
+                    teleporters.insert(min(previous, tile))
+
+                case .conveyor:
+                    tiles.insert(previous)
+
+                case .carried:
+                    if let rotor = mechanics.rotor(at: previous) {
+                        rotors.insert(rotor)
+                    } else {
+                        rodeFloor = true
+                    }
+
+                case .step, .push:
+                    break
+                }
+                previous = tile
+            }
+        }
+    }
+
+    /// (mechanisms, used ones).
+    func totals(_ level: CompiledLevel) -> (Int, Int) {
+        guard let mechanics = level.mechanics else {
+            return (0, 0)
+        }
+
+        let kinds = TileFeatures.crumbling.rawValue | TileFeatures.ice.rawValue | TileFeatures.conveyor.rawValue
+        var total = 0
+        var used = 0
+        for tile in 0 ..< level.tileCount where level.tileFlags[tile] & kinds != 0 {
+            total += 1
+            if tiles.contains(tile) {
+                used += 1
+            }
+        }
+        for tile in 0 ..< level.tileCount {
+            if let partner = mechanics.teleporterPartner(of: tile), tile < partner {
+                total += 1
+                if teleporters.contains(tile) {
+                    used += 1
+                }
+            }
+        }
+        total += mechanics.toggleGroupCount + mechanics.gateCount + mechanics.grooveCount + mechanics.turnstileCount + mechanics.rotorCount
+        used += toggles.count + gates.count + grooves.count + turnstiles.count + rotors.count
+        if mechanics.hasMovingFloors {
+            total += 1
+            if rodeFloor {
+                used += 1
+            }
+        }
+        return (total, used)
     }
 }

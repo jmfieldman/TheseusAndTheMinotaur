@@ -49,6 +49,9 @@ struct PlayPanel: View {
                 case .impaled:
                     Text("· impaled").textStyle(.callout, color: DesignTokens.error)
 
+                case .fell:
+                    Text("· fell").textStyle(.callout, color: DesignTokens.error)
+
                 case .petrified:
                     Text("· turned to stone").textStyle(.callout, color: DesignTokens.error)
 
@@ -80,7 +83,11 @@ struct PlayPanel: View {
             plateLinks: viewModel.draft.value.features.links,
             medusas: viewModel.draft.value.features.medusas,
         )
-        snapshot.pressPlates()
+        if level.mechanics != nil {
+            LevelEditing.showLiveMechanisms(of: viewModel.draft.value, compiled: level, state: state, in: &snapshot)
+        } else {
+            snapshot.pressPlates()
+        }
         return snapshot
     }
 
@@ -125,6 +132,7 @@ struct PlayPanel: View {
         case .captured: .captured
         case .impaled: .impaled
         case .petrified: .petrified
+        case .fell: .fell
         case .escaped: .escaped
         }
     }

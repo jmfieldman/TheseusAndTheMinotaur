@@ -12,7 +12,7 @@ import Testing
 /// A deliberately naive solver built only on `CompiledLevel.step`, used as an
 /// oracle for the optimized one. Value iteration over every state, keyed by
 /// `GameState` itself (no index tricks).
-private struct ReferenceSolver {
+struct ReferenceSolver {
     let level: CompiledLevel
     let weights: InterestWeights
     private(set) var dist: [GameState: Int] = [:]
@@ -20,10 +20,10 @@ private struct ReferenceSolver {
     private(set) var isDecision: [GameState: Bool] = [:]
     private(set) var traps: [GameState: Int] = [:]
 
-    init(level: CompiledLevel, weights: InterestWeights = .standard) {
+    init(level: CompiledLevel, weights: InterestWeights = .standard, states given: [GameState]? = nil) {
         self.level = level
         self.weights = weights
-        let states = allStates(level)
+        let states = given ?? allStates(level)
         for state in states where level.status(of: state) == .escaped {
             dist[state] = 0
             interest[state] = 0
@@ -115,7 +115,7 @@ private struct ReferenceSolver {
 
 /// Every state that can occur: each (Theseus, Minotaur) pair with no spike
 /// raised, plus each with a raised spike on a neighbor of Theseus.
-private func allStates(_ level: CompiledLevel) -> [GameState] {
+func allStates(_ level: CompiledLevel) -> [GameState] {
     var states: [GameState] = []
     for theseus in 0 ..< level.tileCount {
         let tile = level.tile(at: theseus)

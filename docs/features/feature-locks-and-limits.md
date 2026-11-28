@@ -58,6 +58,20 @@ else about unlocked plates belongs to the generator within
 `featureLimits.plates`, `plateLinks` and `plateLinkReach`. See
 [[weight-plate]].
 
+## The newer mechanics (implemented 2026-11-27)
+
+- **Designer-placed mechanisms are fixed.** Gates, toggle plates and links,
+  grooves, turnstiles, auto-turnstiles, moving floors and pits are never
+  changed by the generator, and the edges and tiles they own leave its
+  soft walls and free tiles. No lock is needed.
+- **Generated tile mechanics.** Crumbling floors, ice, conveyors and
+  teleporter pairs have limits like spikes (`featureLimits.crumbling`,
+  `.ice`, `.conveyors`, `.teleporters`, default `0 … 0`). The generator adds
+  them on free tiles (never stacked, never on the pinned Minotaur's tile).
+  Unlike spikes, the level's own are kept, not replaced.
+
+See [[mechanics-build-log]].
+
 ## Multi-tile features (proposed; not built)
 
 Groove boxes, plates with linked walls, teleporter pairs and moving

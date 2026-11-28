@@ -26,11 +26,19 @@ public struct BoardInteraction {
     public var onHover: (BoardHit?) -> Void
     /// Called with each hit while dragging, then once with `nil` at the end.
     public var onDrag: (BoardHit?) -> Void
+    /// Report clicks near an interior grid corner as `.corner` hits.
+    public var hitsCorners: Bool
 
-    public init(onTap: @escaping (BoardHit) -> Void, onHover: @escaping (BoardHit?) -> Void = { _ in }, onDrag: @escaping (BoardHit?) -> Void = { _ in }) {
+    public init(
+        onTap: @escaping (BoardHit) -> Void,
+        onHover: @escaping (BoardHit?) -> Void = { _ in },
+        onDrag: @escaping (BoardHit?) -> Void = { _ in },
+        hitsCorners: Bool = false,
+    ) {
         self.onTap = onTap
         self.onHover = onHover
         self.onDrag = onDrag
+        self.hitsCorners = hitsCorners
     }
 }
 
@@ -111,7 +119,7 @@ private struct BoardInteractionModifier: ViewModifier {
             content
                 .onContinuousHover { phase in
                     switch phase {
-                    case let .active(location): interaction.onHover(geometry.hit(location))
+                    case let .active(location): interaction.onHover(geometry.hit(location, corners: interaction.hitsCorners))
                     case .ended: interaction.onHover(nil)
                     }
                 }
@@ -126,7 +134,7 @@ private struct BoardInteractionModifier: ViewModifier {
                 )
                 .simultaneousGesture(
                     SpatialTapGesture().onEnded { value in
-                        if let hit = geometry.hit(value.location) {
+                        if let hit = geometry.hit(value.location, corners: interaction.hitsCorners) {
                             interaction.onTap(hit)
                         }
                     },

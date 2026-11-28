@@ -540,7 +540,7 @@ public enum Choreographer {
             still.theseusStartsStone = true
             still.fate = .petrified
 
-        case .captured, .impaled:
+        case .captured, .impaled, .fell: // .fell: placeholder until the game draws chasm falls
             still.theseusStartsHidden = true
             still.fate = status == .captured ? .captured : .impaled
 
@@ -702,7 +702,7 @@ public enum Choreographer {
         var clock = 0.0
 
         switch record.status {
-        case .captured, .impaled:
+        case .captured, .impaled, .fell: // .fell: placeholder until the game draws chasm falls
             // Rebuild the forward burst to know where it settled.
             let forward = turn(record, facing: facingBefore, in: stage)
             if let death = forward.deathSegment {

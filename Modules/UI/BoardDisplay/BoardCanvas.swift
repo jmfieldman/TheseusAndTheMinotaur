@@ -19,6 +19,7 @@ struct BoardCanvas: View {
             let geometry = BoardGeometry(size: size, columns: snapshot.width, rows: snapshot.height)
             drawSlab(&context, geometry)
             drawFloor(&context, geometry)
+            drawMechanismFloors(&context, geometry)
             drawSpikes(&context, geometry)
             drawPlates(&context, geometry)
             drawGazes(&context, geometry)
@@ -33,7 +34,7 @@ struct BoardCanvas: View {
         }
     }
 
-    private var wallThickness: (BoardGeometry) -> CGFloat {
+    var wallThickness: (BoardGeometry) -> CGFloat {
         { max(3, $0.tileSize * 0.13) }
     }
 
@@ -416,6 +417,7 @@ struct BoardCanvas: View {
         context.stroke(wallPath, with: .color(BoardPalette.wallOutline), style: StrokeStyle(lineWidth: thickness + 2, lineCap: .round, lineJoin: .round))
         context.stroke(wallPath, with: .color(BoardPalette.wall), style: style)
         drawPlateLinks(&context, geometry, thickness: thickness)
+        drawMechanismWalls(&context, geometry, thickness: thickness)
         drawMedusas(&context, geometry, thickness: thickness)
 
         for edge in lockedWalls {
@@ -474,6 +476,11 @@ struct BoardCanvas: View {
         case let .tile(tile):
             let rect = geometry.rect(tile).insetBy(dx: geometry.tileSize * 0.08, dy: geometry.tileSize * 0.08)
             context.stroke(Path(roundedRect: rect, cornerRadius: geometry.tileSize * 0.12), with: .color(BoardPalette.highlight), lineWidth: max(2, thickness * 0.5))
+
+        case let .corner(junction):
+            let point = geometry.corner(junction)
+            let radius = geometry.tileSize * 0.16
+            context.stroke(Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)), with: .color(BoardPalette.highlight), lineWidth: max(2, thickness * 0.5))
         }
     }
 
@@ -485,7 +492,7 @@ struct BoardCanvas: View {
         let color: Color
         switch snapshot.outcome {
         case .ongoing: return
-        case .captured, .impaled: color = BoardPalette.minotaurPath
+        case .captured, .impaled, .fell: color = BoardPalette.minotaurPath
         case .petrified: color = BoardPalette.medusa
         case .escaped: color = BoardPalette.exitGlow
         }

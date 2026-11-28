@@ -16,16 +16,23 @@ public struct GameState: Hashable, Sendable, CustomStringConvertible {
     /// Theseus was turned to stone by a Medusa face (a terminal state; the
     /// solver never stores it).
     public var isPetrified: Bool
+    /// The newer mechanics' dynamic state, laid out by the level's
+    /// ``MechanicsTable`` (0 for levels without them).
+    public var mech: UInt64
 
-    public init(theseus: UInt8, minotaur: UInt8, raisedSpike: Int16 = -1, isPetrified: Bool = false) {
+    public init(theseus: UInt8, minotaur: UInt8, raisedSpike: Int16 = -1, isPetrified: Bool = false, mech: UInt64 = 0) {
         self.theseus = theseus
         self.minotaur = minotaur
         self.raisedSpike = raisedSpike
         self.isPetrified = isPetrified
+        self.mech = mech
     }
 
     public var description: String {
-        let base = raisedSpike < 0 ? "T\(theseus) M\(minotaur)" : "T\(theseus) M\(minotaur) S\(raisedSpike)"
+        var base = raisedSpike < 0 ? "T\(theseus) M\(minotaur)" : "T\(theseus) M\(minotaur) S\(raisedSpike)"
+        if mech != 0 {
+            base += " m\(String(mech, radix: 16))"
+        }
         return isPetrified ? base + " stone" : base
     }
 }
@@ -56,16 +63,19 @@ public enum GameStatus: UInt8, Sendable {
     case ongoing
     /// The Minotaur and Theseus share a tile.
     case captured
-    /// Spikes rose under Theseus (he waited on a spike trap).
+    /// Spikes got Theseus: he waited on a spike trap, or walked onto
+    /// raised spikes.
     case impaled
     /// A Medusa face saw Theseus step toward it.
     case petrified
+    /// Theseus fell into the chasm: he waited on a crumbling floor.
+    case fell
     /// Theseus is on the exit tile, alive after the Minotaur's reply, and
     /// will step out through the door. This is the win.
     case escaped
 
     public var isLoss: Bool {
-        self == .captured || self == .impaled || self == .petrified
+        self == .captured || self == .impaled || self == .petrified || self == .fell
     }
 }
 
@@ -91,6 +101,16 @@ public struct TurnRecord: Hashable, Sendable {
     /// The raised spike after the turn, or -1.
     public let spikeAfter: Int16
     public let status: GameStatus
+    /// Every tile Theseus passed through this turn, in order, with how he
+    /// got there (steps, slides, teleports, belts, rides). Empty on levels
+    /// without the newer mechanics: there he just goes `theseusFrom` →
+    /// `theseusTo`.
+    public let theseusMoves: [ActorMove]
+    /// The same for the Minotaur (empty without the newer mechanics: there
+    /// he goes `minotaurFrom` → step 1 → step 2).
+    public let minotaurMoves: [ActorMove]
+    /// What changed in the world this turn, in order.
+    public let events: [TurnEvent]
 
     public init(
         action: Action,
@@ -106,6 +126,9 @@ public struct TurnRecord: Hashable, Sendable {
         spikeBefore: Int16 = -1,
         spikeAfter: Int16 = -1,
         status: GameStatus,
+        theseusMoves: [ActorMove] = [],
+        minotaurMoves: [ActorMove] = [],
+        events: [TurnEvent] = [],
     ) {
         self.action = action
         self.theseusFrom = theseusFrom
@@ -120,12 +143,68 @@ public struct TurnRecord: Hashable, Sendable {
         self.spikeBefore = spikeBefore
         self.spikeAfter = spikeAfter
         self.status = status
+        self.theseusMoves = theseusMoves
+        self.minotaurMoves = minotaurMoves
+        self.events = events
     }
+
+    /// Theseus's tiles this turn, start included.
+    public var theseusTiles: [UInt8] {
+        theseusMoves.isEmpty ? [theseusFrom, theseusTo] : [theseusFrom] + theseusMoves.map(\.tile)
+    }
+
+    /// The Minotaur's tiles this turn, start included.
+    public var minotaurTiles: [UInt8] {
+        minotaurMoves.isEmpty ? [minotaurFrom, minotaurAfterStep1, minotaurAfterStep2] : [minotaurFrom] + minotaurMoves.map(\.tile)
+    }
+}
+
+/// How an actor reached a tile during a turn.
+public enum MoveKind: UInt8, Hashable, Sendable {
+    /// Walked (Theseus's move, a Minotaur step).
+    case step
+    /// Slid across ice.
+    case slide
+    /// Teleported.
+    case teleport
+    /// Pushed by a conveyor.
+    case conveyor
+    /// Carried by an auto-turnstile or a moving floor.
+    case carried
+    /// Stepped into the tile a pushed box left.
+    case push
+}
+
+/// One tile an actor reached during a turn.
+public struct ActorMove: Hashable, Sendable {
+    public let tile: UInt8
+    public let kind: MoveKind
+
+    public init(tile: UInt8, kind: MoveKind) {
+        self.tile = tile
+        self.kind = kind
+    }
+}
+
+/// A change to the world during a turn, for animation.
+public enum TurnEvent: Hashable, Sendable {
+    /// A crumbling floor collapsed into a pit.
+    case crumbled(tile: UInt8)
+    /// A locking gate locked (index into the level's gates).
+    case gateLocked(gate: Int)
+    /// A toggle plate was pressed (dense group index, 0 = A, 1 = B).
+    case togglePressed(group: Int, role: Int)
+    /// A groove box slid from one tile to another.
+    case boxMoved(groove: Int, from: UInt8, to: UInt8)
+    /// A manual turnstile turned (arms after the turn).
+    case turnstileTurned(turnstile: Int, clockwise: Bool, arms: UInt8)
+    /// The clockwork advanced: auto-turnstiles turned, moving floors moved.
+    case clockTicked(phase: Int)
 }
 
 /// The result of asking the rules to apply an action.
 public enum StepResult: Hashable, Sendable {
-    /// A wall or raised spikes block the move. No turn passes.
+    /// A wall (or another blocker) stops the move. No turn passes.
     case blocked
     /// The action would leave the state unchanged (e.g. waiting while the
     /// Minotaur is stuck). No turn passes and it isn't counted.
@@ -186,6 +265,9 @@ public extension CompiledLevel {
     /// The game status of a state.
     @inlinable
     func status(of state: GameState) -> GameStatus {
+        if mechanics != nil {
+            return mechanicsStatus(of: state)
+        }
         if state.isPetrified {
             return .petrified
         }
@@ -217,20 +299,16 @@ public extension CompiledLevel {
         wallMask(tile, theseus: tile, minotaur: minotaur) & direction.bit == 0 ? tile + offset(direction) : nil
     }
 
-    /// Where Theseus lands taking `action` from `tile` while `raisedSpike`
-    /// is up (-1 for none) and the Minotaur stands on `minotaur`, or `nil`
-    /// if a wall, a plate door or the raised spike blocks him.
+    /// Where Theseus lands taking `action` from `tile` while the Minotaur
+    /// stands on `minotaur`, or `nil` if a wall or a plate door blocks him.
+    /// Raised spikes don't block: walking onto them kills him.
     @inlinable
-    func theseusLanding(from tile: Int, _ action: Action, raisedSpike: Int, minotaur: Int) -> Int? {
+    func theseusLanding(from tile: Int, _ action: Action, minotaur: Int) -> Int? {
         guard let direction = action.direction else {
             return tile
         }
 
-        guard let landed = theseusMove(from: tile, direction, minotaur: minotaur), landed != raisedSpike else {
-            return nil
-        }
-
-        return landed
+        return theseusMove(from: tile, direction, minotaur: minotaur)
     }
 
     /// The spike raised by a turn that Theseus started on `from`: that tile
@@ -306,9 +384,9 @@ public extension CompiledLevel {
     /// turn: the solver's tables, the editor's play board and the game all
     /// agree with it (the solver tests check that).
     ///
-    /// Order: Theseus moves (walls, plate doors and raised spikes block); a
-    /// move toward a Medusa face that sees him petrifies him first; walking
-    /// into the Minotaur is capture. Environment: last turn's spike
+    /// Order: Theseus moves (walls and plate doors block); a move toward a
+    /// Medusa face that sees him petrifies him first; walking into the
+    /// Minotaur is capture, and onto raised spikes is death. Environment: last turn's spike
     /// drops, and the spike Theseus started on (if any) rises; rising under
     /// him (a wait) is death. Then the Minotaur takes two steps, with raised
     /// spikes blocking. Plate doors are re-read before every movement, with
@@ -318,9 +396,41 @@ public extension CompiledLevel {
             return .gameOver
         }
 
+        if mechanics != nil {
+            var tracer = RecordingTracer()
+            let resolution = resolve(state, action, tracer: &tracer)
+            switch resolution.kind {
+            case .blocked:
+                return .blocked
+            case .noOp:
+                return .noOp
+            case .turn:
+                let next = resolution.next
+                let moved = resolution.status == .petrified ? state : next
+                return .turn(next, TurnRecord(
+                    action: action,
+                    theseusFrom: state.theseus,
+                    theseusTo: moved.theseus,
+                    minotaurFrom: state.minotaur,
+                    minotaurAfterStep1: resolution.step1,
+                    minotaurAfterStep2: resolution.step2,
+                    minotaurSteps: resolution.minotaurSteps,
+                    minotaurBlockedSteps: resolution.minotaurBlockedSteps,
+                    minotaurSpikeBlocks: resolution.minotaurSpikeBlocks,
+                    minotaurPlateSteps: resolution.minotaurPlateSteps,
+                    spikeBefore: state.raisedSpike,
+                    spikeAfter: next.raisedSpike,
+                    status: resolution.status,
+                    theseusMoves: tracer.theseusMoves,
+                    minotaurMoves: tracer.minotaurMoves,
+                    events: tracer.events,
+                ))
+            }
+        }
+
         let from = Int(state.theseus)
         let minotaur = Int(state.minotaur)
-        guard let to = theseusLanding(from: from, action, raisedSpike: Int(state.raisedSpike), minotaur: minotaur) else {
+        guard let to = theseusLanding(from: from, action, minotaur: minotaur) else {
             return .blocked
         }
 
@@ -335,6 +445,12 @@ public extension CompiledLevel {
         if to == minotaur {
             let next = GameState(theseus: UInt8(to), minotaur: state.minotaur, raisedSpike: state.raisedSpike)
             return .turn(next, record(action, state, next, step1: minotaur, step2: minotaur, reply: nil, status: .captured))
+        }
+
+        // Walking onto the raised spike (the tile he left last turn): impaled.
+        if action != .wait, to == Int(state.raisedSpike) {
+            let next = GameState(theseus: UInt8(to), minotaur: state.minotaur, raisedSpike: state.raisedSpike)
+            return .turn(next, record(action, state, next, step1: minotaur, step2: minotaur, reply: nil, status: .impaled))
         }
 
         // Environment: only the spike Theseus just left (or waited on) is up.

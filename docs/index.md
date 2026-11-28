@@ -69,6 +69,7 @@ work starts from known ground.
 - [[apple-native-port]]: SceneKit vs RealityKit, proposed structure, port map
 - [[editor-generator-plan]]: the Swift core, solver, editor and generator in phases (phases 1–4 built)
 - Code architecture guide: `docs/engineering/ARCHITECTURE.md`
+- [[mechanics-build-log]]: how the remaining mechanics were built (2026-11-27), and the calls awaiting review
 - [[game-app]]: the iPhone game (RealityKit board, input, turn playback); tvOS later
 - [[voxel-board]]: level → saved voxel scenery (build passes, biome hooks, `.voxels` files), baked-light rendering, shader and ambient motion
 - [[open-questions]]: decisions made and pending

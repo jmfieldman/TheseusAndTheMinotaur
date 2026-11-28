@@ -21,6 +21,9 @@ designer can still stack features deliberately in the editor.
 
 ## Implementation matrix
 
+Every row except the ideas row is implemented in the Swift engine, solver,
+and editor as of 2026-11-27 ([[mechanics-build-log]]).
+
 | Feature | Kind | Ideas PDF | theseustv / LevelGen | Adventure2025 | SDL | Biome (SDL plan) |
 |---|---|---|---|---|---|---|
 | [[spike-trap]] | tile | ✅ | — | ✅ | ✅ (+ Swift engine) | Dark Forest |

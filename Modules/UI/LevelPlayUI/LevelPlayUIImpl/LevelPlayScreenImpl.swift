@@ -208,7 +208,8 @@ public final class LevelPlayScreenModel: HostingScreenModel {
                 switch session.status {
                 case .ongoing: .playing
                 case .captured: .died("The Minotaur caught you.")
-                case .impaled: .died("The spikes rose under you.")
+                case .impaled: .died("The spikes got you.")
+                case .fell: .died("You fell into the chasm.")
                 case .petrified: .died("Medusa turned you to stone.")
                 case .escaped: .escaped(moves: session.moveCount, isOptimal: optimal.map { session.moveCount <= $0 } ?? false)
                 }

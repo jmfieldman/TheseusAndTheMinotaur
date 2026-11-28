@@ -53,6 +53,10 @@ public struct InterestWeights: Hashable, Codable, Sendable {
     /// Points taken off for each plate the best route never uses (no one
     /// passes an opened door, and its doors never change a Minotaur step).
     public var unusedPlate: Int
+    /// Points off per newer mechanism (crumbling floor, ice tile, conveyor,
+    /// teleporter pair, toggle group, gate, groove box, turnstile,
+    /// auto-turnstile, the moving floors) the route never uses.
+    public var unusedMechanism: Int
 
     public init(
         minotaurMoved: Int = 2,
@@ -68,6 +72,7 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         unusedMedusa: Int = 8,
         unusedSpike: Int = 6,
         unusedPlate: Int = 10,
+        unusedMechanism: Int = 6,
     ) {
         self.minotaurMoved = minotaurMoved
         self.minotaurBlockedStep = minotaurBlockedStep
@@ -82,12 +87,13 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         self.unusedMedusa = unusedMedusa
         self.unusedSpike = unusedSpike
         self.unusedPlate = unusedPlate
+        self.unusedMechanism = unusedMechanism
     }
 
     public static let standard = InterestWeights()
 
     /// Only the Minotaur terms (the scoring before decision terms existed).
-    public static let minotaurOnly = InterestWeights(decision: 0, trapOption: 0, lostness: 0, gaze: 0, unusedMedusa: 0, unusedSpike: 0, unusedPlate: 0)
+    public static let minotaurOnly = InterestWeights(decision: 0, trapOption: 0, lostness: 0, gaze: 0, unusedMedusa: 0, unusedSpike: 0, unusedPlate: 0, unusedMechanism: 0)
 
     private enum CodingKeys: String, CodingKey {
         case minotaurMoved
@@ -103,6 +109,7 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         case unusedMedusa
         case unusedSpike
         case unusedPlate
+        case unusedMechanism
     }
 
     public init(from decoder: any Decoder) throws {
@@ -121,6 +128,7 @@ public struct InterestWeights: Hashable, Codable, Sendable {
         self.unusedMedusa = try container.decodeIfPresent(Int.self, forKey: .unusedMedusa) ?? defaults.unusedMedusa
         self.unusedSpike = try container.decodeIfPresent(Int.self, forKey: .unusedSpike) ?? defaults.unusedSpike
         self.unusedPlate = try container.decodeIfPresent(Int.self, forKey: .unusedPlate) ?? defaults.unusedPlate
+        self.unusedMechanism = try container.decodeIfPresent(Int.self, forKey: .unusedMechanism) ?? defaults.unusedMechanism
     }
 
     /// The decision points for a state with packed choice info (see `ChoiceInfo`).
@@ -138,6 +146,7 @@ public struct InterestWeights: Hashable, Codable, Sendable {
     /// Points taken off for elements the route never uses.
     public func unusedPoints(_ usage: ElementUsage) -> Int {
         max(0, usage.unusedSpikes) * unusedSpike + max(0, usage.unusedPlates) * unusedPlate + max(0, usage.unusedMedusas) * unusedMedusa
+            + max(0, usage.unusedMechanisms) * unusedMechanism
     }
 
     /// Lostness points for `doomed` of `reachable` states.

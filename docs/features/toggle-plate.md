@@ -1,7 +1,7 @@
 ---
 title: Toggle plate
 tags: [feature, mechanic]
-status: rules agreed 2026-11-27
+status: rules agreed and implemented 2026-11-27
 ---
 
 # Toggle plate
@@ -39,5 +39,16 @@ and the Swift engine's version of the SDL [[pressure-plate]]. Part of the
     step included), or being carried there by a conveyor, teleporter or
     moving floor. Like weight plates, the edges change before the next
     movement.
+
+## Implementation (2026-11-27)
+
+- **Model:** `TileFeatures.toggle` plus `FeatureGrid.togglePlates`
+  (`TogglePlate(tile, group, role)`) and `Mechanisms.toggleLinks`
+  (`ToggleLink(group, edge, wallWhenA)`; B sets the opposite).
+- **Rules:** 2 bits per group (rest / A / B pressed last); pressed on any
+  arrival by either actor; walls change before the next movement.
+- **Generator:** designer-placed only; their edges are off-limits to it.
+- **Editor:** Toggle plate tool; round plates with ▼ (A) and ▲ (B) in a group
+  tint, linked edges in the same tint with square caps.
 
 Related: [[weight-plate]] · [[pressure-plate]] · [[mechanic-ratings]]

@@ -18,7 +18,10 @@ import LevelModel
 /// ```
 ///
 /// In a cell row, the character at each odd column is the tile (`T` entrance,
-/// `E` exit, `M` Minotaur, `S` spikes, `X` spikes under the Minotaur, `P` a weight plate (link it with `features.setLink`), anything else empty) and a `|` between two tiles is
+/// `E` exit, `M` Minotaur, `S` spikes, `X` spikes under the Minotaur, `P` a weight plate (link it with `features.setLink`),
+/// `O` a pit, `C` a crumbling floor, `I` ice, `>` `<` `^` `v` conveyors, `1`–`9` teleporters (each digit
+/// pairs two tiles), `A` / `B` toggle plates of group 0 (link edges through `features.mechanisms`),
+/// anything else empty) and a `|` between two tiles is
 /// a wall. In an edge row a `-` under a tile is a wall on that tile's south
 /// edge. Boundary characters are ignored (the boundary is always walled).
 public extension Level {
@@ -38,6 +41,7 @@ public extension Level {
         var entrance: Tile?
         var exit: Tile?
         var minotaur: Tile?
+        var teleporterTiles: [Character: [Tile]] = [:]
 
         func char(_ row: Int, _ column: Int) -> Character {
             column < rows[row].count ? rows[row][column] : " "
@@ -63,6 +67,27 @@ public extension Level {
                     minotaur = tile
                     features[tile] = .spikes
 
+                case "O": features[tile] = .pit
+
+                case "C": features[tile] = .crumbling
+
+                case "I": features[tile] = .ice
+
+                case ">": features.setConveyor(tile, .east)
+
+                case "<": features.setConveyor(tile, .west)
+
+                case "^": features.setConveyor(tile, .north)
+
+                case "v": features.setConveyor(tile, .south)
+
+                case "A": features.setTogglePlate(TogglePlate(tile: tile, group: 0, role: .a), at: tile)
+
+                case "B": features.setTogglePlate(TogglePlate(tile: tile, group: 0, role: .b), at: tile)
+
+                case let digit where digit.isNumber:
+                    teleporterTiles[digit, default: []].append(tile)
+
                 default: break
                 }
                 if x + 1 < width, char(cellRow, 2 + 2 * x) == "|" {
@@ -72,6 +97,10 @@ public extension Level {
                     edges.setWall(Edge(tile: tile, side: .south), true)
                 }
             }
+        }
+
+        for (_, tiles) in teleporterTiles where tiles.count == 2 {
+            features.pairTeleporters(tiles[0], tiles[1])
         }
 
         guard let entrance, let exit, let minotaur else {

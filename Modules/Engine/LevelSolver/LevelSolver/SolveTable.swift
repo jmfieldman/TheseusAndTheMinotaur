@@ -39,7 +39,11 @@ public struct SolveTable: Sendable {
         self.next = Array(UnsafeBufferPointer(start: workspace.next, count: states * 5))
         self.indexer = workspace.indexer
         self.winnableStateCount = workspace.queueCount
+        self.overflowed = workspace.overflowed
     }
+
+    /// The forward solver gave up (too many states); nothing is winnable.
+    public let overflowed: Bool
 
     /// Number of state indices solved (the dense space, reachable or not).
     public var stateCount: Int {
@@ -155,7 +159,7 @@ public struct SolveTable: Sendable {
     public func minotaurStartOptions() -> [MinotaurStartOption] {
         var options: [MinotaurStartOption] = []
         for minotaur in 0 ..< level.tileCount where minotaur != level.entrance && minotaur != level.exit {
-            let state = GameState(theseus: UInt8(level.entrance), minotaur: UInt8(minotaur))
+            let state = level.initialState(minotaur: minotaur)
             if let turns = turnsToExit(from: state) {
                 options.append(MinotaurStartOption(tile: level.tile(at: minotaur), turns: turns, interest: interest(from: state) ?? 0))
             }
@@ -213,6 +217,7 @@ public extension RouteStatistics {
             unusedPlates: usage.unusedPlates,
             gazeTurns: gazeTurns,
             unusedMedusas: usage.unusedMedusas,
+            unusedMechanisms: usage.unusedMechanisms,
         )
     }
 }

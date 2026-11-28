@@ -53,6 +53,39 @@ struct PlateGene: Sendable {
 /// edges and tiles never appear here. A 16×16 board has 480 interior edges
 /// and 256 tiles, so twelve words always suffice and the genome lives
 /// inline, with no heap allocation.
+/// A generated tile mechanic (`TileGene`'s kind).
+/// Pits are designer-placed only (decided 2026-11-27).
+enum TileGeneKind: UInt32, CaseIterable, Sendable {
+    case crumbling
+    case ice
+    case conveyor
+    case teleporter
+}
+
+/// A generated tile mechanic packed in 32 bits: tile (8), kind (4), and a
+/// parameter (8): a conveyor's direction or a teleporter's partner tile.
+struct TileGene: Sendable, Equatable {
+    var raw: UInt32 = 0
+
+    init(tile: Int, kind: TileGeneKind, parameter: Int = 0) {
+        self.raw = UInt32(tile & 0xFF) | kind.rawValue << 8 | UInt32(parameter & 0xFF) << 12
+    }
+
+    init() {}
+
+    var tile: Int {
+        Int(raw & 0xFF)
+    }
+
+    var kind: TileGeneKind {
+        TileGeneKind(rawValue: (raw >> 8) & 0xF) ?? .crumbling
+    }
+
+    var parameter: Int {
+        Int((raw >> 12) & 0xFF)
+    }
+}
+
 struct Genome: Sendable {
     static let wordCount = 12
     static let maxBits = 64 * wordCount
@@ -64,11 +97,23 @@ struct Genome: Sendable {
     /// Generator-managed Medusa faces, as indices into the problem's mounts.
     var medusas: InlineArray<8, UInt16>
     var medusaCount: Int = 0
+    /// Generated tile mechanics (crumbling floors, ice, conveyors,
+    /// teleporter pairs).
+    var tiles: InlineArray<8, TileGene>
+    var tileCount: Int = 0
 
     init() {
         self.words = InlineArray(repeating: 0)
         self.plates = InlineArray(repeating: PlateGene())
         self.medusas = InlineArray(repeating: 0)
+        self.tiles = InlineArray(repeating: TileGene())
+    }
+
+    func hasTileGene(_ gene: TileGene) -> Bool {
+        for slot in 0 ..< tileCount where tiles[slot] == gene {
+            return true
+        }
+        return false
     }
 
     func hasMedusa(_ mount: UInt16) -> Bool {
@@ -115,6 +160,14 @@ struct Genome: Sendable {
         for slot in 0 ..< Self.maxPlates {
             child.medusas[slot] = choice & (1 << UInt64(10 + slot)) != 0 ? medusas[slot] : other.medusas[slot]
         }
+        // Tile genes come whole from one parent (pairs and counts stay consistent).
+        if choice & (1 << 18) != 0 {
+            child.tiles = tiles
+            child.tileCount = tileCount
+        } else {
+            child.tiles = other.tiles
+            child.tileCount = other.tileCount
+        }
         return child
     }
 
@@ -134,6 +187,13 @@ struct Genome: Sendable {
         }
 
         for slot in 0 ..< medusaCount where !other.hasMedusa(medusas[slot]) {
+            return false
+        }
+        guard tileCount == other.tileCount else {
+            return false
+        }
+
+        for slot in 0 ..< tileCount where !other.hasTileGene(tiles[slot]) {
             return false
         }
         return true
@@ -170,6 +230,12 @@ struct Genome: Sendable {
         for slot in 0 ..< other.medusaCount where !hasMedusa(other.medusas[slot]) {
             total += 2
         }
+        for slot in 0 ..< tileCount where !other.hasTileGene(tiles[slot]) {
+            total += 2
+        }
+        for slot in 0 ..< other.tileCount where !hasTileGene(other.tiles[slot]) {
+            total += 2
+        }
         return total
     }
 
@@ -189,6 +255,12 @@ struct Genome: Sendable {
         }
         for slot in 0 ..< medusaCount where medusas[slot] != other.medusas[slot] {
             return medusas[slot] < other.medusas[slot]
+        }
+        if tileCount != other.tileCount {
+            return tileCount < other.tileCount
+        }
+        for slot in 0 ..< tileCount where tiles[slot].raw != other.tiles[slot].raw {
+            return tiles[slot].raw < other.tiles[slot].raw
         }
         return false
     }

@@ -40,6 +40,9 @@ public struct BoardSnapshot: Equatable, Sendable {
     public var selectedPlate: Tile?
     /// Medusa faces, each drawn on its wall with its gaze across the floor.
     public var medusas: [MedusaFace]
+    /// The newer mechanics. `edges` already holds their walls as they are
+    /// now (turnstile arms, locked gates, toggled doors).
+    public var mechanisms: MechanismDisplay
 
     public init(
         edges: EdgeGrid,
@@ -61,6 +64,7 @@ public struct BoardSnapshot: Equatable, Sendable {
         pressedPlates: Set<Tile> = [],
         selectedPlate: Tile? = nil,
         medusas: [MedusaFace] = [],
+        mechanisms: MechanismDisplay = MechanismDisplay(),
     ) {
         self.edges = edges
         self.entrance = entrance
@@ -81,6 +85,7 @@ public struct BoardSnapshot: Equatable, Sendable {
         self.pressedPlates = pressedPlates
         self.selectedPlate = selectedPlate
         self.medusas = medusas
+        self.mechanisms = mechanisms
     }
 
     /// A snapshot of a level at its starting position.
@@ -98,7 +103,14 @@ public struct BoardSnapshot: Equatable, Sendable {
             plates: level.features.plates,
             plateLinks: level.features.links,
             medusas: level.features.medusas,
+            mechanisms: MechanismDisplay(level: level),
         )
+        // Turnstile arms are mechanism walls, not level walls: draw them.
+        for turnstile in level.features.mechanisms.turnstiles {
+            for direction in turnstile.armDirections {
+                edges.setWall(turnstile.pivot.arm(direction), true)
+            }
+        }
     }
 
     /// The tiles a face's gaze covers right now: from its own tile straight
@@ -106,7 +118,8 @@ public struct BoardSnapshot: Equatable, Sendable {
     public func gaze(of face: MedusaFace) -> [Tile] {
         var tiles: [Tile] = []
         var current = face.tile
-        while current.x >= 0, current.y >= 0, current.x < width, current.y < height, current != minotaur {
+        let boxes = Set(mechanisms.grooves.map(\.boxTile))
+        while current.x >= 0, current.y >= 0, current.x < width, current.y < height, current != minotaur, !boxes.contains(current) {
             tiles.append(current)
             guard !edges.hasWall(at: current, side: face.gaze) else {
                 break
@@ -160,6 +173,8 @@ public enum BoardOutcome: Equatable, Sendable {
     case captured
     case impaled
     case petrified
+    /// Theseus fell into the chasm (waited on a crumbling floor).
+    case fell
     case escaped
 }
 
@@ -168,12 +183,15 @@ public enum BoardHit: Hashable, Sendable {
     /// An edge of `tile` on `side`. `isBoundary` edges are on the board's rim.
     case edge(tile: Tile, side: Direction, isBoundary: Bool)
     case tile(Tile)
+    /// An interior corner (only when the hit test asks for corners).
+    case corner(Junction)
 
-    /// The tile the hit is on.
+    /// The tile the hit is on (for a corner, the tile north-east of it).
     public var tile: Tile {
         switch self {
         case let .edge(tile, _, _): tile
         case let .tile(tile): tile
+        case let .corner(junction): Tile(x: junction.x, y: junction.y)
         }
     }
 }
@@ -229,6 +247,11 @@ public struct BoardGeometry: Equatable, Sendable {
         }
     }
 
+    /// The view point of a grid corner.
+    public func corner(_ junction: Junction) -> CGPoint {
+        CGPoint(x: origin.x + CGFloat(junction.x) * tileSize, y: origin.y + CGFloat(rows - junction.y) * tileSize)
+    }
+
     /// A unit vector pointing out of `side` in view space.
     public func outward(_ side: Direction) -> CGVector {
         switch side {
@@ -241,12 +264,25 @@ public struct BoardGeometry: Equatable, Sendable {
 
     /// What `point` refers to: an edge if it's within `edgeSlop` (a share of
     /// a tile) of one, otherwise the tile. `nil` outside the board.
-    public func hit(_ point: CGPoint, edgeSlop: CGFloat = 0.22) -> BoardHit? {
+    public func hit(_ point: CGPoint, edgeSlop: CGFloat = 0.22, corners: Bool = false) -> BoardHit? {
         let localX = (point.x - origin.x) / tileSize
         let localY = (point.y - origin.y) / tileSize
         let slop = edgeSlop
         guard localX > -slop, localY > -slop, localX < CGFloat(columns) + slop, localY < CGFloat(rows) + slop else {
             return nil
+        }
+
+        if corners {
+            // Near an interior grid vertex: that corner.
+            let vx = localX.rounded()
+            let vy = localY.rounded()
+            if abs(localX - vx) < slop, abs(localY - vy) < slop {
+                let x = Int(vx)
+                let y = rows - Int(vy)
+                if x >= 1, x <= columns - 1, y >= 1, y <= rows - 1 {
+                    return .corner(Junction(x: x, y: y))
+                }
+            }
         }
 
         let column = min(max(Int(localX.rounded(.down)), 0), columns - 1)

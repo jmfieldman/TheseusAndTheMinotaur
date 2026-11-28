@@ -69,6 +69,8 @@ public final class LevelWorkspaceViewModel {
     public let tool: Property<EditTool>
     /// The weight plate the plate tool is linking edges to.
     public let selectedPlate: Property<Tile?>
+    /// What the current mechanism tool has selected between clicks.
+    public let mechanismSelection: Property<MechanismSelection?>
     public let analysis: Property<DraftAnalysis>
     public let showsSolutionOnDesign: Property<Bool>
 
@@ -134,6 +136,7 @@ public final class LevelWorkspaceViewModel {
         draft: Property<Level> = .constant(LevelEditing.newLevel(id: "level-0001")),
         tool: Property<EditTool> = .constant(.walls),
         selectedPlate: Property<Tile?> = .constant(nil),
+        mechanismSelection: Property<MechanismSelection?> = .constant(nil),
         analysis: Property<DraftAnalysis> = .constant(.empty),
         showsSolutionOnDesign: Property<Bool> = .constant(false),
         play: Property<PlayState> = .constant(.empty),
@@ -181,6 +184,7 @@ public final class LevelWorkspaceViewModel {
         self.draft = draft
         self.tool = tool
         self.selectedPlate = selectedPlate
+        self.mechanismSelection = mechanismSelection
         self.analysis = analysis
         self.showsSolutionOnDesign = showsSolutionOnDesign
         self.play = play

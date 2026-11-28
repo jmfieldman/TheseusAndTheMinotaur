@@ -2,7 +2,7 @@
 title: Ice tile
 tags: [feature]
 implemented: [sdl]
-status: rules agreed 2026-11-27
+status: rules agreed and implemented 2026-11-27
 ---
 
 # Ice tile
@@ -37,5 +37,15 @@ bump-bounce if stopped by a wall.
 2. **Sliding into the Minotaur kills Theseus.**
 3. **Sliding onto raised spikes kills Theseus**, as in SDL and in line with
    the revised [[spike-trap]] rule.
+
+## Implementation (2026-11-27)
+
+- **Model:** `TileFeatures.ice`.
+- **Rules:** stepping onto ice slides Theseus on (moves of kind `.slide`)
+  until plain floor, a wall, a chasm or a box; sliding into the Minotaur or
+  onto raised spikes kills; gates crossed lock. Medusa is checked once,
+  before the move. Belts and carriers don't start slides.
+- **Generator:** within `featureLimits.ice`.
+- **Editor:** Ice tool; a pale blue tile with glints.
 
 Related: [[conveyor]]

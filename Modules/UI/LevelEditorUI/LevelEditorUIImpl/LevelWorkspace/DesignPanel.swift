@@ -6,6 +6,7 @@
 import BoardDisplay
 import DesignSystem
 import LevelModel
+import LevelSolver
 import SFSafeSymbols
 import SwiftUI
 
@@ -64,14 +65,13 @@ struct DesignPanel: View {
 
     private var toolbar: some View {
         VStack(alignment: .leading, spacing: .s) {
-            HStack(spacing: .xs) {
+            FlowLayout(spacing: .xs, rowSpacing: .xs) {
                 ForEach(EditTool.allCases, id: \.self) { tool in
                     ToolButton(tool.title, symbol: tool.symbol, isSelected: viewModel.tool.value == tool, tint: tool.tint) {
                         viewModel.toolTask.fire(tool)
                     }
                     .fixedSize()
                 }
-                Spacer(minLength: 0)
             }
             HStack(spacing: .xs) {
                 SizeStepper(label: "W", value: viewModel.draft.value.width) { width in
@@ -107,6 +107,9 @@ struct DesignPanel: View {
         if viewModel.tool.value == .plates, !isPreviewing {
             snapshot.selectedPlate = viewModel.selectedPlate.value
         }
+        if !isPreviewing, let selection = viewModel.mechanismSelection.value {
+            snapshot.mechanisms.selectedTiles = Self.tiles(of: selection, in: level)
+        }
         if viewModel.showsSolutionOnDesign.value, !isPreviewing {
             snapshot.theseusPath = viewModel.analysis.value.theseusPath
             snapshot.minotaurPath = viewModel.analysis.value.minotaurPath
@@ -121,6 +124,7 @@ struct DesignPanel: View {
                     onTap: { viewModel.tapTask.fire($0) },
                     onHover: { hover = $0 },
                     onDrag: drag,
+                    hitsCorners: viewModel.tool.value == .turnstile || viewModel.tool.value == .rotor,
                 ),
             )
             .frame(minHeight: 320, maxHeight: 520)
@@ -151,7 +155,20 @@ struct DesignPanel: View {
         case (.minotaur, _), (.spikes, _): return .tile(hover.tile)
         case (.plates, .edge(_, _, false)), (.plates, .tile): return hover
         case (.medusa, .edge): return hover
+        case (.pit, .tile), (.crumbling, .tile), (.ice, .tile), (.conveyor, .tile), (.teleporter, .tile), (.groove, .tile), (.movingFloor, .tile):
+            return hover
+        case (.toggle, .tile), (.toggle, .edge(_, _, false)), (.gate, .edge(_, _, false)): return hover
+        case (.turnstile, .corner), (.turnstile, .edge(_, _, false)), (.rotor, .corner): return hover
         default: return nil
+        }
+    }
+
+    /// The tiles a mechanism tool's selection covers, ringed on the board.
+    private static func tiles(of selection: MechanismSelection, in level: Level) -> [Tile] {
+        switch selection {
+        case let .teleporter(tile), let .groove(tile): [tile]
+        case let .toggleGroup(group): level.features.togglePlates(in: group).map(\.tile)
+        case let .floor(index): index < level.features.mechanisms.movingFloors.count ? level.features.mechanisms.movingFloors[index].path : []
         }
     }
 
@@ -221,14 +238,20 @@ struct DesignPanel: View {
                     StatTile("\(summary.trapOptions)", caption: "trap options")
                     StatTile("\(Int((Double(summary.doomedStates) / Double(max(summary.reachableStates, 1)) * 100).rounded()))%", caption: "reachable doomed")
                     StatTile(summary.reachableStates.formatted(), caption: "reachable states")
-                    if !level.features.plates.isEmpty || !level.features.tiles(with: .spikes).isEmpty || !level.features.medusas.isEmpty {
-                        let unused = summary.unusedSpikes + summary.unusedPlates + summary.unusedMedusas
+                    if !level.features.isEmpty || !level.features.medusas.isEmpty || !level.features.mechanisms.isEmpty {
+                        let unused = summary.unusedSpikes + summary.unusedPlates + summary.unusedMedusas + summary.unusedMechanisms
                         StatTile("\(unused)", caption: "unused elements", tint: unused > 0 ? DesignTokens.error : nil)
                     }
                 }
                 minotaurStarts(analysis)
                 Text("Solved \(analysis.winnableStates.formatted()) of \(analysis.totalStates.formatted()) states in \(analysis.solveMilliseconds.formatted(.number.precision(.fractionLength(1)))) ms")
                     .textStyle(.caption)
+            }
+        } else if analysis.overflowed {
+            Label {
+                Text("Too many states to solve (over \(SolverWorkspace.maxStates.formatted())). Use fewer stateful mechanisms.").textStyle(.callout, color: DesignTokens.error)
+            } icon: {
+                Image(systemSymbol: .exclamationmarkTriangleFill).foregroundStyle(DesignTokens.error)
             }
         } else {
             Label {
@@ -326,6 +349,17 @@ extension EditTool {
         case .spikes: .triangleFill
         case .plates: .insetFilledSquare
         case .medusa: .eyeFill
+        case .pit: .squareDashed
+        case .crumbling: .squareSplitDiagonal2x2
+        case .ice: .snowflake
+        case .conveyor: .arrowRightCircle
+        case .teleporter: .circleCircle
+        case .toggle: .aqiMedium
+        case .gate: .lockShield
+        case .groove: .shippingbox
+        case .turnstile: .rectangleSplit3x1
+        case .rotor: .arrowClockwise
+        case .movingFloor: .circleGrid3x3
         case .entrance: .arrowRightToLine
         case .exit: .doorLeftHandOpen
         case .minotaur: .pawprintFill
@@ -339,6 +373,9 @@ extension EditTool {
         case .spikes: DesignTokens.error
         case .plates: DesignTokens.plate
         case .medusa: DesignTokens.medusa
+        case .pit, .crumbling, .ice, .conveyor, .gate, .groove, .turnstile, .rotor, .movingFloor: DesignTokens.mechanism
+        case .toggle: DesignTokens.toggle
+        case .teleporter: DesignTokens.portal
         case .entrance: DesignTokens.theseus
         case .exit: DesignTokens.warning
         case .minotaur: DesignTokens.minotaur

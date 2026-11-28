@@ -50,6 +50,10 @@ public enum DesignTokens {
     public static let plate = Color(light: 0x8F5CCC, dark: 0xB38AF0)
     /// Medusa faces and their gaze.
     public static let medusa = Color(light: 0x338C6B, dark: 0x4FC497)
+    /// The newer mechanics (pits, belts, portals, toggles, gates, boxes, clockwork).
+    public static let mechanism = Color(light: 0x5E6B7A, dark: 0x9AA8B8)
+    public static let toggle = Color(light: 0x0B9ED9, dark: 0x3CBDF0)
+    public static let portal = Color(light: 0x8C52F2, dark: 0xAE85F7)
     public static let positive = Color(light: 0x3E9A5B, dark: 0x5CC77D)
     public static let warning = Color(light: 0xC9821B, dark: 0xF2B248)
     public static let error = Color(light: 0xC23A33, dark: 0xF06A60)

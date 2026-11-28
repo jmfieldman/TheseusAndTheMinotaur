@@ -125,6 +125,38 @@ struct GeneratorPanel: View {
                     }
                     WeightStepper(label: "reach", value: configuration.plateLinkReach, range: 0 ... 8) { value in update { $0.plateLinkReach = value } }
                 }
+                DialGroup("Crumbling", note: mechanismNote(configuration.featureLimits.crumbling)) {
+                    WeightStepper(label: "min", value: configuration.featureLimits.crumbling.min, range: 0 ... 8) { value in
+                        update { $0.featureLimits.crumbling = FeatureLimit(min: value, max: max(value, $0.featureLimits.crumbling.max)) }
+                    }
+                    WeightStepper(label: "max", value: configuration.featureLimits.crumbling.max, range: 0 ... 8) { value in
+                        update { $0.featureLimits.crumbling = FeatureLimit(min: min(value, $0.featureLimits.crumbling.min), max: value) }
+                    }
+                }
+                DialGroup("Ice", note: mechanismNote(configuration.featureLimits.ice)) {
+                    WeightStepper(label: "min", value: configuration.featureLimits.ice.min, range: 0 ... 8) { value in
+                        update { $0.featureLimits.ice = FeatureLimit(min: value, max: max(value, $0.featureLimits.ice.max)) }
+                    }
+                    WeightStepper(label: "max", value: configuration.featureLimits.ice.max, range: 0 ... 8) { value in
+                        update { $0.featureLimits.ice = FeatureLimit(min: min(value, $0.featureLimits.ice.min), max: value) }
+                    }
+                }
+                DialGroup("Conveyors", note: mechanismNote(configuration.featureLimits.conveyors)) {
+                    WeightStepper(label: "min", value: configuration.featureLimits.conveyors.min, range: 0 ... 8) { value in
+                        update { $0.featureLimits.conveyors = FeatureLimit(min: value, max: max(value, $0.featureLimits.conveyors.max)) }
+                    }
+                    WeightStepper(label: "max", value: configuration.featureLimits.conveyors.max, range: 0 ... 8) { value in
+                        update { $0.featureLimits.conveyors = FeatureLimit(min: min(value, $0.featureLimits.conveyors.min), max: value) }
+                    }
+                }
+                DialGroup("Teleporter pairs", note: mechanismNote(configuration.featureLimits.teleporters)) {
+                    WeightStepper(label: "min", value: configuration.featureLimits.teleporters.min, range: 0 ... 8) { value in
+                        update { $0.featureLimits.teleporters = FeatureLimit(min: value, max: max(value, $0.featureLimits.teleporters.max)) }
+                    }
+                    WeightStepper(label: "max", value: configuration.featureLimits.teleporters.max, range: 0 ... 8) { value in
+                        update { $0.featureLimits.teleporters = FeatureLimit(min: min(value, $0.featureLimits.teleporters.min), max: value) }
+                    }
+                }
                 DialGroup("Medusa", note: medusaNote) {
                     WeightStepper(label: "min", value: configuration.featureLimits.medusas.min, range: 0 ... 8) { value in
                         update { $0.featureLimits.medusas = FeatureLimit(min: value, max: max(value, $0.featureLimits.medusas.max)) }
@@ -151,6 +183,7 @@ struct GeneratorPanel: View {
                     WeightStepper(label: "spike", value: configuration.weights.unusedSpike, range: 0 ... 40) { value in update { $0.weights.unusedSpike = value } }
                     WeightStepper(label: "plate", value: configuration.weights.unusedPlate, range: 0 ... 40) { value in update { $0.weights.unusedPlate = value } }
                     WeightStepper(label: "Medusa", value: configuration.weights.unusedMedusa, range: 0 ... 40) { value in update { $0.weights.unusedMedusa = value } }
+                    WeightStepper(label: "mechanism", value: configuration.weights.unusedMechanism, range: 0 ... 40) { value in update { $0.weights.unusedMechanism = value } }
                 }
                 DialGroup("Length") {
                     WeightStepper(label: "per move", value: configuration.turnBonus) { value in update { $0.turnBonus = value } }
@@ -158,7 +191,7 @@ struct GeneratorPanel: View {
             }
             VStack(alignment: .leading, spacing: .xxs) {
                 Text("Evolves the soft walls, the unlocked spikes and plates (within the limits) and, unless pinned, the Minotaur's start toward the most interesting solvable layouts. Locked walls, openings, tiles and both doors never change; a locked plate keeps all its links, a locked linked edge keeps that link; features never stack.")
-                Text("Interest = Minotaur terms + choice terms + lostness − unused elements. A decision is a turn with at least \(configuration.weights.junctionOptions) ways to move (or where only waiting works) and a wrong option; a trap option survives the turn but can never win. A spike is used when, raised, it blocks or diverts the Minotaur; a plate when someone passes one of its opened doors or its doors change a Minotaur step; a Medusa face when it forbids Theseus a move the walls allow (a gaze turn).")
+                Text("Interest = Minotaur terms + choice terms + lostness − unused elements. A decision is a turn with at least \(configuration.weights.junctionOptions) ways to move (or where only waiting works) and a wrong option; a trap option survives the turn but can never win. A spike is used when, raised, it blocks or diverts the Minotaur; a plate when someone passes one of its opened doors or its doors change a Minotaur step; a Medusa face when it forbids Theseus a move the walls allow (a gaze turn); a newer mechanism when the route crumbles, slides over, rides, teleports through, presses, locks, pushes or turns it.")
             }
             .textStyle(.caption)
             .fixedSize(horizontal: false, vertical: true)
@@ -185,6 +218,12 @@ struct GeneratorPanel: View {
     }
 
     /// Explains what the generator will do with the draft's features of one kind.
+    /// Generated tile mechanics are added on free tiles; the level's own
+    /// are always kept.
+    private func mechanismNote(_ limit: FeatureLimit) -> String {
+        limit.max == 0 ? "adds none; the level's own are kept" : "adds \(limit.min)–\(limit.max); the level's own are kept"
+    }
+
     private func featureNote(_ kind: TileFeatures, limit: FeatureLimit) -> String {
         let level = viewModel.draft.value
         let tiles = level.features.tiles(with: kind)

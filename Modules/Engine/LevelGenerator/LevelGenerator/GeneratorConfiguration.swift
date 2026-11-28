@@ -109,10 +109,61 @@ public struct FeatureLimits: Hashable, Codable, Sendable {
     public var plates: FeatureLimit
     /// Medusa faces (`docs/features/medusa-wall.md`).
     public var medusas: FeatureLimit
+    /// Crumbling floors (`docs/features/crumbling-floor.md`).
+    public var crumbling: FeatureLimit
+    /// Ice tiles (`docs/features/ice-tile.md`).
+    public var ice: FeatureLimit
+    /// Conveyors (`docs/features/conveyor.md`).
+    public var conveyors: FeatureLimit
+    /// Teleporter pairs (`docs/features/teleporter.md`).
+    public var teleporters: FeatureLimit
 
-    public init(spikes: FeatureLimit = FeatureLimit(), plates: FeatureLimit = FeatureLimit(), medusas: FeatureLimit = FeatureLimit()) {
+    public init(
+        spikes: FeatureLimit = FeatureLimit(),
+        plates: FeatureLimit = FeatureLimit(),
+        medusas: FeatureLimit = FeatureLimit(),
+        crumbling: FeatureLimit = FeatureLimit(),
+        ice: FeatureLimit = FeatureLimit(),
+        conveyors: FeatureLimit = FeatureLimit(),
+        teleporters: FeatureLimit = FeatureLimit(),
+    ) {
         self.spikes = spikes
         self.plates = plates
         self.medusas = medusas
+        self.crumbling = crumbling
+        self.ice = ice
+        self.conveyors = conveyors
+        self.teleporters = teleporters
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case spikes
+        case plates
+        case medusas
+        case crumbling
+        case ice
+        case conveyors
+        case teleporters
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.spikes = try container.decodeIfPresent(FeatureLimit.self, forKey: .spikes) ?? FeatureLimit()
+        self.plates = try container.decodeIfPresent(FeatureLimit.self, forKey: .plates) ?? FeatureLimit()
+        self.medusas = try container.decodeIfPresent(FeatureLimit.self, forKey: .medusas) ?? FeatureLimit()
+        self.crumbling = try container.decodeIfPresent(FeatureLimit.self, forKey: .crumbling) ?? FeatureLimit()
+        self.ice = try container.decodeIfPresent(FeatureLimit.self, forKey: .ice) ?? FeatureLimit()
+        self.conveyors = try container.decodeIfPresent(FeatureLimit.self, forKey: .conveyors) ?? FeatureLimit()
+        self.teleporters = try container.decodeIfPresent(FeatureLimit.self, forKey: .teleporters) ?? FeatureLimit()
+    }
+
+    /// The limit for a generated tile mechanic.
+    func limit(_ kind: TileGeneKind) -> FeatureLimit {
+        switch kind {
+        case .crumbling: crumbling
+        case .ice: ice
+        case .conveyor: conveyors
+        case .teleporter: teleporters
+        }
     }
 }

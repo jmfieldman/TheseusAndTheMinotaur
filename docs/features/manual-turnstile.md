@@ -2,7 +2,7 @@
 title: Manual turnstile
 tags: [feature]
 implemented: [sdl]
-status: rules agreed 2026-11-27
+status: rules agreed and implemented 2026-11-27
 ---
 
 # Manual turnstile
@@ -28,16 +28,33 @@ the wall and it rotates around the post". Part of the [[feature-catalog]].
 
 1. Theseus pushes a turnstile wall (SDL push table above); the walls rotate
    90° around the post and the push uses his turn.
-2. **Only the walls move.** The floor stays put and **no actor is ever
-   moved**: Theseus stays on his tile (overriding the SDL code, which
-   carried him). Floor that moves is the [[auto-turnstile]].
+2. **Theseus walks through behind the wall he pushes** (revised
+   2026-11-28). He moves himself one tile in the direction he pushed, into
+   the quarter the wall swept; the turnstile doesn't carry him. Example: in
+   the SE quarter, pushing north on the east wall turns it anticlockwise
+   and he steps up into NE. The floor never moves (that is the
+   [[auto-turnstile]]), and no other actor moves. (Briefly decided
+   2026-11-27 as "walls only, Theseus stays".)
 3. **A push is blocked if a sweeping wall would have to push the
    Minotaur.** Each wall sweeps the quarter tile it rotates through. If the
    Minotaur stands in one, the push is a blocked, free move.
 4. **The Minotaur can't push it.**
 
-*Proposed, not yet agreed:* Theseus's own tile counts the same way: a push
-is blocked if another turnstile wall would sweep through the tile he stands
-on.
+A wall sweeping into the tile he is leaving doesn't block the push: he
+walks out ahead of it, like the wing behind you in a revolving door.
+
+## Implementation (2026-11-27)
+
+- **Model:** `Mechanisms.turnstiles` (`Turnstile(pivot: Junction, arms)`).
+- **Rules:** the arm mask is in `mech`; a push into an arm turns all arms
+  90° (SDL's push table) and Theseus steps into the tile ahead (a `.step`
+  move plus a `turnstileTurned` event), then lands as from any step (ice,
+  teleporter, plates, raised spikes); the tile he left crumbles if it is
+  crumbling floor. Blocked if a sweeping arm would push the Minotaur or a
+  box, or the tile ahead is a chasm. Medusa checks his sight line through
+  the opened doorway (`MechanicsRules.swift`, `turnstilePush`).
+- **Generator:** designer-placed only.
+- **Editor:** Turnstile tool (click a grid corner, then the edges around it
+  for arms); brass arms on a pivot post.
 
 Related: [[auto-turnstile]]

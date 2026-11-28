@@ -83,11 +83,14 @@ struct SpikeRulesTests {
         #expect(after.raisedSpike == -1)
     }
 
-    @Test func raisedSpikesBlockTheseus() throws {
+    @Test func walkingOntoRaisedSpikesIsFatal() throws {
         var state = lane.initialState
         (state, _) = try turn(lane.step(state, .east)) // onto (1,0)
         (state, _) = try turn(lane.step(state, .north)) // leave; (1,0) rises
-        #expect(lane.step(state, .south) == .blocked)
+        let (dead, record) = try turn(lane.step(state, .south))
+        #expect(record.status == .impaled)
+        #expect(Int(dead.theseus) == tile(lane, 1, 0))
+        #expect(lane.status(of: dead) == .impaled)
         // A turn later the spikes are down and the tile is open again.
         let (waited, _) = try turn(lane.step(state, .north))
         #expect(waited.raisedSpike == -1)

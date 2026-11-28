@@ -37,10 +37,16 @@ public final class SolverWorkspace: @unchecked Sendable {
     public private(set) var auxCount = 1
     /// The level last solved (for replaying routes).
     private(set) var level: CompiledLevel?
-
-    var stateCount: Int {
-        auxCount * tileCount * tileCount
-    }
+    /// States in the last solve: the dense index range, or the states the
+    /// forward solver found.
+    private(set) var stateCount = 0
+    /// The forward solver's state index (`nil` for dense solves).
+    var sparse: SparseIndex?
+    /// The forward solver hit ``maxStates`` and gave up (nothing is winnable).
+    public internal(set) var overflowed = false
+    /// The most states the forward solver explores before giving up (the
+    /// level then counts as unsolvable). About 100 bytes each.
+    public static let maxStates = 1_500_000
 
     /// Minotaur reply per state index (`MinotaurReply.raw`), where the
     /// index's `aux` names the raised spike blocking him.
@@ -112,13 +118,32 @@ public final class SolverWorkspace: @unchecked Sendable {
         queue.deallocate()
     }
 
-    /// Makes room for `level`.
+    /// Makes room for `level` (dense solves).
     func prepare(for level: CompiledLevel) {
         self.level = level
         tileCount = level.tileCount
         width = level.width
         auxCount = level.hasSpikes ? 5 : 1
-        let states = stateCount
+        sparse = nil
+        overflowed = false
+        stateCount = auxCount * tileCount * tileCount
+        reserve(stateCount)
+    }
+
+    /// Makes room for a forward solve of `level` with `states` states.
+    func prepare(for level: CompiledLevel, sparse index: SparseIndex, states: Int) {
+        self.level = level
+        tileCount = level.tileCount
+        width = level.width
+        auxCount = 1
+        sparse = index
+        overflowed = false
+        stateCount = states
+        reserve(max(states, 1))
+    }
+
+    /// Grows the state buffers to hold `states` states.
+    private func reserve(_ states: Int) {
         guard states > capacity else {
             return
         }
@@ -143,7 +168,7 @@ public final class SolverWorkspace: @unchecked Sendable {
     }
 
     var indexer: StateIndexer {
-        StateIndexer(tileCount: tileCount, width: width, auxCount: auxCount)
+        StateIndexer(tileCount: tileCount, width: width, auxCount: auxCount, sparse: sparse)
     }
 
     @inline(__always)
@@ -350,6 +375,8 @@ struct StateIndexer: Sendable {
     let tileCount: Int
     let width: Int
     let auxCount: Int
+    /// Set for forward solves: states are numbered as found.
+    let sparse: SparseIndex?
 
     /// The neighbor of `tile` in direction `aux - 1`, or -1 if it's off the
     /// board (or `aux` is 0).
@@ -371,6 +398,9 @@ struct StateIndexer: Sendable {
     /// The index of `state`, or `nil` if it can't occur under the rules (a
     /// raised spike that isn't next to Theseus).
     func index(_ state: GameState) -> Int? {
+        if let sparse {
+            return sparse.index(of: state)
+        }
         let theseus = Int(state.theseus)
         let minotaur = Int(state.minotaur)
         guard theseus < tileCount, minotaur < tileCount else {
@@ -386,5 +416,109 @@ struct StateIndexer: Sendable {
             aux = found
         }
         return (aux * tileCount + theseus) * tileCount + minotaur
+    }
+}
+
+/// The forward solver's state numbering: an open-addressing hash map from a
+/// packed state (`mech`, and Theseus, Minotaur and raised spike in 32 bits)
+/// to the state's index. Immutable once built, so tables can share it.
+struct SparseIndex: Sendable {
+    private(set) var mechs: [UInt64] = []
+    private(set) var positions: [UInt32] = []
+    private var slots: [Int32]
+    private var mask: Int
+
+    init(expected: Int = 1 << 12) {
+        var size = 16
+        while size < expected * 2 {
+            size <<= 1
+        }
+        self.slots = [Int32](repeating: -1, count: size)
+        self.mask = size - 1
+    }
+
+    var count: Int {
+        mechs.count
+    }
+
+    @inline(__always)
+    static func position(_ state: GameState) -> UInt32 {
+        UInt32(state.theseus) | UInt32(state.minotaur) << 8 | UInt32(UInt16(bitPattern: state.raisedSpike &+ 1)) << 16
+    }
+
+    @inline(__always)
+    private static func hash(_ mech: UInt64, _ position: UInt32) -> Int {
+        var h = mech &* 0x9E37_79B9_7F4A_7C15 ^ UInt64(position) &* 0xC2B2_AE3D_27D4_EB4F
+        h ^= h >> 29
+        h = h &* 0xBF58_476D_1CE4_E5B9
+        h ^= h >> 32
+        return Int(truncatingIfNeeded: h)
+    }
+
+    /// The state with index `index`.
+    func state(_ index: Int) -> GameState {
+        let position = positions[index]
+        return GameState(
+            theseus: UInt8(position & 0xFF),
+            minotaur: UInt8((position >> 8) & 0xFF),
+            raisedSpike: Int16(bitPattern: UInt16(position >> 16)) &- 1,
+            mech: mechs[index],
+        )
+    }
+
+    func index(of state: GameState) -> Int? {
+        guard !state.isPetrified else {
+            return nil
+        }
+
+        let position = Self.position(state)
+        var slot = Self.hash(state.mech, position) & mask
+        while true {
+            let found = Int(slots[slot])
+            if found < 0 {
+                return nil
+            }
+            if positions[found] == position, mechs[found] == state.mech {
+                return found
+            }
+            slot = (slot + 1) & mask
+        }
+    }
+
+    /// The index of `state`, adding it if new. `isNew` says which.
+    mutating func insert(_ state: GameState) -> (index: Int, isNew: Bool) {
+        let position = Self.position(state)
+        var slot = Self.hash(state.mech, position) & mask
+        while true {
+            let found = Int(slots[slot])
+            if found < 0 {
+                break
+            }
+            if positions[found] == position, mechs[found] == state.mech {
+                return (found, false)
+            }
+            slot = (slot + 1) & mask
+        }
+        let index = mechs.count
+        mechs.append(state.mech)
+        positions.append(position)
+        slots[slot] = Int32(index)
+        if mechs.count * 2 > slots.count {
+            grow()
+        }
+        return (index, true)
+    }
+
+    private mutating func grow() {
+        let size = slots.count * 2
+        slots = [Int32](repeating: -1, count: size)
+        mask = size - 1
+        for index in mechs.indices {
+            var slot = Self.hash(mechs[index], positions[index]) & mask
+            while slots[slot] >= 0 {
+                slot = (slot + 1) & mask
+            }
+            slots[slot] = Int32(index)
+        }
     }
 }

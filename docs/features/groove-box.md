@@ -2,7 +2,7 @@
 title: Groove box
 tags: [feature]
 implemented: [levelgen-2020 (free sokoban), adventure2025, sdl]
-status: rules agreed 2026-11-27
+status: rules agreed and implemented 2026-11-27
 ---
 
 # Groove box
@@ -52,5 +52,16 @@ animation. The box and Theseus move together over 0.15 s.
    ([[medusa-wall]]).
 5. **A box holds a [[weight-plate]] down.** A [[toggle-plate]] can't be
    placed in a groove.
+
+## Implementation (2026-11-27)
+
+- **Model:** `Mechanisms.grooves` (`Groove(start, direction, length, box)`).
+- **Rules:** the box offset is in `mech`; pushes along the groove move it
+  one tile and Theseus steps in (`.push`); off-axis, off the end, into the
+  Minotaur or a wall is a blocked (free) move. The box blocks both actors and
+  Medusa's gaze, and holds weight plates down.
+- **Generator:** designer-placed only.
+- **Editor:** Groove box tool (two clicks lay a groove; click a groove tile to
+  move the box, the box to remove it); a trench and a crate.
 
 Related: [[pressure-plate]] · [[rule-variants]]

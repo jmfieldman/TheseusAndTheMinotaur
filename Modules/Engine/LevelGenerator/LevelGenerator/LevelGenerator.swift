@@ -258,6 +258,18 @@ struct Problem: Sendable {
     let entrance: Int
     let exit: Int
     let pinnedMinotaur: Int?
+    /// The base level's newer mechanics (fixed for every candidate).
+    let mechanics: MechanicsTable?
+    /// The base level with soft walls open and generator-managed features
+    /// removed: candidates with generated tile mechanics compile their
+    /// mechanics table from it.
+    let openLevel: Level
+    /// Allowed count of generated tile mechanics, per kind.
+    let tileRanges: [ClosedRange<Int>]
+
+    var generatesTiles: Bool {
+        tileRanges.contains { $0.upperBound > 0 }
+    }
 
     /// A wall side where the generator may hang a Medusa face.
     struct Mount: Sendable {
@@ -301,6 +313,22 @@ struct Problem: Sendable {
         for face in features.medusas where isLockedFace(face) && base.edges.isInterior(face.edge) {
             fixedLinkEdges.insert(face.edge)
         }
+        // The newer mechanisms are designer-placed and fixed: the generator
+        // never touches the edges they own (toggle links, gates, turnstile
+        // arms, auto-turnstile blocks, moving-floor paths).
+        let mechanisms = features.mechanisms
+        fixedLinkEdges.formUnion(mechanisms.reservedEdges)
+        fixedLinkEdges.formUnion(mechanisms.gates.map(\.edge))
+        fixedLinkEdges.formUnion(mechanisms.toggleLinks.map(\.edge.edge))
+        for floor in mechanisms.movingFloors {
+            for tile in floor.path {
+                for side in Direction.allCases where floor.path.contains(tile.moved(side)) {
+                    fixedLinkEdges.insert(Edge(tile: tile, side: side))
+                }
+            }
+        }
+        // Their tiles are never free for generated spikes and plates.
+        let mechanismTiles = mechanisms.reservedTiles.union(mechanisms.grooves.flatMap(\.tiles))
 
         var softEdges: [SoftEdge] = []
         var softIndex: [Edge: Int] = [:]
@@ -334,7 +362,7 @@ struct Problem: Sendable {
             for x in 0 ..< base.width {
                 let tile = Tile(x: x, y: y)
                 let others = features[tile].subtracting([.spikes, .plate])
-                guard !features.isLocked(tile), tile != base.entrance.tile, tile != base.exit.tile, others.isEmpty,
+                guard !features.isLocked(tile), tile != base.entrance.tile, tile != base.exit.tile, others.isEmpty, !mechanismTiles.contains(tile),
                       softEdges.count + spikeTiles.count < Genome.maxBits
                 else {
                     continue
@@ -462,6 +490,14 @@ struct Problem: Sendable {
         self.entrance = compiled.entrance
         self.exit = compiled.exit
         self.pinnedMinotaur = base.isMinotaurStartPinned ? compiled.minotaurStart : nil
+        self.mechanics = compiled.mechanics
+        self.openLevel = openLevel
+        let freeCount = spikeTiles.count
+        self.tileRanges = TileGeneKind.allCases.map { kind in
+            let limit = configuration.featureLimits.limit(kind)
+            let upper = min(max(limit.max, 0), Genome.maxPlates, kind == .teleporter ? freeCount / 2 : freeCount)
+            return min(max(limit.min, 0), upper) ... upper
+        }
     }
 
     /// Edge bits plus spike bits.
@@ -493,6 +529,25 @@ struct Problem: Sendable {
             }
             plates = PlateTable(tileCount: base.width * base.height, plates: entries)
         }
+        var mechanics = mechanics
+        if genome.tileCount > 0 {
+            var level = openLevel
+            for slot in 0 ..< genome.tileCount {
+                apply(genome.tiles[slot], to: &level)
+            }
+            for (bit, soft) in softEdges.enumerated() where genome[bit] {
+                level.edges.setWall(soft.edge, true)
+            }
+            let table = MechanicsTable(level)
+            mechanics = table
+            for slot in 0 ..< genome.tileCount {
+                let gene = genome.tiles[slot]
+                flags[gene.tile] |= Self.flag(gene.kind)
+                if gene.kind == .teleporter {
+                    flags[gene.parameter] |= TileFeatures.teleporter.rawValue
+                }
+            }
+        }
         var faces: [UInt8]?
         if genome.medusaCount > 0 || fixedFaceMasks.contains(where: { $0 != 0 }) {
             var masks = fixedFaceMasks
@@ -512,7 +567,167 @@ struct Problem: Sendable {
             entrance: entrance,
             exit: exit,
             minotaurStart: minotaur,
+            mechanics: mechanics,
         )
+    }
+
+    // MARK: Tile genes
+
+    static func flag(_ kind: TileGeneKind) -> UInt8 {
+        switch kind {
+        case .crumbling: TileFeatures.crumbling.rawValue
+        case .ice: TileFeatures.ice.rawValue
+        case .conveyor: TileFeatures.conveyor.rawValue
+        case .teleporter: TileFeatures.teleporter.rawValue
+        }
+    }
+
+    /// Writes a tile gene's feature into `level`.
+    func apply(_ gene: TileGene, to level: inout Level) {
+        let width = base.width
+        let tile = Tile(x: gene.tile % width, y: gene.tile / width)
+        switch gene.kind {
+        case .crumbling: level.features[tile].insert(.crumbling)
+        case .ice: level.features[tile].insert(.ice)
+        case .conveyor: level.features.setConveyor(tile, Direction(rawValue: UInt8(gene.parameter & 3)) ?? .east)
+        case .teleporter: level.features.pairTeleporters(tile, Tile(x: gene.parameter % width, y: gene.parameter / width))
+        }
+    }
+
+    /// Tiles taken by plates, spikes and tile genes (teleporter partners too).
+    private func takenTiles(_ genome: Genome) -> Set<Int> {
+        var taken = plateTiles(genome)
+        for (offset, tile) in spikeTiles.enumerated() where genome[spikeBase + offset] {
+            taken.insert(tile)
+        }
+        for slot in 0 ..< genome.tileCount {
+            taken.insert(genome.tiles[slot].tile)
+            if genome.tiles[slot].kind == .teleporter {
+                taken.insert(genome.tiles[slot].parameter)
+            }
+        }
+        return taken
+    }
+
+    private func tileGeneCount(_ genome: Genome, _ kind: TileGeneKind) -> Int {
+        (0 ..< genome.tileCount).count { genome.tiles[$0].kind == kind }
+    }
+
+    @discardableResult
+    private func addTileGene(_ genome: inout Genome, kind: TileGeneKind, rng: inout SplitMix64) -> Bool {
+        guard genome.tileCount < Genome.maxPlates else {
+            return false
+        }
+
+        let taken = takenTiles(genome)
+        let free = spikeTiles.filter { !taken.contains($0) && $0 != pinnedMinotaur }
+        guard !free.isEmpty else {
+            return false
+        }
+
+        let tile = free[rng.below(free.count)]
+        var parameter = 0
+        switch kind {
+        case .conveyor:
+            parameter = rng.below(4)
+
+        case .teleporter:
+            let partners = free.filter { $0 != tile }
+            guard !partners.isEmpty else {
+                return false
+            }
+
+            parameter = partners[rng.below(partners.count)]
+
+        default:
+            break
+        }
+        genome.tiles[genome.tileCount] = TileGene(tile: tile, kind: kind, parameter: parameter)
+        genome.tileCount += 1
+        return true
+    }
+
+    private func removeTileGene(_ genome: inout Genome, slot: Int) {
+        for index in slot ..< genome.tileCount - 1 {
+            genome.tiles[index] = genome.tiles[index + 1]
+        }
+        genome.tileCount -= 1
+    }
+
+    private func mutateTiles(_ genome: inout Genome, rng: inout SplitMix64) {
+        let kinds = TileGeneKind.allCases.filter { tileRanges[Int($0.rawValue)].upperBound > 0 }
+        guard let kind = kinds.isEmpty ? nil : kinds[rng.below(kinds.count)] else {
+            return
+        }
+
+        let range = tileRanges[Int(kind.rawValue)]
+        let count = tileGeneCount(genome, kind)
+        let slots = (0 ..< genome.tileCount).filter { genome.tiles[$0].kind == kind }
+        switch rng.below(4) {
+        case 0 where count < range.upperBound:
+            addTileGene(&genome, kind: kind, rng: &rng)
+
+        case 1 where count > range.lowerBound && !slots.isEmpty:
+            removeTileGene(&genome, slot: slots[rng.below(slots.count)])
+
+        case 2 where kind == .conveyor && !slots.isEmpty:
+            // Turn a belt.
+            let slot = slots[rng.below(slots.count)]
+            let gene = genome.tiles[slot]
+            genome.tiles[slot] = TileGene(tile: gene.tile, kind: .conveyor, parameter: (gene.parameter + 1 + rng.below(3)) & 3)
+
+        default:
+            if !slots.isEmpty {
+                removeTileGene(&genome, slot: slots[rng.below(slots.count)])
+                addTileGene(&genome, kind: kind, rng: &rng)
+            }
+        }
+    }
+
+    /// Tile genes on free, distinct tiles (never under a plate or a spike),
+    /// within each kind's limits.
+    private func repairTiles(_ genome: inout Genome, rng: inout SplitMix64) {
+        var used = plateTiles(genome)
+        var slot = 0
+        while slot < genome.tileCount {
+            let gene = genome.tiles[slot]
+            var tiles = [gene.tile]
+            if gene.kind == .teleporter {
+                tiles.append(gene.parameter)
+            }
+            let ok = tiles.allSatisfy { $0 < isFreeTile.count && isFreeTile[$0] && !used.contains($0) && $0 != pinnedMinotaur } && Set(tiles).count == tiles.count
+                && tileRanges[Int(gene.kind.rawValue)].upperBound > 0
+            if ok {
+                used.formUnion(tiles)
+                slot += 1
+            } else {
+                removeTileGene(&genome, slot: slot)
+            }
+        }
+        for kind in TileGeneKind.allCases {
+            let range = tileRanges[Int(kind.rawValue)]
+            var slots = (0 ..< genome.tileCount).filter { genome.tiles[$0].kind == kind }
+            while slots.count > range.upperBound {
+                removeTileGene(&genome, slot: slots[rng.below(slots.count)])
+                slots = (0 ..< genome.tileCount).filter { genome.tiles[$0].kind == kind }
+            }
+            var count = slots.count
+            while count < range.lowerBound {
+                guard addTileGene(&genome, kind: kind, rng: &rng) else {
+                    break
+                }
+
+                count += 1
+            }
+        }
+        // No spike under a tile gene.
+        for slot in 0 ..< genome.tileCount {
+            for tile in [genome.tiles[slot].tile] + (genome.tiles[slot].kind == .teleporter ? [genome.tiles[slot].parameter] : []) {
+                if let offset = spikeTiles.firstIndex(of: tile) {
+                    genome[spikeBase + offset] = false
+                }
+            }
+        }
     }
 
     // MARK: Genome operators
@@ -546,6 +761,18 @@ struct Problem: Sendable {
         for _ in 0 ..< target {
             addSpike(&genome, rng: &rng)
         }
+        if generatesTiles {
+            for kind in TileGeneKind.allCases {
+                let range = tileRanges[Int(kind.rawValue)]
+                guard range.upperBound > 0 else {
+                    continue
+                }
+
+                for _ in 0 ..< range.lowerBound + rng.below(range.count) {
+                    addTileGene(&genome, kind: kind, rng: &rng)
+                }
+            }
+        }
         return genome
     }
 
@@ -560,6 +787,9 @@ struct Problem: Sendable {
         }
         if plateRange.upperBound > 0, rng.unit() < 0.5 {
             mutatePlates(&genome, rng: &rng)
+        }
+        if generatesTiles, rng.unit() < 0.5 {
+            mutateTiles(&genome, rng: &rng)
         }
         if medusaRange.upperBound > 0, rng.unit() < 0.5 {
             switch rng.below(3) {
@@ -641,6 +871,9 @@ struct Problem: Sendable {
             repairMedusas(&genome, rng: &rng)
         }
         repairSpikes(&genome, rng: &rng)
+        if generatesTiles || genome.tileCount > 0 {
+            repairTiles(&genome, rng: &rng)
+        }
     }
 
     /// Faces on distinct mounts, never on a plate's link, within the
@@ -797,7 +1030,13 @@ struct Problem: Sendable {
     }
 
     private func randomFreePlateTile(_ genome: Genome, rng: inout SplitMix64) -> Int? {
-        let taken = plateTiles(genome)
+        var taken = plateTiles(genome)
+        for slot in 0 ..< genome.tileCount {
+            taken.insert(genome.tiles[slot].tile)
+            if genome.tiles[slot].kind == .teleporter {
+                taken.insert(genome.tiles[slot].parameter)
+            }
+        }
         let free = spikeTiles.enumerated().filter { !taken.contains($0.element) && !genome[spikeBase + $0.offset] }.map(\.element)
         return free.isEmpty ? nil : free[rng.below(free.count)]
     }
@@ -851,7 +1090,7 @@ struct Problem: Sendable {
 
     @discardableResult
     private func addSpike(_ genome: inout Genome, rng: inout SplitMix64) -> Bool {
-        let taken = plateTiles(genome)
+        let taken = takenTiles(genome)
         let free = (0 ..< spikeTiles.count).filter { !genome[spikeBase + $0] && !taken.contains(spikeTiles[$0]) }
         guard !free.isEmpty else {
             return false
@@ -913,7 +1152,7 @@ struct Problem: Sendable {
         var best = Candidate(genome: genome, minotaur: level.minotaurStart, fitness: unsolvableFitness, statistics: nil)
         let starts: [Int] = pinnedMinotaur.map { [$0] } ?? Array(0 ..< level.tileCount)
         for minotaur in starts where minotaur != entrance && minotaur != exit {
-            let state = GameState(theseus: UInt8(entrance), minotaur: UInt8(minotaur))
+            let state = level.initialState(minotaur: minotaur)
             // The reachability scan and route replay are the costly part, so
             // starts compete without them; only the winner gets its lostness
             // points and its unused-element penalty.
@@ -927,7 +1166,7 @@ struct Problem: Sendable {
             }
         }
         if best.statistics != nil,
-           let statistics = workspace.routeStatistics(from: GameState(theseus: UInt8(entrance), minotaur: UInt8(best.minotaur)), weights: configuration.weights)
+           let statistics = workspace.routeStatistics(from: level.initialState(minotaur: best.minotaur), weights: configuration.weights)
         {
             best = Candidate(genome: genome, minotaur: best.minotaur, fitness: fitness(statistics), statistics: statistics)
         }
@@ -987,6 +1226,9 @@ struct Problem: Sendable {
         }
         for slot in 0 ..< genome.medusaCount {
             level.features.setMedusa(mounts[Int(genome.medusas[slot])].face, true)
+        }
+        for slot in 0 ..< genome.tileCount {
+            apply(genome.tiles[slot], to: &level)
         }
         level.minotaurStart = Tile(x: candidate.minotaur % base.width, y: candidate.minotaur / base.width)
         level.solverSummary = statistics.summary

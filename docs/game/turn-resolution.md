@@ -63,28 +63,30 @@ methods.
 ## Swift engine order with every planned mechanic (decided 2026-11-27)
 
 The user left the environment order to Claude's judgement; this is the
-order. Mechanics not yet implemented are marked *(planned)*.
+order. Every mechanic below is implemented in `MechanicsRules.swift`
+(2026-11-27).
 
 ```
 ── Phase 1: Theseus (move or wait) ──
   Medusa: moving toward a face in its sight → petrified (loss)
-  push?   groove box (planned): box moves along its groove, Theseus steps in
-          manual turnstile (planned): walls rotate, Theseus stays; blocked
-            if a sweeping wall would push the Minotaur
+  push?   groove box: box moves along its groove, Theseus steps in
+          manual turnstile: walls rotate, Theseus steps through
+            behind the pushed wall; blocked if a sweeping wall would
+            push the Minotaur
   blocked by a wall, pit/chasm or immovable box → free no-op, nothing runs
-  leave:  crumbling floor (planned) collapses into a pit at once
-          locking gate (planned) locks at once as he crosses it
-  land:   ice (planned) slides him on; raised spikes or the Minotaur → loss
-          teleporter (planned) moves him to its pair
-          toggle plate (planned) pressed; weight plates follow positions
-  wait on a crumbling floor (planned) → falls (loss)
+  leave:  crumbling floor collapses into a pit at once
+          locking gate locks at once as he crosses it
+  land:   ice slides him on; raised spikes or the Minotaur → loss
+          teleporter moves him to its pair
+          toggle plate pressed; weight plates follow positions
+  wait on a crumbling floor → falls (loss)
 
 ── Phase 2: Environment, fixed order ──
   1. spikes: last turn's raised spike drops; the tile Theseus left (or
      waited on) rises (waited on → loss)
-  2. auto-turnstiles rotate, carrying actors (planned)
-  3. moving floors advance one tile, carrying riders (planned)
-  4. conveyors push Theseus, then the Minotaur, once each (planned);
+  2. auto-turnstiles rotate, carrying actors
+  3. moving floors advance one tile, carrying riders
+  4. conveyors push Theseus, then the Minotaur, once each;
      arrival effects fire (teleporter, plates)
   after any carry or push: the two actors together → loss
 

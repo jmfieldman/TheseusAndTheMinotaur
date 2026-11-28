@@ -2,7 +2,7 @@
 title: Auto-turnstile (rotating platform)
 tags: [feature]
 implemented: [sdl]
-status: rules agreed 2026-11-27
+status: rules agreed and implemented 2026-11-27
 ---
 
 # Auto-turnstile
@@ -41,5 +41,15 @@ encoding because positions become dynamic.
 2. **Carries actors only.** Other features are never placed on turnstile
    tiles.
 3. Moving walls (another clockwork idea) are not planned for now.
+
+## Implementation (2026-11-27)
+
+- **Model:** `Mechanisms.rotors` (`Rotor(pivot, clockwise)`); the block's
+  walls at the start are the level's walls on its 12 edges.
+- **Rules:** turns every turn on the shared clockwork phase (environment
+  step 2), carrying actors (`.carried`); the block must sit off the board edge.
+- **Generator:** designer-placed only.
+- **Editor:** Auto-turnstile tool (click a corner: clockwise, anticlockwise,
+  off); a dashed disc with a direction arrow.
 
 Related: [[manual-turnstile]] · [[moving-platform]]

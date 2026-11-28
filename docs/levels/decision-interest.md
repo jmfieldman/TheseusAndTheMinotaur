@@ -139,6 +139,16 @@ the route through the rules.
   stores `unusedSpikes` and `unusedPlates`.
 - Interest can now go below zero for a level full of useless elements.
 
+## Unused mechanisms (added 2026-11-27)
+
+The newer mechanisms count too: a crumbling floor, ice tile or conveyor the
+route never crumbles, slides over or rides; a teleporter pair it never
+uses; a toggle group never pressed; a gate never locked; a box never pushed;
+a turnstile never turned; an auto-turnstile that never carries anyone; and
+the moving floors (one element) if nobody rides them. Each unused one docks
+`unusedMechanism` points (default 6, its own Generator dial); the summary
+stores `unusedMechanisms`.
+
 ## Open points
 
 - "At least 3 options" is a guess; an alternative is to count only
