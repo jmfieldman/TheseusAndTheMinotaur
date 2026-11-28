@@ -213,11 +213,20 @@ it as the camera zooms in. Motion stays on top of the images:
 - **Navigation**: title → Crete → biome map → level, rebuilt from the
   saved location on Continue and on the iOS 48-hour resume. Each screen
   saves its location as it appears.
-- **Not yet**: the zoom from the map into a level (it's a push for now),
-  the pan between levels after a win (the level screen loads the next
-  level in place), zooming out after a biome's last level (Back for now),
-  unloading chunks scrolled far away, the tvOS cursor, and captured
-  images for large maps.
+- **Zooms** (2026-11-28): tapping a level zooms the map camera down to it
+  at the level screen's own framing (board fills the width with a tile
+  beside it, its center 44% from the top), then crossfades into the level
+  screen; the level's board is meshed during the zoom (`BoardPrefetch`),
+  so it's there when the fade ends. Back crossfades to the map at play
+  zoom and zooms out. **Next level** after a win crossfades to the map,
+  pans at play zoom to the next level (widening mid-flight on long
+  moves), and crossfades into it; the level screen hands this to the
+  screen under it (`LevelSequencer`). After a biome's last level there's
+  no next level, so the win card offers Back, which zooms out over the
+  finished biome. Markers hide and scrolling stops during camera moves.
+- **Not yet**: unloading chunks scrolled far away, the tvOS cursor,
+  captured images for large maps, markers ignoring taps until the map
+  has meshed.
 
 ### Validation
 

@@ -22,7 +22,7 @@ import UIKit
 import VoxelBoard
 
 @MainActor
-public final class BiomeMapScreenImpl: HostingScreen<BiomeMapScreenModel, BiomeMapView>, BiomeMapScreen {
+public final class BiomeMapScreenImpl: HostingScreen<BiomeMapScreenModel, BiomeMapView>, BiomeMapScreen, LevelSequencer {
     public convenience init(builder: BiomeMapScreenBuilder) {
         self.init(controllerModel: BiomeMapScreenModel(biomeID: builder.biomeID))
     }
@@ -34,6 +34,10 @@ public final class BiomeMapScreenImpl: HostingScreen<BiomeMapScreenModel, BiomeM
     override public func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         controllerModel.appeared()
+    }
+
+    public func playNext(after level: String, next: String) {
+        controllerModel.playNext(after: level, next: next)
     }
 }
 
@@ -68,13 +72,21 @@ public final class BiomeMapScreenModel: HostingScreenModel {
     private let biomeID: String
     private let source = MutableProperty<MapSource?>(nil)
     private let onPlay: (@MainActor (String) -> Void)?
+    private let command = MutableProperty<MapCommand?>(nil)
+    /// What to do when each camera move ends, by token.
+    private var afterCommand: [Int: @MainActor () -> Void] = [:]
+    private var commandToken = 0
+    /// After a win: pan from one level to the next when the map reappears.
+    private var pendingTravel: (from: String, to: String)?
 
     public private(set) lazy var viewModel = BiomeMapViewModel(
         name: campaigns.campaign.value?.biome(biomeID)?.name ?? biomeID,
         source: Property(mirroring: source),
         badges: Property(tracking: { [campaigns, biomeID] in Self.badges(campaigns: campaigns, biomeID: biomeID) }),
+        command: Property(mirroring: command),
         openTask: .weak(self) { `self`, id in self.open(id) },
         backTask: .weak(self) { `self`, _ in self.back() },
+        commandFinishedTask: .weak(self) { `self`, token in self.afterCommand.removeValue(forKey: token)?() },
     )
 
     public init(biomeID: String, campaigns: CampaignManager = Inject(), onPlay: (@MainActor (String) -> Void)? = nil) {
@@ -84,8 +96,34 @@ public final class BiomeMapScreenModel: HostingScreenModel {
         loadMap()
     }
 
+    /// The map is on screen again: pan on to the next level after a win,
+    /// or zoom out from the level the player just left.
     func appeared() {
+        let location = campaigns.location
+        if let travel = pendingTravel {
+            pendingTravel = nil
+            prefetch(travel.to)
+            issue(.travel(from: travel.from, to: travel.to)) { [weak self] in
+                self?.push(travel.to)
+            }
+        } else if location?.tier == .level, location?.biome == biomeID, let level = location?.level {
+            issue(.zoomOut(level)) {}
+        }
         campaigns.updateLocation(SlotLocation(tier: .biome, biome: biomeID))
+    }
+
+    /// The level screen asks to go on to `next`: leave it, then pan there.
+    func playNext(after level: String, next: String) {
+        pendingTravel = (level, next)
+        let navigation = viewController?.navigationController
+        OverworldNavigation.fade(navigation, duration: 0.25)
+        navigation?.popViewController(animated: false)
+    }
+
+    private func issue(_ kind: MapCommand.Kind, then action: @escaping @MainActor () -> Void) {
+        commandToken += 1
+        afterCommand[commandToken] = action
+        command.value = MapCommand(token: commandToken, kind: kind)
     }
 
     /// The saved map if it's current, else one built now (and a warning: run
@@ -142,9 +180,32 @@ public final class BiomeMapScreenModel: HostingScreenModel {
 
         if let onPlay {
             onPlay(id)
-        } else {
-            viewController?.navigationController?.pushViewController(LevelPlayScreenBuilder(levelID: id).build(), animated: true)
+            return
         }
+
+        // Zoom down to the level (meshing its board meanwhile), then fade
+        // into the level screen.
+        prefetch(id)
+        issue(.zoomIn(id)) { [weak self] in
+            self?.push(id)
+        }
+    }
+
+    /// Starts meshing a level's saved board, in its biome's style.
+    private func prefetch(_ id: String) {
+        guard let campaign = campaigns.campaign.value, let biome = campaign.biome(containing: id), let level = campaign.level(id)?.level else {
+            return
+        }
+
+        let folder = campaigns.folder(ofLevel: id)
+        let style = biome.voxelBiome
+        BoardPrefetch.start(level) { VoxelBoardFile.loadOrBuild($0, folder: folder, biome: style) }
+    }
+
+    private func push(_ id: String) {
+        let navigation = viewController?.navigationController
+        OverworldNavigation.fade(navigation, duration: 0.25)
+        navigation?.pushViewController(LevelPlayScreenBuilder(levelID: id).build(), animated: false)
     }
 
     private func back() {
@@ -159,21 +220,28 @@ public final class BiomeMapViewModel {
     public let name: String
     public let source: Property<MapSource?>
     public let badges: Property<[MapLevelBadge]>
+    /// The camera move to run.
+    public let command: Property<MapCommand?>
     public let openTask: SerialTask<String, Void>
     public let backTask: SerialTask<Void, Void>
+    public let commandFinishedTask: SerialTask<Int, Void>
 
     public init(
         name: String = "",
         source: Property<MapSource?> = .constant(nil),
         badges: Property<[MapLevelBadge]> = .constant([]),
+        command: Property<MapCommand?> = .constant(nil),
         openTask: SerialTask<String, Void> = SerialTask { _ in },
         backTask: SerialTask<Void, Void> = SerialTask { _ in },
+        commandFinishedTask: SerialTask<Int, Void> = SerialTask { _ in },
     ) {
         self.name = name
         self.source = source
         self.badges = badges
+        self.command = command
         self.openTask = openTask
         self.backTask = backTask
+        self.commandFinishedTask = commandFinishedTask
     }
 
     /// The row to center on first: the next level to play.
@@ -197,7 +265,7 @@ public struct BiomeMapView: HostedView {
     public var body: some View {
         ZStack(alignment: .top) {
             if let source = viewModel.source.value {
-                MapSceneView(source: source, topInset: headerHeight, initialRow: viewModel.initialRow) { framing in
+                MapSceneView(source: source, topInset: headerHeight, initialRow: viewModel.initialRow, command: viewModel.command.value, onCommandFinished: { viewModel.commandFinishedTask.fire($0) }) { framing in
                     markers(framing)
                 }
             } else {

@@ -20,3 +20,12 @@ public struct LevelPlayScreenBuilder: Builder {
         self.levelID = levelID
     }
 }
+
+/// The screen under a level that plays the next level itself (the biome
+/// map pans across to it). Without one, the level screen loads the next
+/// level in place.
+@MainActor
+public protocol LevelSequencer: AnyObject {
+    /// The player won `level` and asked for `next`.
+    func playNext(after level: String, next: String)
+}

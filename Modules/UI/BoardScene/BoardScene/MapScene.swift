@@ -108,6 +108,42 @@ public struct MapFraming: Equatable, Sendable {
     }
 }
 
+/// A camera move on a map, tagged so the caller can tell when it ends.
+public struct MapCommand: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        /// From the scrolling view down to a level at play zoom.
+        case zoomIn(String)
+        /// From a level at play zoom back out to the scrolling view.
+        case zoomOut(String)
+        /// At play zoom from one level to another (after a win).
+        case travel(from: String, to: String)
+    }
+
+    public let token: Int
+    public let kind: Kind
+
+    public init(token: Int, kind: Kind) {
+        self.token = token
+        self.kind = kind
+    }
+}
+
+/// What the map camera shows: the floor point at the middle of the screen
+/// (tiles) and the half width in view (tiles).
+struct MapCamera: Equatable {
+    var x: Double
+    var z: Double
+    var halfWidth: Double
+
+    /// Part way from `a` to `b`: position eased, width in log space, with
+    /// the view widening mid-flight on long moves (van Wijk & Nuij style).
+    static func between(_ a: MapCamera, _ b: MapCamera, _ t: Double, lift: Double) -> MapCamera {
+        let e = t < 0.5 ? 4 * t * t * t : 1 - pow(-2 * t + 2, 3) / 2
+        let width = exp(log(a.halfWidth) + (log(b.halfWidth) - log(a.halfWidth)) * e) * (1 + lift * sin(.pi * t))
+        return MapCamera(x: a.x + (b.x - a.x) * e, z: a.z + (b.z - a.z) * e, halfWidth: width)
+    }
+}
+
 /// The RealityKit side of a map: chunks meshed off the main thread as they
 /// scroll into view, their ambient motion, and the camera.
 @MainActor
@@ -123,6 +159,9 @@ public final class MapSceneController {
     private var ambient: [any AmbientAnimator] = []
     private var time: Double = 0
     private var generation = 0
+    /// Held at a level (play zoom) instead of following the scroll.
+    private var held: MapCamera?
+    private var move: (from: MapCamera, to: MapCamera?, lift: Double, elapsed: Double, duration: Double, done: @MainActor () -> Void)?
 
     public init() {
         camera.components.set(OrthographicCameraComponent())
@@ -166,29 +205,114 @@ public final class MapSceneController {
         for animator in ambient {
             animator.update(time: time)
         }
+        if var move {
+            move.elapsed += deltaTime
+            self.move = move
+            if move.elapsed >= move.duration {
+                self.move = nil
+                held = move.to
+                refresh()
+                move.done()
+            } else {
+                refresh()
+            }
+        }
+    }
+
+    /// The camera following the scroll view.
+    private var scrollCamera: MapCamera? {
+        framing.map { MapCamera(x: $0.mapWidth / 2, z: $0.centerZ(offset: offset), halfWidth: $0.halfWidth) }
+    }
+
+    /// The camera the level screen would use for `level`: its board fills
+    /// the width with a tile beside it, its center a little above the
+    /// middle of the screen (`VoxelFraming`).
+    private func playCamera(_ level: MapLevel) -> MapCamera? {
+        guard let framing else {
+            return nil
+        }
+
+        let aspect = framing.viewHeight / framing.viewWidth
+        let halfWidth = VoxelFraming.viewWidth(width: level.width, height: level.height, aspect: aspect) / 2
+        // Screen points per tile at that zoom, and the shift that puts the
+        // board's center at `boardCenter` from the top.
+        let points = framing.viewWidth / (2 * halfWidth)
+        let shift = (0.5 - VoxelFraming.boardCenter) * framing.viewHeight / (points * sin(MapFraming.pitch))
+        return MapCamera(x: Double(level.x) + Double(level.width) / 2, z: Double(level.y) + Double(level.height) / 2 + shift, halfWidth: halfWidth)
+    }
+
+    private func level(_ id: String) -> MapLevel? {
+        source?.levels.first { $0.id == id }
+    }
+
+    private var shown: MapCamera? {
+        if let move {
+            let t = min(1, move.elapsed / max(move.duration, 0.001))
+            return move.to.flatMap { to in MapCamera.between(move.from, to, t, lift: move.lift) } ?? scrollCamera.map { MapCamera.between(move.from, $0, t, lift: 0) }
+        }
+        return held ?? scrollCamera
+    }
+
+    /// Whether the camera follows the scroll view (markers line up).
+    public var isFollowingScroll: Bool {
+        move == nil && held == nil
+    }
+
+    /// Runs a camera move; `done` is called when it ends.
+    public func run(_ command: MapCommand, done: @escaping @MainActor () -> Void) {
+        switch command.kind {
+        case let .zoomIn(id):
+            guard let from = shown, let to = level(id).flatMap(playCamera) else {
+                return done()
+            }
+
+            move = (from, to, 0, 0, 0.75, done)
+
+        case let .zoomOut(id):
+            // Start from the level at play zoom (the level screen just left).
+            guard let from = level(id).flatMap(playCamera) else {
+                held = nil
+                refresh()
+                return done()
+            }
+
+            held = nil
+            move = (from, nil, 0, 0, 0.7, done)
+
+        case let .travel(fromID, toID):
+            guard let from = held ?? level(fromID).flatMap(playCamera), let to = level(toID).flatMap(playCamera) else {
+                return done()
+            }
+
+            let distance = hypot(to.x - from.x, to.z - from.z)
+            move = (from, to, min(1.2, distance / (4 * from.halfWidth)), 0, 0.6 + min(1.0, distance / 25), done)
+        }
+        refresh()
     }
 
     private func refresh() {
-        guard let framing, let source else {
+        guard let framing, let source, let shot = shown else {
             return
         }
 
         var component = OrthographicCameraComponent()
         component.scaleDirection = .horizontal
-        component.scale = Float(framing.halfWidth)
+        component.scale = Float(shot.halfWidth)
         component.near = 0.1
         component.far = 400
         camera.components.set(component)
 
         let pitch = Float(MapFraming.pitch)
-        // The middle of the screen shows the floor at centerZ, which the
+        // The middle of the screen shows the floor at (x, z), which the
         // camera looks at from the south.
-        let target = SIMD3(Float(framing.mapWidth) / 2, 0, Float(framing.centerZ(offset: offset)))
+        let target = SIMD3(Float(shot.x), 0, Float(shot.z))
         let eye = target + SIMD3(0, sin(pitch), cos(pitch)) * 120
         camera.look(at: target, from: eye, relativeTo: nil)
 
         // Mesh the chunks on screen (and one either side).
-        let rows = framing.visibleRows(offset: offset)
+        let rowPoints = framing.viewWidth / (2 * shot.halfWidth) * sin(MapFraming.pitch)
+        let half = framing.viewHeight / 2 / rowPoints
+        let rows = (shot.z - half - 2) ... (shot.z + half + 4)
         let chunkTiles = Double(MapBoardBuilder.chunkTiles)
         let first = max(0, Int((rows.lowerBound / chunkTiles).rounded(.down)) - 1)
         let last = min(source.chunkCount - 1, Int((rows.upperBound / chunkTiles).rounded(.down)) + 1)
@@ -243,6 +367,8 @@ public struct MapSceneView<Overlay: View>: View {
     let topInset: Double
     /// The map row (tiles) to show in the middle when the view appears.
     let initialRow: Double
+    let command: MapCommand?
+    let onCommandFinished: (Int) -> Void
     let overlay: (MapFraming) -> Overlay
 
     @State private var controller = MapSceneController()
@@ -252,12 +378,46 @@ public struct MapSceneView<Overlay: View>: View {
     @State private var offset: Double = 0
     @State private var position = ScrollPosition(edge: .top)
     @State private var didScrollToStart = false
+    @State private var markersShown = true
+    @State private var ranToken: Int?
 
-    public init(source: MapSource, topInset: Double = 0, initialRow: Double = 0, @ViewBuilder overlay: @escaping (MapFraming) -> Overlay) {
+    /// - Parameters:
+    ///   - command: a camera move to run (zoom into a level, back out, or
+    ///     travel between levels); `onCommandFinished` gets its token.
+    public init(source: MapSource, topInset: Double = 0, initialRow: Double = 0, command: MapCommand? = nil, onCommandFinished: @escaping (Int) -> Void = { _ in }, @ViewBuilder overlay: @escaping (MapFraming) -> Overlay) {
         self.source = source
         self.topInset = topInset
         self.initialRow = initialRow
+        self.command = command
+        self.onCommandFinished = onCommandFinished
         self.overlay = overlay
+    }
+
+    private func runCommand() {
+        guard let command, command.token != ranToken, size.height > 1 else {
+            return
+        }
+
+        ranToken = command.token
+        controller.load(source)
+        if case let .zoomOut(id) = command.kind, let level = source.levels.first(where: { $0.id == id }) {
+            // Land the zoom with the level in the middle of the scroll view.
+            let target = framing.offset(centering: Double(level.y) + Double(level.height) / 2)
+            position.scrollTo(y: target)
+            offset = target
+            controller.setFraming(framing, offset: target)
+        }
+        withAnimation(.easeOut(duration: 0.15)) {
+            markersShown = false
+        }
+        controller.run(command) {
+            if controller.isFollowingScroll {
+                withAnimation(.easeIn(duration: 0.25)) {
+                    markersShown = true
+                }
+            }
+            onCommandFinished(command.token)
+        }
     }
 
     private var framing: MapFraming {
@@ -289,12 +449,15 @@ public struct MapSceneView<Overlay: View>: View {
                     offset = start
                     controller.setFraming(framing, offset: start)
                 }
+                runCommand()
             }
 
             ScrollView(.vertical) {
                 overlay(framing)
                     .frame(width: size.width, height: framing.contentHeight, alignment: .topLeading)
+                    .opacity(markersShown ? 1 : 0)
             }
+            .scrollDisabled(!markersShown)
             .scrollPosition($position)
             .scrollIndicators(.hidden)
             // Raw offset: the scroll view fills the screen, so content y
@@ -308,6 +471,9 @@ public struct MapSceneView<Overlay: View>: View {
         }
         .ignoresSafeArea()
         .background(Color(uiColor: UIColor(display: source.atmosphere.background)).ignoresSafeArea())
+        .onChange(of: command) {
+            runCommand()
+        }
         .onAppear {
             controller.load(source)
             postControl.style = VoxelPostStyle(atmosphere: source.atmosphere, fadeTop: 0.12, fadeBottom: 0.06)

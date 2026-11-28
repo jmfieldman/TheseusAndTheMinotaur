@@ -23,4 +23,12 @@ struct MapFramingTests {
         #expect(framing.offset(centering: 0) == 0)
         #expect(framing.offset(centering: 1000) == framing.contentHeight - 800)
     }
+
+    @Test func cameraMovesStartAndEndExactlyAndWidenMidFlight() {
+        let a = MapCamera(x: 2, z: 3, halfWidth: 4), b = MapCamera(x: 10, z: 30, halfWidth: 4)
+        #expect(MapCamera.between(a, b, 0, lift: 1) == a)
+        let end = MapCamera.between(a, b, 1, lift: 1)
+        #expect(abs(end.x - b.x) < 1E-9 && abs(end.z - b.z) < 1E-9 && abs(end.halfWidth - b.halfWidth) < 1E-9)
+        #expect(MapCamera.between(a, b, 0.5, lift: 1).halfWidth > 7.9)
+    }
 }

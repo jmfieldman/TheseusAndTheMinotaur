@@ -141,11 +141,17 @@ public final class BoardSceneController {
 
         let generation = loadGeneration
         let source = boardSource
+        let prefetched = BoardPrefetch.take(stage.level)
         Task {
             let started = Date()
-            let prepared = await Task.detached(priority: .userInitiated) {
-                PreparedBoard(source(stage.level))
-            }.value
+            let prepared: PreparedBoard =
+                if let prefetched {
+                    await prefetched.value
+                } else {
+                    await Task.detached(priority: .userInitiated) {
+                        PreparedBoard(source(stage.level))
+                    }.value
+                }
             Self.lastBakeSeconds = Date().timeIntervalSince(started)
             guard generation == self.loadGeneration else {
                 return

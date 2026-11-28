@@ -185,8 +185,14 @@ public final class LevelPlayScreenModel: HostingScreenModel {
     }
 
     private func playNext() {
-        guard let id = nextLevelID, let level = campaigns?.campaign.value?.level(id)?.level else {
+        guard let id = nextLevelID, let level = campaigns?.campaign.value?.level(id)?.level, let current = stage?.level.id else {
             goBack()
+            return
+        }
+
+        // A map under this screen pans across to the next level.
+        if let stack = viewController?.navigationController?.viewControllers, stack.count > 1, let sequencer = stack[stack.count - 2] as? LevelSequencer {
+            sequencer.playNext(after: current, next: id)
             return
         }
 
@@ -195,7 +201,12 @@ public final class LevelPlayScreenModel: HostingScreenModel {
 
     private func goBack() {
         if let navigation = viewController?.navigationController, navigation.viewControllers.count > 1 {
-            navigation.popViewController(animated: true)
+            // A crossfade: the map under it zooms out from this level.
+            let fade = CATransition()
+            fade.type = .fade
+            fade.duration = 0.25
+            navigation.view.layer.add(fade, forKey: kCATransition)
+            navigation.popViewController(animated: false)
         } else {
             viewController?.dismiss(animated: true)
         }
