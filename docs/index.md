@@ -43,6 +43,7 @@ work starts from known ground.
 
 - [[art-direction]]: **current target look** (Nov 2026 watercolor and voxel-biome references)
 - [[watercolor-rendering]]: how to build the watercolor look with shaders
+- [[voxel-art-study]]: the pure-voxel alternative (16 voxels per tile): scale rules, door and blocker decisions, 11 biomes, live study link
 - [[biome-encroachment]]: procedural biome dressing that spills into the board
 - [[visual-style]]: voxel diorama, camera, lighting, animation language (SDL era)
 - [[concept-art]]: images from the ideas PDF

@@ -32,6 +32,8 @@ kit of about 10 generic props, used across every biome.
 
 ## Generic prop kit
 
+> **Loosened (2026-11-27):** the [[voxel-art-study]] asks for many props, unique per biome where possible. The kit below is still the base.
+
 Every prop is **parametric and procedural**: a handful of jittered boxes
 with size, color and noise parameters. These are the SDL `prefabs` (≤ 24
 boxes each) made parametric.

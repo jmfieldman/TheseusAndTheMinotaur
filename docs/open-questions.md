@@ -36,6 +36,11 @@ date and reasoning.
 | 2026-11-27 | iPhone input: on-screen D-pad plus Wait/Undo/Reset buttons, swipes on the board, hardware keyboard in the Simulator. Inputs during animation are buffered (last press wins, fast-forward) | [[game-app]], [[ui-and-input]] |
 | 2026-11-27 | First slice plays levels bundled read-only from `Levels/`; progress storage comes later | [[game-app]] |
 | 2026-11-27 | **Look: watercolor over cubic art.** Everything is built from boxes (cubic, not uniform voxels), shaded as watercolor with dark pigment edges like the references. Walls are procedural (built from blocks, not one mesh) and their style can vary per biome. The game's actor motion follows the SDL prototype's squash, stretch and hop timing | [[art-direction]], [[game-app]] |
+| 2026-11-27 | **Doors are flat**: entrance and exit corridors at floor height running off screen, no stairs. The entrance **portcullis rises behind Theseus** once he is on the board | [[voxel-art-study#Decisions from the rounds]] |
+| 2026-11-27 | **Exit tile = subtle finish-line checkerboard** plus gold lanterns on its gateposts; no glowing floor. Theseus steps on, then scoots off | [[voxel-art-study]] |
+| 2026-11-27 | **Blocked tiles become biome scenery**; neighbors merge and edge tiles open the boundary into the biome. Prefer pits cut into the floor over mounds | [[voxel-art-study]] |
+| 2026-11-27 | Spike trap = **X of five spikes**; groove as wide as its box; hairline flush grout; no bumps at wall joints | [[voxel-art-study#Scale rules]] |
+| 2026-11-27 | **Props: many, unique per biome where possible**, loosening the generic-kit rule | [[voxel-art-study]], [[biomes#Generic prop kit]] |
 | 2026-11-27 | This repo is the **main hub**; `docs/` is the research wiki | see `CLAUDE.md` |
 | (all versions) | Minotaur rule: horizontal first, greedy, 2 steps, never harmed | [[minotaur-ai]] |
 | (all versions) | Win is deferred until after the Minotaur's reply | [[core-rules]] |
@@ -71,6 +76,7 @@ date and reasoning.
 
 ## Open: visuals
 
+- [ ] **Pure voxel (16 voxels per tile) vs the watercolor build.** Studies in [[voxel-art-study]] (started 2026-11-27).
 - [x] ~~Watercolor vs voxel biome vs a blend~~: both. Cubic, block-built art rendered as watercolor with dark edges (decided 2026-11-27).
 - [ ] Camera pitch: the Nov 2026 references are 70–90° (near top-down); the SDL docs said 30–40° and the SDL code 65°.
 

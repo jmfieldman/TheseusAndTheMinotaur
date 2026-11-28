@@ -117,6 +117,7 @@ tr:last-child td { border-bottom: 0; }
   <a href="#page-1" data-page="page-1"><span class="num">1</span>Four biomes (round 2)</a>
   <a href="#page-2" data-page="page-2"><span class="num">2</span>Biome roster</a>
   <a href="#page-3" data-page="page-3"><span class="num">3</span>Roster, round 3</a>
+  <a href="#page-4" data-page="page-4"><span class="num">4</span>In motion</a>
 </nav>
 <div id="app"></div>
 
@@ -128,8 +129,8 @@ tr:last-child td { border-bottom: 0; }
 </script>
 <script type="module">
 // Each page is its own module; switching pages reloads so only one page's renderers exist.
-const PAGES = { 'page-1': './page-1.js', 'page-2': './page-2.js', 'page-3': './page-3.js' };
-const LATEST = 'page-3';
+const PAGES = { 'page-1': './page-1.js', 'page-2': './page-2.js', 'page-3': './page-3.js', 'page-4': './page-4.js' };
+const LATEST = 'page-4';
 let page = location.hash.slice(1);
 if (!PAGES[page]) page = LATEST;
 document.querySelectorAll('.pages a').forEach(a => { if (a.dataset.page === page) a.setAttribute('aria-current', 'page'); });

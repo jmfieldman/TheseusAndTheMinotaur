@@ -7,6 +7,8 @@ sources: [~/Downloads/theseus/*.png (copied to assets/references/)]
 
 # Art direction (Nov 2026 references)
 
+> **Under review:** a pure-voxel alternative (16 voxels per tile) is being explored in [[voxel-art-study]].
+
 Four target images from Jason, added 2026-11-27. They refine
 [[visual-style]], which describes the earlier SDL voxel diorama. Rendering
 techniques for the watercolor look are in [[watercolor-rendering]];
