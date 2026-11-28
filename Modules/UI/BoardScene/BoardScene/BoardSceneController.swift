@@ -9,15 +9,18 @@ import LevelModel
 import RealityKit
 import simd
 import UIKit
+import VoxelBoard
 
 /// The RealityKit board: builds a level's entities under ``root`` and plays
 /// ``Choreography`` timelines on them, one frame at a time.
 ///
 /// Presentation only: it never decides anything about the game. The look
-/// and motion follow the SDL prototype: a baked procedural board (wall
-/// slabs, floor washes, lightmap shadows, half-Lambert light), deformable
-/// actor cubes, blob shadows, dust, camera shake, wobbles and the voxel
-/// death. Real-time effects (wobbles, dust, shake, the win celebration) run
+/// is the voxel study (`docs/design/voxel-art-study.md`): the level's
+/// ``VoxelBoard`` meshed with baked light, its moving pieces (spikes,
+/// plates, plate bars, the entrance portcullis), ambient motion, and voxel
+/// actors. The motion is the SDL prototype's: deformable actors, blob
+/// shadows, dust, camera shake, wobbles and the voxel death. Real-time
+/// effects (wobbles, dust, shake, the win celebration, ambient motion) run
 /// on raw time and outlive the timeline that started them, as in SDL.
 @MainActor
 public final class BoardSceneController {
@@ -27,15 +30,18 @@ public final class BoardSceneController {
     public var onFinished: ((Int) -> Void)?
     /// Playback rate (fast-forward when an input is buffered).
     public var speed: Double = 1
-    /// The biome look.
-    public var style = BoardStyle.sandstone
+    /// Where a level's voxel board comes from: a saved board file, or
+    /// built on the spot. Called off the main thread.
+    public var boardSource: @Sendable (Level) -> VoxelBoard = { VoxelBoardBuilder().build($0) }
+    /// Called on the main thread when a board is installed, with its sky.
+    public var onAtmosphere: ((Atmosphere) -> Void)?
 
-    /// Camera pitch below the horizon (SDL default 65°).
-    public var pitchDegrees: Float = 65 {
+    /// Camera pitch below the horizon (the study's 66°).
+    public var pitchDegrees: Float = 66 {
         didSet { frameCamera() }
     }
 
-    /// How long the last board bake took (diagnostics).
+    /// How long the last board load (build or read, then mesh) took (diagnostics).
     public private(set) static var lastBakeSeconds: Double = 0
 
     private let camera = Entity()
@@ -47,9 +53,9 @@ public final class BoardSceneController {
     private var loadGeneration = 0
 
     // Actors and their shadows.
-    private var theseus: ActorBody?
-    private var minotaur: ActorBody?
-    private var horns = Entity()
+    private var theseus: VoxelActorBody?
+    private var minotaur: VoxelActorBody?
+    private let blobShadow = BlobShadow()
     private var theseusShadow = ModelEntity()
     private var minotaurShadow = ModelEntity()
     private var theseusShadowExtent: Float = 0.5
@@ -59,9 +65,12 @@ public final class BoardSceneController {
     private var spikes: [Int: Entity] = [:]
     private var plates: [Int: Entity] = [:]
     private var linkedWalls: [(entity: Entity, tile: Int, bit: UInt8)] = []
-    private var gate: Entity?
+    private var entranceGate: Entity?
+    private var entranceGateLevel: Float = 0
     private var plateLevels: [Int: Float] = [:]
     private var wallLevels: [Float] = []
+    private var ambient: [any AmbientAnimator] = []
+    private var ambientTime: Double = 0
 
     // Playback.
     private var current: (token: Int, choreography: Choreography)?
@@ -85,15 +94,15 @@ public final class BoardSceneController {
     public init() {
         camera.components.set(OrthographicCameraComponent())
         root.addChild(camera)
-        self.backdrop = ModelEntity(mesh: .generatePlane(width: 400, depth: 400), materials: [UnlitMaterial(color: UIColor(SceneLighting.background))])
-        backdrop.position = SIMD3(0, -1, 0)
+        self.backdrop = ModelEntity(mesh: .generatePlane(width: 400, depth: 400), materials: [UnlitMaterial(color: .black)])
+        backdrop.position = SIMD3(0, -2, 0)
         root.addChild(backdrop)
     }
 
-    /// The color behind the board: the SDL dark, or paper under watercolor.
-    public func setBackdrop(_ color: SIMD3<Float>) {
+    /// The color behind the board (display RGB).
+    public func setBackdrop(_ color: Int) {
         var material = UnlitMaterial(applyPostProcessToneMap: false)
-        material.color = .init(tint: UIColor(color))
+        material.color = .init(tint: UIColor(display: color))
         backdrop.model?.materials = [material]
     }
 
@@ -116,24 +125,28 @@ public final class BoardSceneController {
         linkedWalls = []
         plateLevels = [:]
         wallLevels = []
-        gate = nil
+        entranceGate = nil
+        entranceGateLevel = 0
+        theseus = nil
+        minotaur = nil
+        ambient = []
+        ambientTime = 0
         clearEffects()
-        buildActors()
         frameCamera()
 
         let generation = loadGeneration
-        let style = style
+        let source = boardSource
         Task {
             let started = Date()
-            let bake = await Task.detached(priority: .userInitiated) {
-                BoardBake.make(stage, style: style)
+            let prepared = await Task.detached(priority: .userInitiated) {
+                PreparedBoard(source(stage.level))
             }.value
             Self.lastBakeSeconds = Date().timeIntervalSince(started)
             guard generation == self.loadGeneration else {
                 return
             }
 
-            self.install(bake, stage: stage)
+            self.install(prepared, stage: stage)
         }
     }
 
@@ -220,36 +233,21 @@ public final class BoardSceneController {
 
     // MARK: Building
 
-    private func buildActors() {
-        let theseus = ActorBody(size: ActorSize.theseus, color: SIMD3(80, 168, 251) / 255)
-        let minotaur = ActorBody(size: ActorSize.minotaur, color: SIMD3(239, 34, 34) / 255)
+    private func buildActors(_ atmosphere: Atmosphere) {
+        let lighting = VoxelLighting(atmosphere: atmosphere, lights: [])
+        let theseus = VoxelActorBody(body: VoxelActors.theseus(), lighting: lighting)
+        // The face and horns shrink toward the body as he rolls, then regrow.
+        let minotaur = VoxelActorBody(body: VoxelActors.minotaur(), attachments: [
+            (VoxelActors.minotaurFace(), SIMD3(6, 5, 12)),
+            (VoxelActors.minotaurHorns(), SIMD3(6, 12, 6)),
+        ], lighting: lighting)
         board.addChild(theseus.entity)
         board.addChild(minotaur.entity)
         self.theseus = theseus
         self.minotaur = minotaur
 
-        // Horns: white pyramids on the Minotaur's crown, toward his face
-        // (grid −z, `actor_render.c:177-230`).
-        var builder = AtlasBuilder()
-        let size = ActorSize.minotaur
-        for side in [-1, 1] as [Float] {
-            let center = SIMD3(side * 0.24, size, -0.08)
-            let corners = [center + SIMD3(-0.08, 0, -0.07), center + SIMD3(0.08, 0, -0.07), center + SIMD3(0.08, 0, 0.07), center + SIMD3(-0.08, 0, 0.07)]
-            let apex = center + SIMD3(0, 0.25, 0)
-            for i in 0 ..< 4 {
-                let a = corners[i]
-                let b = corners[(i + 1) % 4]
-                let mid = (a + b) / 2
-                let outward = simd_normalize(SIMD3(mid.x - center.x, 0, mid.z - center.z))
-                let normal = simd_normalize(outward * 0.25 + SIMD3(0, simd_length(SIMD2(mid.x - center.x, mid.z - center.z)), 0))
-                builder.addTriangle(a, b, apex, normal: normal, color: SceneLighting.shade(.one, normal: normal))
-            }
-        }
-        horns = TextureFactory.entity(builder.bake(maxWidth: 64)) ?? Entity()
-        minotaur.entity.addChild(horns)
-
-        let (theseusTexture, theseusExtent) = SoftTextures.blobShadow(size: ActorSize.theseus, shadow: style.actorShadow)
-        let (minotaurTexture, minotaurExtent) = SoftTextures.blobShadow(size: ActorSize.minotaur, shadow: style.actorShadow)
+        let (theseusTexture, theseusExtent) = SoftTextures.blobShadow(size: ActorSize.theseus, shadow: blobShadow)
+        let (minotaurTexture, minotaurExtent) = SoftTextures.blobShadow(size: ActorSize.minotaur, shadow: blobShadow)
         theseusShadowExtent = theseusExtent
         minotaurShadowExtent = minotaurExtent
         theseusShadow = ModelEntity(mesh: .generatePlane(width: 2, depth: 2), materials: [TextureFactory.material(theseusTexture, transparent: true)])
@@ -258,50 +256,62 @@ public final class BoardSceneController {
         board.addChild(minotaurShadow)
     }
 
-    private func install(_ bake: BoardBake, stage: BoardStage) {
-        if let entity = TextureFactory.entity(bake.board) {
-            board.addChild(entity)
+    private func install(_ prepared: PreparedBoard, stage: BoardStage) {
+        let voxels = prepared.board
+        let scale = 1 / Float(VoxelScale.tile)
+        // Voxel space to world: x east, y up from the floor, z south.
+        let voxelRoot = Entity()
+        voxelRoot.scale = SIMD3(repeating: scale)
+        voxelRoot.position = SIMD3(
+            -Float(voxels.boardOrigin.x) * scale,
+            -Float(VoxelScale.floorY) * scale,
+            -Float(voxels.boardOrigin.y) * scale - Float(voxels.height),
+        )
+        board.addChild(voxelRoot)
+        if let entity = VoxelRender.entity(prepared.mesh) {
+            voxelRoot.addChild(entity)
         }
-        for wall in bake.linkedWalls {
-            guard let model = TextureFactory.entity(wall.mesh) else {
-                continue
-            }
 
+        var piecePivots: [Int: Entity] = [:]
+        for (index, piece) in voxels.pieces.enumerated() {
             let pivot = Entity()
-            pivot.position = wall.pivot
-            pivot.addChild(model)
-            board.addChild(pivot)
-            linkedWalls.append((pivot, wall.tile, wall.bit))
+            pivot.position = piece.pivot
+            if let model = VoxelRender.entity(prepared.pieceMeshes[index]) {
+                model.position = -piece.pivot
+                pivot.addChild(model)
+            }
+            voxelRoot.addChild(pivot)
+            piecePivots[index] = pivot
+            switch piece.role {
+            case let .spikes(tile):
+                spikes[stage.compiled.tileIndex(tile)] = pivot
+
+            case let .plate(tile):
+                let tileIndex = stage.compiled.tileIndex(tile)
+                plates[tileIndex] = pivot
+                plateLevels[tileIndex] = 0
+
+            case let .linkedEdge(edge):
+                linkedWalls.append((pivot, stage.compiled.tileIndex(edge.tile), edge.side.bit))
+
+            case .entranceGate:
+                entranceGate = pivot
+                pivot.isEnabled = false
+
+            case .ambient:
+                break
+            }
         }
         wallLevels = linkedWalls.map { _ in 1 }
-
-        if let spikeModel = TextureFactory.entity(bake.spike) {
-            for tile in stage.level.features.tiles(with: .spikes) {
-                let entity = spikeModel.clone(recursive: true)
-                entity.position = BoardGeometry.world(stage.geometry.center(tile))
-                board.addChild(entity)
-                spikes[stage.compiled.tileIndex(tile)] = entity
+        for effect in voxels.effects {
+            if let animator = AmbientAnimatorRegistry.make(effect, pivot: effect.piece.flatMap { piecePivots[$0] }, layer: voxelRoot) {
+                ambient.append(animator)
             }
         }
-        if let plateModel = TextureFactory.entity(bake.plate) {
-            for tile in stage.level.features.plates {
-                let entity = plateModel.clone(recursive: true)
-                entity.position = BoardGeometry.world(stage.geometry.center(tile))
-                board.addChild(entity)
-                let index = stage.compiled.tileIndex(tile)
-                plates[index] = entity
-                plateLevels[index] = 0
-            }
-        }
-        if let gateModel = TextureFactory.entity(bake.gate) {
-            let pivot = Entity()
-            pivot.position = bake.gatePivot
-            pivot.addChild(gateModel)
-            pivot.isEnabled = false
-            board.addChild(pivot)
-            gate = pivot
-        }
 
+        buildActors(voxels.atmosphere)
+        setBackdrop(voxels.atmosphere.background)
+        onAtmosphere?(voxels.atmosphere)
         board.isEnabled = true
         isReady = true
         if let pending {
@@ -371,16 +381,15 @@ public final class BoardSceneController {
             regrowHorns = true
         }
         lastHornScale = hornScale
-        minotaur.update(minotaurPose)
-        horns.scale = SIMD3(1, max(hornScale, 0.001), 1)
-        horns.isEnabled = hornScale > 0.001
+        minotaur.update(minotaurPose, attachmentScale: hornScale)
 
         place(theseusShadow, pose: theseusPose, extent: theseusShadowExtent)
         place(minotaurShadow, pose: minotaurPose, extent: minotaurShadowExtent)
 
+        // Piece offsets are in voxels (the pieces live under the voxel root).
         for (index, entity) in spikes {
             let height = pose.spikeHeights[index] ?? 0
-            entity.position.y = -(1 - height) * (BoardBake.spikeTop + 0.02)
+            entity.position.y = baseY(entity) - (1 - height) * 4.5
         }
 
         let rate = snap ? 1 : min(1, dt * 22)
@@ -388,7 +397,7 @@ public final class BoardSceneController {
             let pressed: Float = pose.theseusTile == index || pose.minotaurTile == index ? 1 : 0
             let level = (plateLevels[index] ?? 0) + (pressed - (plateLevels[index] ?? 0)) * rate
             plateLevels[index] = level
-            plate.position.y = -0.02 * level
+            plate.position.y = baseY(plate) - level
         }
         if !linkedWalls.isEmpty {
             // Off the board an actor stands on no plate: ask with the other
@@ -397,22 +406,36 @@ public final class BoardSceneController {
             let m = pose.minotaurTile >= 0 ? pose.minotaurTile : t
             for (i, wall) in linkedWalls.enumerated() {
                 let closed = t >= 0 && m >= 0 ? stage.compiled.wallMask(wall.tile, theseus: t, minotaur: m) & wall.bit != 0 : stage.compiled.wallMasks[wall.tile] & wall.bit != 0
-                wallLevels[i] += ((closed ? 1 : 0) - wallLevels[i]) * rate
-                wall.entity.scale = SIMD3(1, max(0.04, wallLevels[i]), 1)
+                let target: Float = closed ? 1 : 0
+                wallLevels[i] += (target - wallLevels[i]) * rate
+                let sink = Float(VoxelScale.wallHeight) + 0.3
+                wall.entity.position.y = baseY(wall.entity) - (1 - wallLevels[i]) * sink
             }
         }
 
-        if let gate {
-            gate.isEnabled = pose.gateProgress > 0.001
-            gate.scale = SIMD3(1, max(pose.gateProgress, 0.001), 1)
+        // The entrance portcullis rises out of its slots once Theseus is in.
+        if let entranceGate {
+            let target: Float = pose.theseusTile >= 0 ? 1 : 0
+            entranceGateLevel = snap ? target : entranceGateLevel + (target - entranceGateLevel) * min(1, dt * 9)
+            entranceGate.isEnabled = entranceGateLevel > 0.01
+            entranceGate.position.y = baseY(entranceGate) - (1 - entranceGateLevel) * Float(VoxelScale.portcullisHeight + 3)
         }
 
         updateDeath(pose, stage: stage)
     }
 
+    /// A piece's rest height: the pivot's y when it was installed.
+    private func baseY(_ entity: Entity) -> Float {
+        if let rest = entity.components[PieceRest.self] {
+            return rest.y
+        }
+        entity.components.set(PieceRest(y: entity.position.y))
+        return entity.position.y
+    }
+
     private func place(_ shadow: ModelEntity, pose: ActorPose, extent: Float) {
         shadow.isEnabled = pose.isVisible && pose.shadowScale > 0.01
-        let offset = style.actorShadow.offset
+        let offset = blobShadow.offset
         shadow.position = BoardGeometry.world(SIMD3(pose.shadowCenter.x + offset.x, 0.01, pose.shadowCenter.y + offset.y))
         shadow.scale = SIMD3(repeating: extent * pose.shadowScale)
     }
@@ -432,7 +455,7 @@ public final class BoardSceneController {
             let color = SIMD3<Float>(80, 168, 251) / 255
             let s = simulation.voxelSize
             builder.addBox(min: SIMD3(repeating: -s / 2), size: SIMD3(repeating: s), texelsPerUnit: 4) { _, n, _ in
-                SceneLighting.shade(color, normal: n)
+                color * (n.y > 0.5 ? 1 : n.y < -0.5 ? 0.55 : 0.78)
             }
             let template = TextureFactory.entity(builder.bake(maxWidth: 64)) ?? ModelEntity()
             let voxels = (0 ..< simulation.frames[0].count).map { _ in template.clone(recursive: true) }
@@ -486,6 +509,10 @@ public final class BoardSceneController {
         }
         if let celebration {
             self.celebration = celebration + dt
+        }
+        ambientTime += Double(dt)
+        for animator in ambient {
+            animator.update(time: ambientTime)
         }
 
         // Camera shake (`puzzle_scene.c:4253-4271`).
@@ -643,8 +670,32 @@ private final class DustParticle {
     }
 }
 
+/// A piece's rest height under the voxel root.
+private struct PieceRest: Component {
+    var y: Float
+}
+
+/// A level's voxel board with its meshes, prepared off the main thread.
+struct PreparedBoard: Sendable {
+    let board: VoxelBoard
+    let mesh: VoxelMesh
+    let pieceMeshes: [VoxelMesh]
+
+    init(_ board: VoxelBoard) {
+        self.board = board
+        let mesher = VoxelMesher(lighting: VoxelLighting(atmosphere: board.atmosphere, lights: board.lights), occluder: board.volume)
+        self.mesh = mesher.mesh(board.volume)
+        self.pieceMeshes = board.pieces.map { mesher.mesh($0.volume) }
+    }
+}
+
 extension UIColor {
     convenience init(_ rgb: SIMD3<Float>) {
         self.init(red: CGFloat(rgb.x), green: CGFloat(rgb.y), blue: CGFloat(rgb.z), alpha: 1)
+    }
+
+    /// A `0xRRGGBB` display color.
+    convenience init(display hex: Int) {
+        self.init(red: CGFloat((hex >> 16) & 255) / 255, green: CGFloat((hex >> 8) & 255) / 255, blue: CGFloat(hex & 255) / 255, alpha: 1)
     }
 }

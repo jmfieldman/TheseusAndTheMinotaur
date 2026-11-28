@@ -91,6 +91,14 @@ test:
 		CODE_SIGNING_ALLOWED=NO || (pkill -x xctest; exit 1)
 
 # Engine performance benchmarks, built optimized (Release).
+# Save each level's voxel scenery (Levels/<id>.voxels) after editing levels.
+voxels:
+	@cd Modules && TEST_RUNNER_THESEUS_VOXEL_EXPORT="$(CURDIR)/Levels" xcodebuild test -quiet \
+		-scheme Modules-Package \
+		-destination '$(TEST_DESTINATION)' \
+		-only-testing:VoxelBoardTests/VoxelBoardExport \
+		CODE_SIGNING_ALLOWED=NO
+
 bench:
 	@cd Modules && xcodebuild test -quiet \
 		-scheme Modules-Package \
@@ -99,7 +107,7 @@ bench:
 		-only-testing:LevelGeneratorTests/EngineBenchmarkTests \
 		CODE_SIGNING_ALLOWED=NO
 
-.PHONY: project xcodegen format formatAll modules package imports injection \
+.PHONY: project xcodegen format formatAll modules package imports injection voxels \
 		resources test bench pulldeps dynamic bootstrap
 
 xcodeproj_file := "Theseus.xcodeproj"

@@ -1,0 +1,308 @@
+//
+//  BuildContext.swift
+//  Copyright © 2026 Theseus.
+//
+
+import Foundation
+import LevelModel
+
+/// A door in the boundary, in voxels (`ctx.doors` in the research).
+public struct BoardDoor: Sendable {
+    public var isExit: Bool
+    public var side: Direction
+    public var index: Int
+    /// First and one-past-last voxel of the opening along the wall.
+    public var span0: Int
+    public var span1: Int
+    /// The boundary line (voxel z for north/south doors, x for east/west).
+    public var line: Int
+
+    /// North and south doors run along x.
+    public var horizontal: Bool {
+        side == .north || side == .south
+    }
+}
+
+/// Coordinates for building outward from a door (`doorFrame` in the
+/// research): `a(s)` is the cross-wall coordinate `s` voxels outside the
+/// board, `k` runs along the wall.
+public struct DoorFrame: Sendable {
+    public let door: BoardDoor
+    /// -1 for north and west doors (outside is toward 0), +1 otherwise.
+    public let direction: Int
+    /// Voxels from the boundary to the volume's edge.
+    public let length: Int
+
+    public func a(_ s: Int) -> Int {
+        direction > 0 ? door.line + s : door.line - 1 - s
+    }
+
+    /// World (x, z) of a cross/along pair.
+    public func position(_ a: Int, _ k: Int) -> (x: Int, z: Int) {
+        door.horizontal ? (k, a) : (a, k)
+    }
+
+    public func put(_ volume: inout VoxelVolume, _ a: Int, _ k: Int, _ y: Int, _ color: Int, _ glow: VoxelGlow = .off) {
+        let p = position(a, k)
+        volume.set(p.x, y, p.z, color, glow)
+    }
+
+    public func clear(_ volume: inout VoxelVolume, _ a: Int, _ k: Int, _ y: Int) {
+        let p = position(a, k)
+        volume.clear(p.x, y, p.z)
+    }
+}
+
+/// Everything a build pass or biome hook can read and write
+/// (the research's `ctx`). Coordinates are world voxels.
+public final class BuildContext {
+    public var vol: VoxelVolume
+    public private(set) var plan: BoardPlan
+    public let biome: any Biome
+    public let seed: Int
+    public var rnd: VoxelRandom
+    /// Board size in tiles.
+    public let width: Int
+    public let height: Int
+    /// Volume size in voxels.
+    public let sizeX: Int
+    public let sizeY: Int
+    public let sizeZ: Int
+    /// The plinth (board plus a 4-voxel rim): x in `px0 ..< px1`, z in `pz0 ..< pz1`.
+    public let px0: Int
+    public let px1: Int
+    public let pz0: Int
+    public let pz1: Int
+    public private(set) var doors: [BoardDoor] = []
+    /// Plinth corners where lamps stand.
+    public private(set) var lampSpots: [(x: Int, z: Int)] = []
+    public var lights: [VoxelLight] = []
+    public var effects: [AmbientEffect] = []
+    public var pieces: [VoxelPiece] = []
+
+    // Blocked-tile fields, filled by the blockers pass.
+    var blockMask: [UInt8] = []
+    var blockDistance: [Float] = []
+    var blockAlone: [UInt8] = []
+
+    let marginWest: Int
+    let marginNorth: Int
+
+    public var palette: BiomePalette {
+        biome.palette
+    }
+
+    init(plan: BoardPlan, biome: any Biome, seed: Int) {
+        self.plan = plan
+        self.biome = biome
+        self.seed = seed
+        self.rnd = VoxelRandom(seed: seed &* 7 &+ 3)
+        self.width = plan.width
+        self.height = plan.height
+        let margin = VoxelScale.margin
+        self.marginWest = margin
+        self.marginNorth = margin
+        self.sizeX = plan.width * VoxelScale.tile + 2 * margin
+        self.sizeZ = plan.height * VoxelScale.tile + 2 * margin
+        self.sizeY = VoxelScale.volumeHeight
+        self.vol = VoxelVolume(sizeX, sizeY, sizeZ)
+        self.px0 = margin - 4
+        self.px1 = margin + plan.width * VoxelScale.tile + 4
+        self.pz0 = margin - 4
+        self.pz1 = margin + plan.height * VoxelScale.tile + 4
+
+        for spot in plan.doors {
+            let horizontal = spot.side == .north || spot.side == .south
+            let span0 = horizontal ? tx(spot.index) + 1 : tz(spot.index) + 1
+            let line =
+                switch spot.side {
+                case .north: tz(0)
+                case .south: tz(height)
+                case .west: tx(0)
+                case .east: tx(width)
+                }
+            doors.append(BoardDoor(isExit: spot.isExit, side: spot.side, index: spot.index, span0: span0, span1: span0 + VoxelScale.tile - 2, line: line))
+        }
+        self.lampSpots = [(px0 - 9, pz0 - 9), (px1 + 3, pz0 - 9), (px0 - 9, pz1 + 3), (px1 + 3, pz1 + 3)].map { ($0.0 + 3, $0.1 + 3) }
+    }
+
+    func applyBlockers(keepWalls: Bool) {
+        plan.applyBlockers(keepWalls: keepWalls)
+    }
+
+    // MARK: Geometry
+
+    /// Voxel x of a column's west edge.
+    public func tx(_ c: Int) -> Int {
+        marginWest + c * VoxelScale.tile
+    }
+
+    /// Voxel z of a row's north edge.
+    public func tz(_ r: Int) -> Int {
+        marginNorth + r * VoxelScale.tile
+    }
+
+    public func inPlinth(_ x: Int, _ z: Int) -> Bool {
+        x >= px0 && x < px1 && z >= pz0 && z < pz1
+    }
+
+    /// Voxels outside the plinth (0 inside).
+    public func distPlinth(_ x: Int, _ z: Int) -> Int {
+        max(px0 - x, x - (px1 - 1), pz0 - z, z - (pz1 - 1), 0)
+    }
+
+    /// Whether (x, z) is in a door's corridor band outside the board.
+    public func nearDoor(_ x: Int, _ z: Int, pad: Int = 4) -> Bool {
+        doors.contains { d in
+            let a = d.horizontal ? x : z
+            let out =
+                switch d.side {
+                case .north: z < pz0 + 4
+                case .south: z >= pz1 - 4
+                case .west: x < px0 + 4
+                case .east: x >= px1 - 4
+                }
+            return out && a >= d.span0 - 2 - pad && a < d.span1 + 2 + pad
+        }
+    }
+
+    /// The top solid voxel of a column, at least 0.
+    public func ground(_ x: Int, _ z: Int) -> Int {
+        max(0, vol.top(x, z))
+    }
+
+    /// Prop spots around the plinth, `distance` voxels out every `step`
+    /// voxels, on the named sides. South (camera-side) spots are for low
+    /// props only.
+    public func spots(step: Int, distance: Int, sides: Set<Direction>) -> [(x: Int, z: Int, side: Direction)] {
+        var points: [(x: Int, z: Int, side: Direction)] = []
+        func push(_ x: Int, _ z: Int, _ side: Direction) {
+            guard x >= 4, z >= 4, x <= sizeX - 5, z <= sizeZ - 5, !nearDoor(x, z, pad: 6),
+                  !lampSpots.contains(where: { abs($0.x - x) < 11 && abs($0.z - z) < 11 })
+            else {
+                return
+            }
+
+            points.append((x, z, side))
+        }
+        let half = Double(step) * 0.5
+        if sides.contains(.north) {
+            for x in stride(from: px0 + 4, to: px1 - 4, by: step) {
+                push(x + Int(rnd.next() * half), pz0 - distance - Int(rnd.next() * 4), .north)
+            }
+        }
+        if sides.contains(.south) {
+            for x in stride(from: px0 + 4, to: px1 - 4, by: step) {
+                push(x + Int(rnd.next() * half), pz1 + distance + Int(rnd.next() * 4), .south)
+            }
+        }
+        if sides.contains(.west) {
+            for z in stride(from: pz0 + 4, to: pz1 - 4, by: step) {
+                push(px0 - distance - Int(rnd.next() * 4), z + Int(rnd.next() * half), .west)
+            }
+        }
+        if sides.contains(.east) {
+            for z in stride(from: pz0 + 4, to: pz1 - 4, by: step) {
+                push(px1 + distance + Int(rnd.next() * 4), z + Int(rnd.next() * half), .east)
+            }
+        }
+        return points
+    }
+
+    /// Calls `body(x, z, side, index, ground)` at each spot (`decorate`).
+    public func decorate(step: Int, distance: Int, sides: Set<Direction>, _ body: (Int, Int, Direction, Int, Int) -> Void) {
+        for (i, spot) in spots(step: step, distance: distance, sides: sides).enumerated() {
+            body(spot.x, spot.z, spot.side, i, ground(spot.x, spot.z))
+        }
+    }
+
+    /// Every margin column outside the plinth: `body(x, z, distance, isSouth)`.
+    public func forMargin(_ body: (Int, Int, Int, Bool) -> Void) {
+        for z in 0 ..< sizeZ {
+            for x in 0 ..< sizeX where !inPlinth(x, z) {
+                body(x, z, distPlinth(x, z), z >= pz1)
+            }
+        }
+    }
+
+    /// Fills a column from `y0` to `y1` inclusive.
+    public func fill(_ x: Int, _ z: Int, _ y0: Int, _ y1: Int, _ color: (Int) -> Int, _ glow: VoxelGlow = .off) {
+        guard y0 <= y1 else {
+            return
+        }
+
+        for y in y0 ... y1 {
+            vol.set(x, y, z, color(y), glow)
+        }
+    }
+
+    public func fill(_ x: Int, _ z: Int, _ y0: Int, _ y1: Int, _ color: Int, _ glow: VoxelGlow = .off) {
+        fill(x, z, y0, y1, { _ in color }, glow)
+    }
+
+    // MARK: Blocked tiles
+
+    private func blockIndex(_ x: Int, _ z: Int) -> Int? {
+        guard !blockMask.isEmpty, inPlinth(x, z) else {
+            return nil
+        }
+
+        return (z - pz0) * (px1 - px0) + (x - px0)
+    }
+
+    /// Voxels from a blocked column to walkable floor (0 elsewhere).
+    public func distAt(_ x: Int, _ z: Int) -> Double {
+        guard let i = blockIndex(x, z), blockMask[i] != 0 else {
+            return 0
+        }
+
+        return Double(blockDistance[i])
+    }
+
+    public func inBlock(_ x: Int, _ z: Int) -> Bool {
+        blockIndex(x, z).map { blockMask[$0] != 0 } ?? false
+    }
+
+    public func aloneAt(_ x: Int, _ z: Int) -> Bool {
+        blockIndex(x, z).map { blockAlone[$0] != 0 } ?? false
+    }
+
+    // MARK: Pieces, lights, effects
+
+    public func addLight(x: Double, y: Double, z: Double, color: Int, intensity: Double, distance: Double) {
+        lights.append(VoxelLight(x: x, y: y, z: z, color: color, intensity: intensity, distance: distance))
+    }
+
+    /// Builds a moving piece inside the given world box and keeps it.
+    /// Returns the piece's index, or nil if nothing was drawn.
+    @discardableResult
+    public func addPiece(_ role: VoxelPiece.Role, x0: Int, y0: Int, z0: Int, w: Int, h: Int, d: Int, pivot: SIMD3<Float>? = nil, _ build: (inout VoxelVolume) -> Void) -> Int? {
+        var canvas = VoxelVolume(w, h, d, origin: SIMD3(x0, y0, z0))
+        build(&canvas)
+        guard let cropped = canvas.cropped() else {
+            return nil
+        }
+
+        pieces.append(VoxelPiece(role: role, volume: cropped, pivot: pivot))
+        return pieces.count - 1
+    }
+
+    /// Adds an ambient effect, moving `piece` if given.
+    @discardableResult
+    public func addEffect(_ kind: String, piece: Int? = nil, position: SIMD3<Float>, parameters: [String: Float] = [:]) -> Int {
+        effects.append(AmbientEffect(kind: kind, piece: piece, position: position, parameters: parameters))
+        return effects.count - 1
+    }
+
+    /// Builds a prop as a piece moved by an ambient effect (a turning gear,
+    /// a bobbing boat). Returns the effect's index.
+    @discardableResult
+    public func addAnimatedProp(_ kind: String, x0: Int, y0: Int, z0: Int, w: Int, h: Int, d: Int, pivot: SIMD3<Float>, parameters: [String: Float] = [:], _ build: (inout VoxelVolume) -> Void) -> Int? {
+        let effect = effects.count
+        guard let piece = addPiece(.ambient(effect), x0: x0, y0: y0, z0: z0, w: w, h: h, d: d, pivot: pivot, build) else {
+            return nil
+        }
+
+        return addEffect(kind, piece: piece, position: pivot, parameters: parameters)
+    }
+}

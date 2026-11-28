@@ -3,8 +3,10 @@
 //  Copyright © 2026 Theseus.
 //
 
+import LevelModel
 import RealityKit
 import SwiftUI
+import VoxelBoard
 
 /// A choreography to play, tagged so the screen model can tell which one
 /// finished.
@@ -26,27 +28,36 @@ public struct BoardCue: Equatable, Sendable {
 public struct BoardSceneView: View {
     let cue: BoardCue?
     let speed: Double
-    let watercolor: WatercolorStyle?
+    let showsPost: Bool
+    let boardSource: (@Sendable (Level) -> VoxelBoard)?
     let onFinished: (Int) -> Void
 
     @State private var controller = BoardSceneController()
     @State private var loadedStage: BoardStage?
     @State private var subscription: EventSubscription?
-    @State private var watercolorControl = WatercolorControl()
+    @State private var postControl = VoxelPostControl()
+    @State private var atmosphere: Atmosphere?
 
-    /// `watercolor` paints the frame (`nil` shows the plain SDL look).
-    public init(cue: BoardCue?, speed: Double, watercolor: WatercolorStyle? = .standard, onFinished: @escaping (Int) -> Void) {
+    /// - Parameters:
+    ///   - showsPost: glow and vignette (off shows the raw render).
+    ///   - boardSource: where level boards come from (default: built on the spot).
+    public init(cue: BoardCue?, speed: Double, showsPost: Bool = true, boardSource: (@Sendable (Level) -> VoxelBoard)? = nil, onFinished: @escaping (Int) -> Void) {
         self.cue = cue
         self.speed = speed
-        self.watercolor = watercolor
+        self.showsPost = showsPost
+        self.boardSource = boardSource
         self.onFinished = onFinished
+    }
+
+    private func applyPost() {
+        postControl.style = showsPost ? atmosphere.map(VoxelPostStyle.init(atmosphere:)) ?? VoxelPostStyle() : nil
     }
 
     public var body: some View {
         RealityView { content in
             content.camera = .virtual
             // Installed once: setting it again later traps in RealityKit.
-            content.renderingEffects.customPostProcessing = .effect(WatercolorEffect(control: watercolorControl))
+            content.renderingEffects.customPostProcessing = .effect(VoxelPostEffect(control: postControl))
             content.add(controller.root)
             let controller = controller
             subscription = content.subscribe(to: SceneEvents.Update.self) { event in
@@ -56,7 +67,7 @@ public struct BoardSceneView: View {
                 }
             }
         }
-        .background(Color(red: Double(SceneLighting.background.x), green: Double(SceneLighting.background.y), blue: Double(SceneLighting.background.z)))
+        .background(Color(uiColor: UIColor(display: atmosphere?.background ?? 0x0D0D10)))
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
         } action: { size in
@@ -64,6 +75,10 @@ public struct BoardSceneView: View {
         }
         .onChange(of: cue?.token, initial: true) {
             controller.onFinished = onFinished
+            controller.onAtmosphere = { atmosphere = $0 }
+            if let boardSource {
+                controller.boardSource = boardSource
+            }
             guard let cue else {
                 return
             }
@@ -77,9 +92,11 @@ public struct BoardSceneView: View {
         .onChange(of: speed, initial: true) {
             controller.speed = speed
         }
-        .onChange(of: watercolor, initial: true) {
-            watercolorControl.style = watercolor
-            controller.setBackdrop(watercolor?.paper ?? SceneLighting.background)
+        .onChange(of: showsPost, initial: true) {
+            applyPost()
+        }
+        .onChange(of: atmosphere) {
+            applyPost()
         }
     }
 }

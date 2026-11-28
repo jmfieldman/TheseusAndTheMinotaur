@@ -43,7 +43,7 @@ work starts from known ground.
 
 - [[art-direction]]: **current target look** (Nov 2026 watercolor and voxel-biome references)
 - [[watercolor-rendering]]: how to build the watercolor look with shaders
-- [[voxel-art-study]]: the pure-voxel alternative (16 voxels per tile): scale rules, door and blocker decisions, 11 biomes, live study link
+- [[voxel-art-study]]: the voxel look (16 voxels per tile), decided 2026-11-27: scale rules, door and blocker decisions, 11 biomes, live study link
 - [[biome-encroachment]]: procedural biome dressing that spills into the board
 - [[visual-style]]: voxel diorama, camera, lighting, animation language (SDL era)
 - [[concept-art]]: images from the ideas PDF
@@ -70,6 +70,7 @@ work starts from known ground.
 - [[editor-generator-plan]]: the Swift core, solver, editor and generator in phases (phases 1–4 built)
 - Code architecture guide: `docs/engineering/ARCHITECTURE.md`
 - [[game-app]]: the iPhone game (RealityKit board, input, turn playback); tvOS later
+- [[voxel-board]]: level → saved voxel scenery (build passes, biome hooks, `.voxels` files), baked-light rendering, shader and ambient motion
 - [[open-questions]]: decisions made and pending
 - [[glossary]]
 

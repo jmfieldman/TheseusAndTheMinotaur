@@ -6,8 +6,10 @@
 import BoardScene
 import GameInput
 import GameRules
+import LevelModel
 import Observation
 import SwiftAsyncEx
+import VoxelBoard
 
 /// The heads-up display: what the player reads around the board.
 public struct PlayHUD: Equatable, Sendable {
@@ -39,6 +41,8 @@ public final class LevelPlayViewModel {
     public let hud: Property<PlayHUD>
     /// Set when no level could be loaded.
     public let loadError: Property<String?>
+    /// Where the board gets a level's voxel scenery (its saved file).
+    public let boardSource: (@Sendable (Level) -> VoxelBoard)?
 
     /// Every input source sends its presses here.
     public let actionTask: SerialTask<GameAction, Void>
@@ -50,6 +54,7 @@ public final class LevelPlayViewModel {
         playbackSpeed: Property<Double> = .constant(1),
         hud: Property<PlayHUD> = .constant(.empty),
         loadError: Property<String?> = .constant(nil),
+        boardSource: (@Sendable (Level) -> VoxelBoard)? = nil,
         actionTask: SerialTask<GameAction, Void> = SerialTask { _ in },
         cueFinishedTask: SerialTask<Int, Void> = SerialTask { _ in },
     ) {
@@ -57,6 +62,7 @@ public final class LevelPlayViewModel {
         self.playbackSpeed = playbackSpeed
         self.hud = hud
         self.loadError = loadError
+        self.boardSource = boardSource
         self.actionTask = actionTask
         self.cueFinishedTask = cueFinishedTask
     }

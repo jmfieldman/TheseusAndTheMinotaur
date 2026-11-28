@@ -43,8 +43,10 @@ public enum ActorFate: Equatable, Sendable {
 
 /// Actor body sizes (`SDL/src/render/actor_render.c`).
 public enum ActorSize {
-    public static let theseus: Float = 0.45
-    public static let minotaur: Float = 0.65
+    /// 8 voxels of 16 per tile.
+    public static let theseus: Float = 0.5
+    /// 12 voxels.
+    public static let minotaur: Float = 0.75
 }
 
 /// One actor at one instant, in grid space. A local point `p` of the actor

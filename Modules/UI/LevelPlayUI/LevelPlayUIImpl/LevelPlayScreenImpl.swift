@@ -15,6 +15,7 @@ import Logging
 import SwiftAsyncEx
 import SwiftUIEx
 import UIKit
+import VoxelBoard
 
 @MainActor
 public final class LevelPlayScreenImpl: HostingScreen<LevelPlayScreenModel, LevelPlayView>, LevelPlayScreen {
@@ -47,6 +48,17 @@ public final class LevelPlayScreenModel: HostingScreenModel {
     private var buffer = InputBuffer()
     private var token = 0
 
+    /// The level's saved voxel board. Debug: `THESEUS_BIOME=<id>` previews
+    /// the level in another biome, built on the spot.
+    nonisolated static func board(for level: Level, folder: URL) -> VoxelBoard {
+        #if DEBUG
+        if let id = ProcessInfo.processInfo.environment["THESEUS_BIOME"], let biome = BiomeCatalog.biome(id: id) {
+            return VoxelBoardBuilder().build(level, biome: biome)
+        }
+        #endif
+        return VoxelBoardFile.loadOrBuild(level, folder: folder)
+    }
+
     /// How much a buffered press speeds up the rest of the animation
     /// (`docs/game/turn-resolution.md#Input buffering`, SDL default 2×).
     static let fastForward = 2.0
@@ -56,6 +68,7 @@ public final class LevelPlayScreenModel: HostingScreenModel {
         playbackSpeed: Property(mirroring: playbackSpeed),
         hud: Property(mirroring: hud),
         loadError: Property(mirroring: loadError),
+        boardSource: { [directory = library.directory] level in Self.board(for: level, folder: directory) },
         actionTask: .weak(self) { `self`, action in self.submit(action) },
         cueFinishedTask: .weak(self) { `self`, token in self.cueFinished(token) },
     )

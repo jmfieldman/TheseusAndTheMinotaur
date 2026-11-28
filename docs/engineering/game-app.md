@@ -1,7 +1,7 @@
 ---
 title: The game app
 tags: [engineering, game, ios, tvos, realitykit]
-status: first playable slice (2026-11-27)
+status: first playable slice, voxel look (2026-11-27)
 ---
 
 # The game app
@@ -41,7 +41,8 @@ See [[open-questions]] for the table.
 | Module | Archetype | What |
 |---|---|---|
 | `GameInput` | `{}` (+ tests) | `GameAction` (move, wait, undo, reset), `InputBuffer` (last press wins, fast-forward), `SwipeClassifier`, `HardwareInputMonitor` (keyboard via `GCKeyboard`; extended gamepads; the Siri Remote as a micro gamepad) |
-| `BoardScene` | `{}` (+ tests) | `BoardGeometry` (tile → world), `Choreography` / `Choreographer` (pure timelines from `TurnRecord`s), `BoardSceneController` (RealityKit entities, per-frame posing), `BoardSceneView` (the `RealityView`) |
+| `VoxelBoard` | `{}` (+ tests), Engine | pure Swift: level → `VoxelBoard` (plan, build passes, biomes, props), `.voxels` files, the light-baking mesher, voxel actors ([[voxel-board]]) |
+| `BoardScene` | `{}` (+ tests) | `BoardGeometry` (tile → world), `Choreography` / `Choreographer` (pure timelines from `TurnRecord`s), `BoardSceneController` (RealityKit entities, per-frame posing), voxel rendering (`VoxelRender`, `VoxelActorBody`, `VoxelPostEffect`, `AmbientAnimators`), `BoardSceneView` (the `RealityView`) |
 | `LevelPlayUI` | `{}`: API, Impl, Tests | `LevelPlayScreen`: the screen model owns the `GameSession` and the input buffer; the view is the HUD, board and controls |
 | `GameSceneDelegation` | `mainOnly` | the bootstrap: environment, injections, root screen |
 | `Apps/Game` | app target `Theseus` | thin `AppDelegate` / `SceneDelegate`, Info.plist, `Levels/` as a resource folder |
@@ -115,51 +116,30 @@ after their animation.
 | Undo | Undo button | Z / U | B |
 | Restart | Restart button | R | Y |
 
-## Look (ported from the SDL diorama)
+## Look: the voxel board (2026-11-27)
 
-The board is generated and **baked on the CPU at level load**, then shown
-with unlit materials (`BoardBlueprint`, `BoardBake`, `AtlasMesh`). The
-only custom Metal is the watercolor post-process, which needs the Xcode
-Metal Toolchain.
+The board is the [[voxel-art-study]] look, generated per level and saved
+(`Levels/<id>.voxels`), with baked light, bloom and vignette, shader
+animation and ambient animators. The whole pipeline is in [[voxel-board]].
+It replaced the earlier SDL-diorama port with a watercolor pass
+(`BoardBake`, `BoardBlueprint`, `BoardStyle`, `Watercolor.metal`, removed;
+see git history before this change and [[watercolor-rendering]]).
 
-- **Walls:** one box per tile edge, plus a corner block wherever a horizontal and a vertical wall meet. Segments are trimmed at corners.
-  - The surface is the SDL wall shader run per texel: full-height stone slabs of jittered width with mortar gaps, worn bevels, per-slab color variation and grain.
-  - The SDL vertex gradient darkens the floor seam and the top.
-  - Styles come from the SDL biome configs (`BoardStyle`: stone labyrinth, dark forest, mechanical halls, crystal caverns), so each biome's walls feel different. The game defaults to **sandstone**, a warm style tuned for watercolor against `ref-watercolor-boxes.jpg`. It isn't one of the SDL biomes.
-- **Floor:** a checker with seeded per-tile brightness jitter and an fbm wash. The floor lightmap adds wall shadows: padded, offset rectangles weighted by height, then a Gaussian blur.
-- **Light:** the SDL model.
-  - Ambient plus half-Lambert from a light behind and to the west.
-  - A warm point light at the exit.
-  - No specular.
-- **Trim:** door frames get pillars and a lintel. The exit gets a gold inlay. Bevel and grain come from the SDL AO atlas.
-- **Edge border ring:** made symmetric (the SDL ring left gaps).
-- **Step outside each door** for Theseus to stand on. This is an addition; SDL left the outside tile empty.
-- **Actors:**
-  - SDL sizes: Theseus 0.45, Minotaur 0.65 with white pyramid horns.
-  - SDL colors.
-  - Shading via a lookup texture (light × ground contact), so it stays right while they roll.
-  - Pre-blurred blob shadows.
-- **Features:** spike traps (a recessed panel with five holes, steel spikes that rise), weight plates (purple), plate doors (purple-tinted slabs that sink), Medusa faces (green masks).
-- **Camera:** 65° pitch (SDL default). Ortho half-height is 0.7 × the larger side, widened to fit.
+- **Camera:** 66° pitch (the study's). Ortho half-height is 0.7 × the larger side, widened to fit.
+- **Actors:** voxel Theseus (8³) and Minotaur (12³ with a face and horns that tuck in while he rolls), moved by the SDL motion above. Blob shadows fall toward camera-right, away from the north-west sun.
+- **Pieces:** spikes rise out of their iron plate, plates press one voxel, plate-linked bars sink into the floor, and the entrance portcullis rises out of its slots once Theseus is on the board.
 
 RealityKit notes:
 - `OrthographicCameraComponent.scale` is **half** the visible extent.
 - Texture `v` runs bottom-up.
-
-The **watercolor pass** runs on top of this as a RealityKit post-process
-effect (Metal kernel). It does wobble, a wash onto paper, pigment
-turbulence, granulation, edge pooling, ink lines and a deckled vignette
-([[watercolor-rendering#Implementation (2026-11-27)]]). Long-press the level
-name (Debug) to compare it with the plain SDL look. Biome dressing
-([[biome-encroachment]]) comes next. The decided look is watercolor over this
-cubic geometry, with dark pigment edges ([[art-direction#Decision (2026-11-27)]]).
+- One `customPostProcessing` effect per view, set once; re-setting it traps.
 
 ## Not built yet
 
 - Overworld and the zoom tiers ([[zoom-overworld]]), level progression,
   stars storage, menus.
 - tvOS target and focus layout.
-- Watercolor tuning per biome (warmer palettes), light washes. Biome dressing and decorations (SDL prefabs, lanterns), audio.
+- Biome per level (everything is Stone Labyrinth for now), particles, audio. See [[voxel-board#Not built yet]].
 - An app icon.
 
 Related: [[apple-native-port]] · [[ui-and-input]] · [[core-rules]] · [[open-questions]]

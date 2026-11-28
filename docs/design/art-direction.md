@@ -76,6 +76,8 @@ What makes them work:
 
 ## Decision (2026-11-27)
 
+> **Superseded the same day:** the game uses the pure voxel look from the [[voxel-art-study]] (built in [[voxel-board]]). The watercolor decision below is kept for history.
+
 **Watercolor, over cubic art.** "Voxel" meant that the art is *made of
 boxes*: walls, props and actors are assembled from cubes and blocks of
 varying sizes, not a uniform voxel grid. The whole scene is then shaded as

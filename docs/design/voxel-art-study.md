@@ -1,7 +1,7 @@
 ---
 title: Voxel art study (16 voxels per tile)
 tags: [design, visual, art-direction, voxel]
-status: exploration, in progress (rounds 1–4, Nov 2026)
+status: decided as the game's look (2026-11-27); built in voxel-board
 sources: [research/voxel-art/site/, https://claude.ai/artifact/U3FXbhAGKG8z3nrAEKRtrG]
 ---
 
@@ -11,7 +11,8 @@ An exploration of a **pure voxel** look: every surface is a unit cube, and a
 tile is **16 voxels** wide. Started 2026-11-27 because the watercolor build
 (`~/Downloads/wc3-board.png`, see [[watercolor-rendering]]) "seemed a little
 off". This is the alternative to the watercolor decision in [[art-direction]];
-neither is final (see [[open-questions#Open: visuals]]).
+**Decided 2026-11-27: this is the game's look.** The Swift port and how
+it runs in the game are in [[voxel-board]].
 
 - **Live study:** https://claude.ai/artifact/U3FXbhAGKG8z3nrAEKRtrG (one page
   per round, tabs at the top).

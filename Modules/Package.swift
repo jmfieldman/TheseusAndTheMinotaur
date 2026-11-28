@@ -34,6 +34,7 @@ let package = Package(
         .library(name: "LevelPlayUI", targets: ["LevelPlayUI"]),
         .library(name: "LevelSolver", targets: ["LevelSolver"]),
         .library(name: "Logging", targets: ["Logging"]),
+        .library(name: "VoxelBoard", targets: ["VoxelBoard"]),
     ],
     dependencies: [
         .package(name: "Inject", path: "../local/Packages/Inject"),
@@ -66,6 +67,7 @@ let package = Package(
             dependencies: [
                 "GameRules",
                 "LevelModel",
+                "VoxelBoard",
             ],
             path: "UI/BoardScene/BoardScene",
             exclude: [
@@ -413,6 +415,7 @@ let package = Package(
                 "LevelModel",
                 "LevelPlayUI",
                 "Logging",
+                "VoxelBoard",
                 .product(name: "Inject", package: "Inject"),
                 .product(name: "SFSafeSymbols", package: "SFSafeSymbols"),
                 .product(name: "SwiftAsyncEx", package: "SwiftAsyncEx"),
@@ -480,6 +483,28 @@ let package = Package(
             dependencies: [
             ],
             path: "Foundation/Logging",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "VoxelBoard",
+            dependencies: [
+                "LevelModel",
+            ],
+            path: "Engine/VoxelBoard/VoxelBoard",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .testTarget(
+            name: "VoxelBoardTests",
+            dependencies: [
+                "LevelModel",
+                "LevelModelTestHelpers",
+                "VoxelBoard",
+            ],
+            path: "Engine/VoxelBoard/VoxelBoardTests",
             exclude: [
             ],
             swiftSettings: [.treatAllWarnings(as: .error)],

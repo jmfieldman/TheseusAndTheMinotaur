@@ -49,6 +49,7 @@ project.yml + .project-dependencies.yml ──xcodegen──▶ Theseus.xcodepro
 | `make project` | Regenerate and reopen `Theseus.xcodeproj`. |
 | `make test` | All module tests, run natively as **Mac Catalyst** (no simulator needed). A watchdog (`TEST_TIMEOUT`, default 300 s) and per-test time allowances make hangs fail fast; heavy suites also carry `.timeLimit(.minutes(1))`. About 20 s. |
 | `make bench` | Engine benchmarks in Release (`EngineBenchmarkTests`). |
+| `make voxels` | After editing levels: saves each level's voxel scenery as `Levels/<id>.voxels` (only stale or missing ones). See `docs/engineering/voxel-board.md`. |
 | `make format` | SwiftFormat on changed files (the pre-commit hook does this too). |
 
 Settings: Swift 6.2 language mode (Xcode 27 / Swift 6.4 toolchain), strict
@@ -71,7 +72,8 @@ Modules/
 │   │   └── LevelModelTests/
 │   ├── GameRules/                    CompiledLevel, GameState, step(), GameSession
 │   ├── LevelSolver/                  dense retrograde BFS, interest, SolveTable
-│   └── LevelGenerator/               seeded GA over soft walls (+ benchmarks)
+│   ├── LevelGenerator/               seeded GA over soft walls (+ benchmarks)
+│   └── VoxelBoard/                   level → voxel scenery: plan, build passes, biomes, props, .voxels files, light-baking mesher
 ├── Foundation/                       mainOnly modules
 │   ├── AppEnvironment/               levels folder; registered at launch
 │   ├── DesignSystem/                 tokens, text styles, Panel/StatTile/ToolButton
@@ -84,7 +86,7 @@ Modules/
 ├── UI/
 │   ├── BoardDisplay/                 the editor's 2D board renderer (Canvas + animated actors)
 │   ├── LevelEditorUI/                buildersAuto: LevelWorkspaceScreen
-│   ├── BoardScene/                   game: SDL-ported board (CPU-baked atlas), actor deform, choreography (+ tests)
+│   ├── BoardScene/                   game: voxel board rendering (CustomMaterial, bloom), voxel actors with SDL deform, choreography, ambient animators (+ tests)
 │   ├── GameInput/                    game: semantic actions, input buffer, swipe/keyboard/gamepad (+ tests)
 │   └── LevelPlayUI/                  game: LevelPlayScreen (API, Impl, Tests; registered by hand)
 └── Injection/Injection/Injection.swift   generated
@@ -316,7 +318,8 @@ Swift Testing throughout, run as Mac Catalyst with `make test`.
 | `LevelGenerationManagerTests` | Runs to completion, matches the engine, cancels |
 | `LevelEditorUITests` | `LevelEditing` rules; the screen model through its view model with mock managers |
 | `GameInputTests` | input buffer (last press wins), action mapping, swipe classification, key and pad bindings |
-| `BoardSceneTests` | grid/world spaces; SDL deform math and wobbles; hop curve, squash phases and lean; phase order and durations; the Minotaur roll (pivot, horns, landings); spikes; undo (order, 2×, rewound deaths); voxel death determinism; escape and gate; bump; facing; wall blueprint (corners, trims, doors); lightmap; noise and easing; wall slab pattern |
+| `VoxelBoardTests` | noise and random bit-exact with the study's JavaScript; volume packing and cropping; the board plan (rows, blocked tiles, doors, plate links); the builder (pieces, floor height, walls, determinism); `.voxels` round-trip and staleness; the mesher (faces, light, channels); actors; every biome in the catalog. `VoxelBoardExport` is `make voxels` (skipped otherwise) |
+| `BoardSceneTests` | grid/world spaces; SDL deform math and wobbles; hop curve, squash phases and lean; phase order and durations; the Minotaur roll (pivot, horns, landings); spikes; undo (order, 2×, rewound deaths); voxel death determinism; escape and gate; bump; facing; noise and easing; the voxel and post-process shaders load |
 | `LevelPlayUITests` | the play screen model: intro cue, buffering and fast-forward, blocked moves, undo, death revealed after its animation, missing levels |
 
 ## Checklists
@@ -326,7 +329,16 @@ Swift Testing throughout, run as Mac Catalyst with `make test`.
 add its state to `GameState` (and the solver's state encoding, see
 `docs/levels/solver-scaling.md`), implement it in `GameRules` with tests,
 extend the solver and its reference test, add a generator mutation, add an
-editor tool, and draw it in `BoardDisplay`.
+editor tool, and draw it in `BoardDisplay`. For the game, give it a voxel
+look as a build pass (and a `VoxelPiece` role if it moves) in `VoxelBoard`,
+port its art from `research/voxel-art/` if the study has it, animate the
+piece in `BoardSceneController`, then `make voxels`.
+
+**Adding a biome or ambient motion.** A biome is one file in
+`VoxelBoard/Biomes/` implementing the `Biome` hooks it needs, plus a line in
+`BiomeCatalog.all`. Motion is either a `VoxelChannel` (shader, many voxels)
+or an `AmbientEffect` kind registered in `AmbientAnimatorRegistry` (whole
+props, particles). See `docs/engineering/voxel-board.md#Motion`.
 
 **Adding a manager or screen.** As in WeatherShmeather: create the
 directories and `.package.yml`, write the protocol/Builder and the Impl,

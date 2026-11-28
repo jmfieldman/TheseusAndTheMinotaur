@@ -18,8 +18,8 @@ public struct LevelPlayView: HostedView {
     let viewModel: LevelPlayViewModel
 
     @State private var hardware = HardwareInputMonitor()
-    /// Debug: long-press the level name to compare with the plain SDL look.
-    @State private var showsWatercolor = ProcessInfo.processInfo.environment["THESEUS_WATERCOLOR"] != "0"
+    /// Debug: long-press the level name to turn glow and vignette off.
+    @State private var showsPost = ProcessInfo.processInfo.environment["THESEUS_POST"] != "0"
 
     public init(viewModel: LevelPlayViewModel) {
         self.viewModel = viewModel
@@ -63,7 +63,7 @@ public struct LevelPlayView: HostedView {
                 .foregroundStyle(GameStyle.text)
                 #if DEBUG
                 .onLongPressGesture {
-                    showsWatercolor.toggle()
+                    showsPost.toggle()
                 }
                 #endif
             Spacer()
@@ -84,7 +84,7 @@ public struct LevelPlayView: HostedView {
     // MARK: Board
 
     private var board: some View {
-        BoardSceneView(cue: viewModel.cue.value, speed: viewModel.playbackSpeed.value, watercolor: showsWatercolor ? .standard : nil) { token in
+        BoardSceneView(cue: viewModel.cue.value, speed: viewModel.playbackSpeed.value, showsPost: showsPost, boardSource: viewModel.boardSource) { token in
             viewModel.cueFinishedTask.fire(token)
         }
         .aspectRatio(1, contentMode: .fit)
