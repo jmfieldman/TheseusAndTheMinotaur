@@ -125,3 +125,20 @@ struct SaveSlotMergeTests {
         #expect(SaveSlot.merged(a, a) == a)
     }
 }
+
+struct SaveSlotDeletionTests {
+    @Test func aDeletionWinsOverOlderPlay() {
+        var played = SaveSlot(campaign: "test", date: early)
+        played.recordSolve("a", moves: 3)
+        let deleted = SaveSlot.deleted(at: late)
+        #expect(deleted.isDeleted && !played.isDeleted)
+        #expect(SaveSlot.merged(played, deleted) == deleted)
+        #expect(SaveSlot.merged(deleted, played) == deleted)
+    }
+
+    @Test func aNewGameAfterTheDeletionWins() {
+        let deleted = SaveSlot.deleted(at: early)
+        let fresh = SaveSlot(campaign: "test", date: late)
+        #expect(SaveSlot.merged(deleted, fresh) == fresh)
+    }
+}

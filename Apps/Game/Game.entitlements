@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- iCloud key-value storage for save slots. The tvOS app must name the
+	     same store so saves travel between iPhone and Apple TV
+	     (docs/design/game-structure.md#iCloud). -->
+	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
+	<string>$(TeamIdentifierPrefix)org.fieldman.theseus</string>
+</dict>
+</plist>

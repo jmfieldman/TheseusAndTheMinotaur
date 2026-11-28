@@ -33,8 +33,12 @@ See [[open-questions]] for the table.
   leaves them out of `Injection.swift`.
 - **Levels ship read-only in the bundle**: the app target copies the repo's
   `Levels/` folder, and `AppEnvironment` points `LevelLibraryManager` at
-  it. Progress storage isn't built yet (tvOS can purge local files, so
-  iCloud key-value storage is the likely home).
+  it.
+- **Saves** (2026-11-28): `SaveStoreManager` keeps three slots per
+  campaign in iCloud key-value storage with a local copy
+  ([[game-structure#Save data]]). `Apps/Game/Game.entitlements` names the
+  store; device builds need the iCloud capability on the
+  `org.fieldman.theseus` App ID (automatic signing adds it).
 
 ## Modules
 

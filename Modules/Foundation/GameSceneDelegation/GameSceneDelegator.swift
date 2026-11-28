@@ -11,6 +11,8 @@ import LevelLibraryManagerImpl
 import LevelPlayUI
 import LevelPlayUIImpl
 import Logging
+import SaveStoreManager
+import SaveStoreManagerImpl
 import UIKit
 
 /// The game's real bootstrap, shared by every game platform. `SceneDelegate`
@@ -51,6 +53,7 @@ public final class GameSceneDelegator {
     /// The game's managers and screens.
     static func registerInjections() {
         InjectionManager.unsafeRegister(LevelLibraryManager.self) { LevelLibraryManagerImpl() }
+        InjectionManager.unsafeRegister(SaveStoreManager.self) { SaveStoreManagerImpl() }
         BuilderManager.unsafeRegister(LevelPlayScreenBuilder.self) { LevelPlayScreenImpl(builder: $0 as! LevelPlayScreenBuilder) }
     }
 

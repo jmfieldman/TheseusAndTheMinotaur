@@ -80,6 +80,7 @@ targets:
     settings:
       base:
         INFOPLIST_FILE: Apps/Game/Game-Info.plist
+        CODE_SIGN_ENTITLEMENTS: Apps/Game/Game.entitlements
         PRODUCT_BUNDLE_IDENTIFIER: org.fieldman.theseus
         PRODUCT_NAME: Theseus
         # No app icon yet.

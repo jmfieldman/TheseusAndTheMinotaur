@@ -6,4 +6,6 @@
 - LevelPlayUI
 - LevelPlayUIImpl
 - Logging
+- SaveStoreManager
+- SaveStoreManagerImpl
 - UIKit

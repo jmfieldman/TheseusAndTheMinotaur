@@ -248,11 +248,12 @@ Loading throws only when `campaign.json` is unreadable; missing biome or
 level files become `loadIssues` and are left out, so a half-built campaign
 still opens in Debug.
 
+| `SaveStoreManager` (Manager) | slots on disk and in iCloud key-value storage: every read and write merges both copies and writes back where they differ; deletion is a marker (`SaveSlot.deleted(at:)`) so a stale device can't bring a slot back; the other device's changes arrive by notification. Per device: last slot per campaign, last session end. The game's `Game.entitlements` names the key-value store `$(TeamIdentifierPrefix)org.fieldman.theseus` |
+
 Still to build:
 
 | Module | Kind | What |
 |---|---|---|
-| `SaveStoreManager` | Manager | slots on disk and in iCloud, external-change merges, per-device state |
 | `TitleUI` | UI | title menu, slot picker, settings, debug campaign picker |
 | `OverworldUI` | UI | the Crete and biome maps, composing level boards with map glue |
 

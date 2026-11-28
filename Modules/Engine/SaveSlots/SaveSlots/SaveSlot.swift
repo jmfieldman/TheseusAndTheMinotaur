@@ -33,6 +33,19 @@ public struct SaveSlot: Hashable, Sendable {
         set { values[key] = newValue }
     }
 
+    /// A deleted slot: a marker kept in place of the slot, so a device that
+    /// still has the old copy doesn't bring it back when it syncs.
+    public static func deleted(at date: Date) -> SaveSlot {
+        var slot = SaveSlot(values: ["deleted": true])
+        slot.lastPlayed = date
+        return slot
+    }
+
+    /// Whether this is a deletion marker (an empty slot).
+    public var isDeleted: Bool {
+        values["deleted"]?.bool == true
+    }
+
     // MARK: Known keys
 
     public var version: Int {

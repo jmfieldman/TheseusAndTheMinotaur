@@ -37,6 +37,8 @@ let package = Package(
         .library(name: "LevelTool", targets: ["LevelTool"]),
         .library(name: "Logging", targets: ["Logging"]),
         .library(name: "SaveSlots", targets: ["SaveSlots"]),
+        .library(name: "SaveStoreManagerImpl", targets: ["SaveStoreManagerImpl"]),
+        .library(name: "SaveStoreManager", targets: ["SaveStoreManager"]),
         .library(name: "VoxelBoard", targets: ["VoxelBoard"]),
     ],
     dependencies: [
@@ -194,6 +196,8 @@ let package = Package(
                 "LevelPlayUI",
                 "LevelPlayUIImpl",
                 "Logging",
+                "SaveStoreManager",
+                "SaveStoreManagerImpl",
                 .product(name: "Inject", package: "Inject"),
             ],
             path: "Foundation/GameSceneDelegation",
@@ -555,6 +559,42 @@ let package = Package(
                 "SaveSlots",
             ],
             path: "Engine/SaveSlots/SaveSlotsTests",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "SaveStoreManagerImpl",
+            dependencies: [
+                "Logging",
+                "SaveSlots",
+                "SaveStoreManager",
+                .product(name: "SwiftAsyncEx", package: "SwiftAsyncEx"),
+            ],
+            path: "Managers/SaveStoreManager/SaveStoreManagerImpl",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "SaveStoreManager",
+            dependencies: [
+                "SaveSlots",
+                .product(name: "SwiftAsyncEx", package: "SwiftAsyncEx"),
+            ],
+            path: "Managers/SaveStoreManager/SaveStoreManager",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .testTarget(
+            name: "SaveStoreManagerTests",
+            dependencies: [
+                "SaveSlots",
+                "SaveStoreManager",
+                "SaveStoreManagerImpl",
+            ],
+            path: "Managers/SaveStoreManager/SaveStoreManagerTests",
             exclude: [
             ],
             swiftSettings: [.treatAllWarnings(as: .error)],

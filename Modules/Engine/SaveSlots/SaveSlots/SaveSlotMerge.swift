@@ -13,10 +13,16 @@ public extension SaveSlot {
     /// (`location` above all, and keys this build doesn't know) comes from
     /// the copy played most recently; ties go to `a`. `created` is the
     /// earlier, `version` the higher.
+    ///
+    /// A deletion marker wins over anything played before it; a game played
+    /// after the deletion (in a slot reused since) wins over the marker.
     static func merged(_ a: SaveSlot, _ b: SaveSlot) -> SaveSlot {
         let aTime = a.lastPlayed ?? .distantPast
         let bTime = b.lastPlayed ?? .distantPast
         let (newer, older) = bTime > aTime ? (b, a) : (a, b)
+        if newer.isDeleted || older.isDeleted {
+            return newer
+        }
 
         var result = newer
         for (key, value) in older.values where result.values[key] == nil {

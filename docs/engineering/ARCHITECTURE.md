@@ -87,6 +87,7 @@ Modules/
 │   └── GameSceneDelegation/          the game's bootstrap (registers its own injections)
 ├── Managers/                         injects: _ (protocol + Impl + TestHelpers + Tests)
 │   ├── LevelLibraryManager/          the Levels/ folder
+│   ├── SaveStoreManager/             save slots on disk and in iCloud key-value storage (game; `{}` archetype)
 │   └── LevelGenerationManager/       runs the generator off-main, publishes progress
 ├── UI/
 │   ├── BoardDisplay/                 the editor's 2D board renderer (Canvas + animated actors)
@@ -307,6 +308,7 @@ typed throws, and hand-written mocks in `<Name>TestHelpers`.
 | Manager | Owns | Notes |
 |---|---|---|
 | `LevelLibraryManager` | The `Levels/` folder and its subfolders (scanned by `LevelModel.LevelDirectory`): list (with each level's folder), folders, load, save into a folder (atomic, pretty JSON with sorted keys), move (with the `.voxels` board), create folder, delete, new ids | Reads `AppEnvironment.levelsDirectory` in `init` |
+| `SaveStoreManager` | Three slots per campaign: every read and write merges the local file (`Application Support/Saves/<key>.json`) with iCloud key-value storage and writes back wherever they differ; deletion markers; reconciles on the other device's change notification. Per device (`UserDefaults`): last slot per campaign, when the last session ended | `CloudKeyValueStore` stands in for `NSUbiquitousKeyValueStore` in tests. Registered by the game's bootstrap |
 | `LevelGenerationManager` | One generator run at a time; `GenerationState` (idle / running(progress) / finished) | Runs `LevelGenerator.run` on a `userInitiated` queue; cancellation is a `Mutex<Bool>` the worker polls |
 
 `AppEnvironment` is registered into the container by the scene delegator
@@ -362,6 +364,7 @@ Swift Testing throughout, run as Mac Catalyst with `make test`.
 | `EngineBenchmarkTests` | Release-only solver and generator timing |
 | `LevelLibraryManagerTests` | Save/load/delete/ids/unreadable files on a temp folder; subfolders, moving (with `.voxels`), duplicate ids, folder names |
 | `LevelToolTests` | Every `theseus-level` command on a temp folder: new, edit (and refusing invalid results), solve and `--save`, play, show, generate with `--save-to`, checked configuration keys, move |
+| `SaveStoreManagerTests` | Two simulated devices on one in-memory cloud: saving, merging, offline play, deletion, per-device state |
 | `LevelGenerationManagerTests` | Runs to completion, matches the engine, cancels |
 | `LevelEditorUITests` | `LevelEditing` rules; the screen model through its view model with mock managers |
 | `GameInputTests` | input buffer (last press wins), action mapping, swipe classification, key and pad bindings |
