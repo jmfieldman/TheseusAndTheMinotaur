@@ -2,6 +2,7 @@
 title: Groove box
 tags: [feature]
 implemented: [levelgen-2020 (free sokoban), adventure2025, sdl]
+status: rules agreed 2026-11-27
 ---
 
 # Groove box
@@ -38,5 +39,18 @@ Boxes as weights on [[pressure-plate|pressure plates]]; boxes **filling holes**
 
 Groove tracks are recessed trenches. A failed push plays a "bump"
 animation. The box and Theseus move together over 0.15 s.
+
+
+## Rules for the Swift engine (agreed with the user 2026-11-27)
+
+1. Theseus pushes along the groove; the box moves one tile and he steps
+   into the vacated tile, using his turn. Off-axis pushes are blocked.
+2. **A box can't be pushed into another box or into the Minotaur** (a
+   blocked, free move). This fixes the SDL gap.
+3. **Grooves never cross.**
+4. The box **blocks the Minotaur** and **blocks Medusa's gaze**
+   ([[medusa-wall]]).
+5. **A box holds a [[weight-plate]] down.** A [[toggle-plate]] can't be
+   placed in a groove.
 
 Related: [[pressure-plate]] · [[rule-variants]]

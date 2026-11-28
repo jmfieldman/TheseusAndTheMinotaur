@@ -35,10 +35,10 @@ generator.
 | 1 | **Weight plate**: active only while something stands on it | **5** | **1** | No state at all; it's derived from positions. Theseus waiting on it, a box on it, or **the Minotaur standing on it** holds a door open. That makes Wait and Minotaur positioning central. Wasn't implemented anywhere yet. | **Keep (top pick)** |
 | 2 | [[spike-trap]] | 4 | 1 | Temporary wall against the Minotaur right after Theseus steps off. Measured as nearly free (16 spikes ≈ 4 spikes in reachable states). | **Keep** |
 | 3 | [[medusa-wall]] | 4 | 1 | Stateless direction ban that changes routes. Cheap and readable. | **Keep** |
-| 4 | **Toggle plate**: one family covering the PDF's *gates*, *bridge* and *falling stone / chasm* | 4 | 2–3 | 1 bit per plate, but the generator must choose **targets**, a big placement space. Constrain it (targets within N tiles, or must lie on the solution path). Drop "kills the occupant" (the Minotaur is immune). | **Keep as one family** |
+| 4 | **Toggle plate**: one family covering the PDF's *gates*, *bridge* and *falling stone / chasm* | 4 | 2–3 | 1 bit per plate, but the generator must choose **targets**, a big placement space. Constrain it (targets within N tiles, or must lie on the solution path). Drop "kills the occupant" (the Minotaur is immune). **2026-11-27: plates come alone or in colour-coded pairs**, one raising the linked walls and the other lowering them. | **Keep as one family** |
 | 5 | [[groove-box]] | 4 | 3 | Movable wall that blocks the Minotaur; also a weight for plates. State is the product of track lengths. | **Keep** (≤ 3 boxes) |
 | 6 | [[manual-turnstile]] | 4 | 2 | Reshapes walls on demand; 2 bits each. Readability risk: the player must see which way it turns. | **Keep** |
-| 7 | [[crumbling-floor]] (weak support) | 4 | **4** | One-way routes that burn bridges. **True exponential**: 12 floors = 18.7 M reachable states. The "Minotaur crumbles it too" variant is more interesting (lure him across) at no extra state cost. | **Keep with a budget** (≤ 6 per level) |
+| 7 | [[crumbling-floor]] (weak support) | 4 | **4** | One-way routes that burn bridges. **True exponential**: 12 floors = 18.7 M reachable states. **Decided 2026-11-27: Theseus only** (a more controlled experience); waiting on it drops him into the chasm. | **Keep with a budget** (≤ 6 per level) |
 | 8 | [[conveyor]] | 3 | 1 | Stateless. Interesting because it **moves the Minotaur**, dragging him out of position. | **Keep** |
 | 9 | [[ice-tile]] | 3 | 1 | Stateless. Only affects Theseus, so less Minotaur interplay. | **Keep** (one biome) |
 | 10 | [[teleporter]] (tile pairs) | 3 | 1 | Stateless. The Minotaur teleporting makes his greedy chase non-local: powerful but hard to read. | **Keep** (late game) |
@@ -62,7 +62,7 @@ generator.
 
 | Idea | Interest | Gen. difficulty | Notes | Verdict |
 |---|---|---|---|---|
-| Multiple exits (pick your overworld route) | 3 | 2 | The solver just runs once per exit. Supports branching progression. | **Keep** |
+| Multiple exits (pick your overworld route) | 3 | 2 | The solver just runs once per exit. Supports branching progression. | **Cut** (2026-11-27) |
 | Optional pickups (chests/stars harder than the base solve) | 3 | 4 | The PDF itself says it's hard to generate. Needs "optimal with pickup" ≫ "optimal without". | **Defer** |
 | Whip (swing over a chasm) | 2 | 3 | An inventory item with niche geometry. | **Cut** |
 | Icarus boots (ignore spikes) | 2 | 2 | Removes a mechanic rather than adding one. | **Cut** |

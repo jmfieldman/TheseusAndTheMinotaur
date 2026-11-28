@@ -2,6 +2,7 @@
 title: Crumbling floor (weak floor / trip tile)
 tags: [feature]
 implemented: [levelgen-2020, adventure2025, sdl]
+status: rules agreed 2026-11-27
 aliases: [weak floor, trip tile, weak support]
 ---
 
@@ -27,5 +28,16 @@ code.
 
 **Timed variant** (LevelGen trip tile): the tile reopens after N turns. That
 adds an interesting timing dimension at the cost of a counter in the state.
+
+
+## Rules for the Swift engine (agreed with the user 2026-11-27)
+
+1. **Only Theseus crumbles it.** It becomes a [[pit]] **the moment he
+   leaves it**, so the Minotaur can't follow across it that turn.
+2. **Waiting on it kills Theseus**: he falls into the chasm (a funny fall
+   animation). Like waiting on spikes.
+3. **The Minotaur walks on it freely** while it is still floor; he never
+   breaks it.
+4. Budget: at most 6 per level ([[mechanic-ratings]]).
 
 Related: [[spike-trap]] · [[moving-platform]] · [[rule-variants]]

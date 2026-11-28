@@ -2,6 +2,7 @@
 title: Ice tile
 tags: [feature]
 implemented: [sdl]
+status: rules agreed 2026-11-27
 ---
 
 # Ice tile
@@ -26,5 +27,15 @@ instantaneous slide. Stateless, so no solver cost.
 
 Animation: hop onto the first ice tile, slide linearly at 0.06 s per tile,
 bump-bounce if stopped by a wall.
+
+
+## Rules for the Swift engine (agreed with the user 2026-11-27)
+
+1. Works like the SDL version: moving onto ice slides Theseus until the
+   first non-ice tile or a blocker, as one move. The Minotaur walks
+   normally.
+2. **Sliding into the Minotaur kills Theseus.**
+3. **Sliding onto raised spikes kills Theseus**, as in SDL and in line with
+   the revised [[spike-trap]] rule.
 
 Related: [[conveyor]]

@@ -2,6 +2,7 @@
 title: Conveyor
 tags: [feature]
 implemented: [sdl]
+status: rules agreed 2026-11-27
 ---
 
 # Conveyor
@@ -25,5 +26,13 @@ Visuals: a raised (0.10) platform with a scrolling belt shader, rails,
 rollers and hazard-striped sides.
 
 Not assigned to a biome yet ([[biomes]]).
+
+
+## Rules for the Swift engine (agreed with the user 2026-11-27)
+
+1. Works like the SDL version: in the environment phase it pushes each
+   actor standing on it one tile in its direction, at most once per turn;
+   tile features at the landing tile fire.
+2. **If a push brings the two actors together, Theseus dies.**
 
 Related: [[ice-tile]] · [[teleporter]]

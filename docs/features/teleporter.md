@@ -2,6 +2,7 @@
 title: Teleporter (portals)
 tags: [feature]
 implemented: [sdl]
+status: rules agreed 2026-11-27
 ---
 
 # Teleporter
@@ -26,5 +27,12 @@ pairs**. Part of the [[feature-catalog]].
 Because the Minotaur teleports too, his "greedy" approach can jump across
 the map. That's powerful and also confusing. The view must show teleports
 clearly (SDL: shrink and fade out, grow and fade in).
+
+
+## Rules for the Swift engine (agreed with the user 2026-11-27)
+
+1. Works like the SDL version: **both actors teleport** on entry to the
+   paired tile, with no chaining.
+2. **If a teleport lands an actor on the other actor, Theseus dies.**
 
 Related: [[conveyor]]

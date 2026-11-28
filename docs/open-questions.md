@@ -43,6 +43,9 @@ date and reasoning.
 | 2026-11-27 | Spike trap = **X of five spikes**; groove as wide as its box; hairline flush grout; no bumps at wall joints | [[voxel-art-study#Scale rules]] |
 | 2026-11-27 | **Props: many, unique per biome where possible**, loosening the generic-kit rule | [[voxel-art-study]], [[biomes#Generic prop kit]] |
 | 2026-11-27 | **The world fills the screen**: the voxel scene runs edge to edge, the HUD and controls float over it, and it fades into the biome's sky at the top and bottom. Board files carry margins sized for the tallest portrait phone | [[voxel-board#Full-screen framing (2026-11-27)]] |
+| 2026-11-27 | **Remaining mechanics backlog**: toggle plates, groove box, manual turnstile, crumbling floor, conveyor, ice, teleporter, clockwork (auto-turnstile, moving platform), locking gate, pits. **Multiple exits are dropped.** No new mechanic ideas for now. Toggle plates come **alone or in colour-coded pairs** (one plate raises the linked walls, the other lowers them). **Crumbling floor is Theseus-only**; waiting on one drops him into the chasm (a loss). Groove box, turnstiles, ice, conveyor and teleporter start from the SDL rules | [[mechanic-ratings]], [[pressure-plate]], [[crumbling-floor]] |
+| 2026-11-27 | **Rules agreed for the remaining mechanics**: [[toggle-plate]] (one direction per plate, lone plate is one-touch, both actors press, edges only), [[groove-box]] (no pushing into a box or the Minotaur, grooves never cross, holds weight plates, blocks gaze), [[manual-turnstile]] (Theseus carried, Minotaur can't push), [[auto-turnstile]] (carries actors only), [[moving-platform]] (moving floor tiles on loop or reversible paths over pits), clockwork in the environment phase on one global phase, [[pit]] (blocks like a wall; editor-placed or from crumbled floor), [[crumbling-floor]] (Theseus only, collapses as he leaves), [[conveyor]], [[ice-tile]] and [[teleporter]] as SDL (actors pushed, slid or teleported together: Theseus dies), [[locking-gate]] (any actor locks it). Moving walls not planned | per-feature pages |
+| 2026-11-27 | **Rule follow-ups**: toggle plates are groups of one or two plates over the same edges, state = last plate pressed, pressed on any arrival. **Manual turnstile moves walls only** (no actor moves; blocked if a wall would push the Minotaur). **Walking onto raised spikes kills Theseus** (revised; was a free block). Moving floors: step off unless walled, never into an empty chasm, several per level if they never share a tile. Locking gates lock immediately. Environment order: spikes, auto-turnstiles, moving floors, conveyors | [[turn-resolution#Swift engine order with every planned mechanic (decided 2026-11-27)]], [[spike-trap]], [[manual-turnstile]], [[toggle-plate]], [[moving-platform]] |
 | 2026-11-27 | This repo is the **main hub**; `docs/` is the research wiki | see `CLAUDE.md` |
 | (all versions) | Minotaur rule: horizontal first, greedy, 2 steps, never harmed | [[minotaur-ai]] |
 | (all versions) | Win is deferred until after the Minotaur's reply | [[core-rules]] |
@@ -55,9 +58,7 @@ date and reasoning.
 
 ## Open: rules
 
-- [ ] Resolve each row of [[rule-variants]] (crumbling floor timing, pit =
-  block or death, manual turnstile carries Theseus?, spike timing, gate
-  trigger).
+- [x] ~~Resolve each row of [[rule-variants]]~~: feature rows decided 2026-11-27.
 - [ ] Is a wait ignored when it can't change the state?
 - [ ] Feature model: flexible hooks (SDL) vs pure bit-field updates
   (Adventure2025)? See [[turn-resolution]].
@@ -72,7 +73,8 @@ date and reasoning.
   levels**: they may derive from Abbott/Nelson mazes ([[origins]],
   [[level-formats]]).
 - [ ] Final biome list and feature-to-biome assignment ([[biomes]]).
-- [ ] Optional pickups / multiple exits ([[ideas-pdf#Gamification]]).
+- [ ] Optional pickups ([[ideas-pdf#Gamification]]). Multiple exits were
+  dropped (2026-11-27).
 - [ ] Carry over theseustv save data (SHA1 IDs)? Probably not, since it's a
   new app.
 

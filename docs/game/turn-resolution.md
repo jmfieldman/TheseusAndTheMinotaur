@@ -60,6 +60,48 @@ next input:
 A Swift port can turn this into a `protocol Feature` with default no-op
 methods.
 
+## Swift engine order with every planned mechanic (decided 2026-11-27)
+
+The user left the environment order to Claude's judgement; this is the
+order. Mechanics not yet implemented are marked *(planned)*.
+
+```
+── Phase 1: Theseus (move or wait) ──
+  Medusa: moving toward a face in its sight → petrified (loss)
+  push?   groove box (planned): box moves along its groove, Theseus steps in
+          manual turnstile (planned): walls rotate, Theseus stays; blocked
+            if a sweeping wall would push the Minotaur
+  blocked by a wall, pit/chasm or immovable box → free no-op, nothing runs
+  leave:  crumbling floor (planned) collapses into a pit at once
+          locking gate (planned) locks at once as he crosses it
+  land:   ice (planned) slides him on; raised spikes or the Minotaur → loss
+          teleporter (planned) moves him to its pair
+          toggle plate (planned) pressed; weight plates follow positions
+  wait on a crumbling floor (planned) → falls (loss)
+
+── Phase 2: Environment, fixed order ──
+  1. spikes: last turn's raised spike drops; the tile Theseus left (or
+     waited on) rises (waited on → loss)
+  2. auto-turnstiles rotate, carrying actors (planned)
+  3. moving floors advance one tile, carrying riders (planned)
+  4. conveyors push Theseus, then the Minotaur, once each (planned);
+     arrival effects fire (teleporter, plates)
+  after any carry or push: the two actors together → loss
+
+── Phase 3: Minotaur, 2 steps ──
+  each step reads live walls (weight and toggle plates); pits, chasms,
+  boxes and raised spikes block; he may cross intact crumbling floors,
+  teleports, locks gates, presses plates
+  reaches Theseus → loss
+```
+
+Why this order: spikes first because they only react to Theseus's own
+move. The carriers (turnstiles, then floors) never share tiles with other
+features, so their relative order only fixes what the player sees. Conveyors
+go last so an actor carried onto a belt this turn isn't also pushed; it is
+pushed next turn. All environment changes happen before the Minotaur, so he
+always replies to what the player can see.
+
 ## Alternative: Adventure2025 (folded environment)
 
 `stateAfterMovingTheseus` moves Theseus, then calls **every feature's

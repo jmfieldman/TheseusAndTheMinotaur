@@ -23,10 +23,11 @@ These are the rules the Swift engine implements, close to Adventure2025's.
    just left.
 3. **Raised spikes block the Minotaur** like a wall. In practice that's the
    Minotaur reply right after Theseus steps off.
-4. **Raised spikes block Theseus:** moving onto them is a free no-op (not a
-   death). In effect, he can't step straight back onto a spike he just left.
-5. **Waiting on a spike tile kills Theseus**: the spikes rise under him.
-   This is the only way spikes kill. The board warns while he stands on one.
+4. **Walking onto raised spikes kills Theseus** (revised 2026-11-27, a
+   humorous death in the game). It was a free no-op before. In effect,
+   stepping straight back onto the spike he just left is fatal. *Not yet
+   implemented in the engine.*
+5. **Waiting on a spike tile kills Theseus**: the spikes rise under him. The board warns while he stands on one.
 6. **Solver state:** "which neighbor of Theseus has raised spikes, if any",
    so at most 5× the walls-only states.
 7. **Interest:** a weight for Minotaur steps blocked or diverted by spikes

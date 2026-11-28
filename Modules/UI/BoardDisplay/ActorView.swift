@@ -23,7 +23,8 @@ public struct ActorView: View {
     let isPetrified: Bool
     @State private var crumbled = false
 
-    public init(kind: Kind, tileSize: CGFloat, lift: CGFloat = 0, isPinned: Bool = false, isPetrified: Bool = false) {
+    /// Nonisolated so `keyframeAnimator` content closures can build it.
+    public nonisolated init(kind: Kind, tileSize: CGFloat, lift: CGFloat = 0, isPinned: Bool = false, isPetrified: Bool = false) {
         self.kind = kind
         self.tileSize = tileSize
         self.lift = lift

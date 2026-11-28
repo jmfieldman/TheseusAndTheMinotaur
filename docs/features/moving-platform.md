@@ -2,6 +2,7 @@
 title: Moving platform
 tags: [feature]
 implemented: [sdl]
+status: rules agreed 2026-11-27
 ---
 
 # Moving platform
@@ -22,5 +23,28 @@ once you're on one you can wait and the tile moves with you". Part of the
 - **Bug:** the start tile stays impassable until the first env phase.
 
 State cost: path index plus direction bit.
+
+
+## Rules for the Swift engine (agreed with the user 2026-11-27)
+
+Called **moving floor tiles** by the user.
+
+1. A floor tile travels a set path over [[pit|pits]], **one tile per
+   environment phase**. The path is a **loop** (e.g. around a 2×2 hole) or
+   **reversible** (back and forth, e.g. along a 1×4 chasm).
+2. **It acts like normal floor** that carries whoever stands on it. Either
+   actor can step on, wait to ride, or step off at any time.
+3. **Stepping off** works like any move: allowed unless a wall stands
+   between the two tiles. **No actor can move into an empty chasm tile**
+   (blocked, like any [[pit]]).
+4. **Several moving floors per level** are allowed as long as no two are
+   ever on the same tile at the same time; they may share a path, e.g. two
+   tiles circling a 2×2 hole opposite each other. Validation checks the
+   whole cycle, and also rejects two floors swapping tiles in one step.
+5. **Clockwork timing (recommended, agreed):** all clockwork elements
+   (platforms, [[auto-turnstile|auto-turnstiles]]) run in the environment
+   phase, after Theseus moves and before the Minotaur. They share one global
+   phase counter (turn count mod the lcm of their periods), so the solver
+   adds one phase value, not state per element.
 
 Related: [[auto-turnstile]] · [[crumbling-floor]]

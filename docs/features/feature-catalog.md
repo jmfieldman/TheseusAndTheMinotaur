@@ -27,16 +27,16 @@ designer can still stack features deliberately in the editor.
 | [[crumbling-floor]] | tile | ✅ "weak support" | ✅ "trip tile" (LevelGen) | ✅ "weak floor" | ✅ | Sunken Ruins |
 | [[groove-box]] | tile entity | ✅ sokoban-in-groove | ✅ free sokoban (LevelGen) | ✅ | ✅ | Stone Labyrinth |
 | [[weight-plate]] | tile → edges | ✅ weight switches | — | — | — (Swift engine) | Mechanical Halls |
-| [[pressure-plate]] | tile → walls/tiles | ✅ gates, bridge, falling stone, weight switches | — | — | ✅ | Mechanical Halls |
+| [[toggle-plate]] (Swift version of [[pressure-plate]]) | tile → edges | ✅ gates, bridge, falling stone, weight switches | — | — | ✅ | Mechanical Halls |
 | [[locking-gate]] | edge | ✅ locked gates | — | — | ✅ | Palace of Knossos |
 | [[auto-turnstile]] | junction | ✅ moving tiles/walls | — | — | ✅ | Mechanical Halls |
 | [[manual-turnstile]] | junction | ✅ turnstiles | — | — | ✅ | Mechanical Halls |
 | [[teleporter]] | tile pair | ✅ portals | — | — | ✅ | Celestial Observatory |
-| [[moving-platform]] | tile over pits | ✅ moving tiles | — | — | ✅ | Infernal Dungeon |
+| [[moving-platform]] (moving floor tile) | tile over pits | ✅ moving tiles | — | — | ✅ | Infernal Dungeon |
 | [[medusa-wall]] | wall, line of sight | ✅ Medusa face | ✅ "gorgon" (LevelGen) | — | ✅ (+ Swift engine) | Overgrown Temple |
 | [[ice-tile]] | tile | ✅ | — | — | ✅ | Crystal Caverns |
 | [[conveyor]] | tile | listed (no ✅) | — | — | ✅ | — |
-| Impassable tile | tile | (bridge/chasm) | — | `Hole` flag, no behavior | ✅ | all |
+| [[pit]] (impassable tile) | tile | (bridge/chasm) | — | `Hole` flag, no behavior | ✅ | all |
 | Multi-switch, keys, whip, Icarus boots, extra enemies | — | ideas | — | — | — | see [[enemy-ideas]] |
 
 ## Actor interaction matrix

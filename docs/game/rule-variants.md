@@ -30,7 +30,8 @@ Detailed on each feature page; the conflicts are listed here.
 
 | Feature | Conflict |
 |---|---|
-| [[spike-trap]] | Adventure: raise when Theseus *leaves or waits*, down next turn, **Theseus can't enter raised spikes**. SDL: arm on enter, fire the **next** env phase, up for `up_turns`, **Theseus may enter raised spikes and dies**. |
+| **All rows below** | **Decided 2026-11-27**: see each page's "Rules for the Swift engine" section and [[open-questions#Decided]] |
+| [[spike-trap]] | **Decided:** entering raised spikes kills (SDL), waiting kills, Adventure-style timing. Adventure: raise when Theseus *leaves or waits*, down next turn, **Theseus can't enter raised spikes**. SDL: arm on enter, fire the **next** env phase, up for `up_turns`, **Theseus may enter raised spikes and dies**. |
 | [[crumbling-floor]] | Design: collapses when any actor leaves; waiting kills. Adventure: Theseus leaving or waiting; waiting kills. SDL code: Theseus leaving, immediately; **waiting is safe**; a pit **blocks** instead of killing. |
 | [[manual-turnstile]] | Design: walls rotate, Theseus stays. SDL code: **Theseus is carried** to the rotated tile. |
 | [[locking-gate]] | Design: locks after any actor passes. SDL code: locks only when an actor **leaves the gate's cell outward**. |

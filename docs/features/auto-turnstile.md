@@ -2,6 +2,7 @@
 title: Auto-turnstile (rotating platform)
 tags: [feature]
 implemented: [sdl]
+status: rules agreed 2026-11-27
 ---
 
 # Auto-turnstile
@@ -31,5 +32,14 @@ small overshoot-and-settle.
 
 State cost: the rotation (2 bits), but carried features complicate state
 encoding because positions become dynamic.
+
+
+## Rules for the Swift engine (agreed with the user 2026-11-27)
+
+1. Rotates 90° every environment phase (after Theseus moves, before the
+   Minotaur), on the shared clockwork phase (see [[moving-platform]]).
+2. **Carries actors only.** Other features are never placed on turnstile
+   tiles.
+3. Moving walls (another clockwork idea) are not planned for now.
 
 Related: [[manual-turnstile]] · [[moving-platform]]
