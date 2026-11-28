@@ -224,9 +224,13 @@ it as the camera zooms in. Motion stays on top of the images:
   screen under it (`LevelSequencer`). After a biome's last level there's
   no next level, so the win card offers Back, which zooms out over the
   finished biome. Markers hide and scrolling stops during camera moves.
-- **Not yet**: unloading chunks scrolled far away, the tvOS cursor,
-  captured images for large maps, markers ignoring taps until the map
-  has meshed.
+- **Chunks** mesh as they come on screen (one either side ahead) and are
+  dropped once they're more than two chunks off screen. Markers (and
+  scrolling) appear once the chunks on screen are drawn.
+- **Controllers**: gamepads already have dedicated buttons (A waits, B
+  undoes, Y restarts), as decided.
+- **Not yet**: the tvOS app and its cursor and Play/Pause menu, the voxel
+  Crete island, captured images for large maps.
 
 ### Validation
 

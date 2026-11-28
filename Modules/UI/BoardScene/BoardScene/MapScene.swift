@@ -156,7 +156,13 @@ public final class MapSceneController {
     private var framing: MapFraming?
     private var offset: Double = 0
     private var requested = Set<Int>()
-    private var ambient: [any AmbientAnimator] = []
+    /// Installed chunks: their entities (under one root) and animators.
+    private var chunks: [Int: (root: Entity, ambient: [any AmbientAnimator])] = [:]
+    /// The chunks the current view needs.
+    private var wanted: ClosedRange<Int>?
+    /// Called once per map when every chunk on screen is drawn.
+    public var onReady: (() -> Void)?
+    private var isReady = false
     private var time: Double = 0
     private var generation = 0
     /// Held at a level (play zoom) instead of following the scroll.
@@ -186,7 +192,8 @@ public final class MapSceneController {
         root.addChild(mapRoot)
         self.source = source
         requested = []
-        ambient = []
+        chunks = [:]
+        isReady = false
         var material = UnlitMaterial(applyPostProcessToneMap: false)
         material.color = .init(tint: UIColor(display: source.atmosphere.background))
         backdrop.model?.materials = [material]
@@ -202,8 +209,10 @@ public final class MapSceneController {
 
     public func update(deltaTime: Double) {
         time += deltaTime
-        for animator in ambient {
-            animator.update(time: time)
+        for chunk in chunks.values {
+            for animator in chunk.ambient {
+                animator.update(time: time)
+            }
         }
         if var move {
             move.elapsed += deltaTime
@@ -320,39 +329,65 @@ public final class MapSceneController {
             return
         }
 
+        wanted = first ... last
+        // Drop chunks well off screen; they mesh again if they come back.
+        for index in Array(chunks.keys) where index < first - 2 || index > last + 2 {
+            chunks.removeValue(forKey: index)?.root.removeFromParent()
+            requested.remove(index)
+        }
         for index in first ... last where !requested.contains(index) {
             requested.insert(index)
             let generation = generation
             let chunk = source.chunk
             Task {
                 let prepared = await Task.detached(priority: .userInitiated) { chunk(index).map(PreparedBoard.init) }.value
-                guard generation == self.generation, let prepared else {
+                guard generation == self.generation, self.requested.contains(index), let prepared else {
                     return
                 }
 
-                self.install(prepared)
+                self.install(prepared, index: index)
             }
+        }
+        checkReady()
+    }
+
+    /// Calls `onReady` the first time every chunk on screen is drawn.
+    private func checkReady() {
+        guard !isReady, let wanted else {
+            return
+        }
+
+        if wanted.allSatisfy({ chunks[$0] != nil }) {
+            isReady = true
+            onReady?()
         }
     }
 
-    private func install(_ prepared: PreparedBoard) {
+    private func install(_ prepared: PreparedBoard, index: Int) {
         let board = prepared.board
+        let chunkRoot = Entity()
+        mapRoot.addChild(chunkRoot)
+        var ambient: [any AmbientAnimator] = []
+        defer {
+            chunks[index] = (chunkRoot, ambient)
+            checkReady()
+        }
         if let entity = VoxelRender.entity(prepared.mesh) {
-            mapRoot.addChild(entity)
+            chunkRoot.addChild(entity)
         }
         var pivots: [Int: Entity] = [:]
-        for (index, piece) in board.pieces.enumerated() {
+        for (pieceIndex, piece) in board.pieces.enumerated() {
             let pivot = Entity()
             pivot.position = piece.pivot
-            if let model = VoxelRender.entity(prepared.pieceMeshes[index]) {
+            if let model = VoxelRender.entity(prepared.pieceMeshes[pieceIndex]) {
                 model.position = -piece.pivot
                 pivot.addChild(model)
             }
-            mapRoot.addChild(pivot)
-            pivots[index] = pivot
+            chunkRoot.addChild(pivot)
+            pivots[pieceIndex] = pivot
         }
         for effect in board.effects {
-            if let animator = AmbientAnimatorRegistry.make(effect, pivot: effect.piece.flatMap { pivots[$0] }, layer: mapRoot) {
+            if let animator = AmbientAnimatorRegistry.make(effect, pivot: effect.piece.flatMap { pivots[$0] }, layer: chunkRoot) {
                 ambient.append(animator)
             }
         }
@@ -378,7 +413,8 @@ public struct MapSceneView<Overlay: View>: View {
     @State private var offset: Double = 0
     @State private var position = ScrollPosition(edge: .top)
     @State private var didScrollToStart = false
-    @State private var markersShown = true
+    @State private var markersShown = false
+    @State private var isDrawn = false
     @State private var ranToken: Int?
 
     /// - Parameters:
@@ -411,7 +447,7 @@ public struct MapSceneView<Overlay: View>: View {
             markersShown = false
         }
         controller.run(command) {
-            if controller.isFollowingScroll {
+            if controller.isFollowingScroll, isDrawn {
                 withAnimation(.easeIn(duration: 0.25)) {
                     markersShown = true
                 }
@@ -475,6 +511,14 @@ public struct MapSceneView<Overlay: View>: View {
             runCommand()
         }
         .onAppear {
+            controller.onReady = {
+                isDrawn = true
+                if controller.isFollowingScroll {
+                    withAnimation(.easeIn(duration: 0.25)) {
+                        markersShown = true
+                    }
+                }
+            }
             controller.load(source)
             postControl.style = VoxelPostStyle(atmosphere: source.atmosphere, fadeTop: 0.12, fadeBottom: 0.06)
         }
