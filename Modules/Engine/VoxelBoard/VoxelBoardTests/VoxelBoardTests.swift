@@ -122,6 +122,19 @@ struct VoxelBoardBuilderTests {
         #expect(board.volume.solid(x, VoxelScale.floorY + 2, z))
     }
 
+    @Test func theFinishLineIsOutsideTheExitDoor() {
+        func brightness(_ x: Int, _ z: Int) -> Int {
+            let c = board.volume.get(x, VoxelScale.floorY - 1, z)
+            return ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255)
+        }
+        // The exit is on the east side of row 0; the patch starts one voxel out.
+        let x = board.tileX(4) + 2, z = board.tileZ(0) + 1
+        #expect(brightness(x, z) - brightness(x, z + 2) > 120)
+        // The exit tile itself is plain floor: neighboring squares match.
+        let tx = board.tileX(3) + 4, tz = board.tileZ(0) + 4
+        #expect(abs(brightness(tx, tz) - brightness(tx, tz + 2)) < 60)
+    }
+
     @Test func isDeterministic() {
         let again = VoxelBoardBuilder().build(level, biome: StoneLabyrinth())
         #expect(again == board)

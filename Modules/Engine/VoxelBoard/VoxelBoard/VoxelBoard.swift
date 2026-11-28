@@ -17,7 +17,7 @@ import LevelModel
 /// and the walking surface is at y = ``VoxelScale/floorY``.
 public struct VoxelBoard: Sendable, Equatable {
     /// Bumped when the builder's output for the same level changes.
-    public static let generatorVersion = 1
+    public static let generatorVersion = 2
 
     public var levelID: String
     /// A fingerprint of the level content the board was built from; a board

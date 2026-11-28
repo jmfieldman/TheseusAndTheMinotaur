@@ -24,7 +24,7 @@ public struct VoxelBoardBuilder: Sendable {
 
     /// The standard passes, in order.
     public static let standardPasses: [any BoardBuildPass] = [
-        TerrainPass(), PlinthPass(), FloorPass(), ExitTilePass(), SpikePass(), PlatePass(),
+        TerrainPass(), PlinthPass(), FloorPass(), SpikePass(), PlatePass(),
         BlockerPass(), WallPass(), DoorPass(), SpillPass(), LampPass(), DecorPass(),
     ]
 
@@ -163,22 +163,6 @@ public struct FloorPass: BoardBuildPass {
                         ctx.vol.set(x, FY - 1, z, color)
                     }
                 }
-            }
-        }
-    }
-}
-
-/// The exit tile: a faint checkerboard of 2-voxel squares ("finish line").
-public struct ExitTilePass: BoardBuildPass {
-    public init() {}
-    public func run(_ ctx: BuildContext) {
-        let (r, c) = ctx.plan.exitTile
-        let x0 = ctx.tx(c), z0 = ctx.tz(r)
-        for lz in 1 ..< T - 1 {
-            for lx in 1 ..< T - 1 {
-                let x = x0 + lx, z = z0 + lz, light = ((lx >> 1) + (lz >> 1)) % 2 == 0
-                let floor = ctx.vol.get(x, FY - 1, z)
-                ctx.vol.set(x, FY - 1, z, VoxelColor.mix(floor, light ? 0xF4F2EC : 0x1C1C20, light ? 0.42 : 0.32))
             }
         }
     }
@@ -536,7 +520,14 @@ public struct DoorPass: BoardBuildPass {
                     }
                     if inPath {
                         let fade = max(0.5, 1 - Double(s) / (Double(frame.length) * 1.6))
-                        let color = jit(shade(palette.path ?? palette.floorB, fade * ((s >> 2) % 2 != 0 ? 0.96 : 1)), 0.04, hash(s, k, 3))
+                        var color = jit(shade(palette.path ?? palette.floorB, fade * ((s >> 2) % 2 != 0 ? 0.96 : 1)), 0.04, hash(s, k, 3))
+                        // The finish line: a faint checkerboard of 2-voxel squares
+                        // on the tile-sized patch Theseus steps out onto, since
+                        // he wins by leaving the board.
+                        if door.isExit, s >= 1, s <= T - 2 {
+                            let light = (((k - span0) >> 1) + ((s - 1) >> 1)) % 2 == 0
+                            color = VoxelColor.mix(color, light ? 0xF4F2EC : 0x1C1C20, light ? 0.42 : 0.32)
+                        }
                         frame.put(&ctx.vol, frame.a(s), k, FY - 1, color)
                     } else if edge {
                         let h = s < 8 ? VoxelScale.boundaryHeight - 2 : 2

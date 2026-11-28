@@ -40,7 +40,7 @@ Source: `research/voxel-art/site/p3-engine.js`.
 | Groove + box | groove 10 wide, 1 deep; box 10 × 10 × 10 | The box sits down in the groove |
 | Gateposts | 4 × 4, 16 high | Lantern cap: cyan at the entrance, gold at the exit |
 | Portcullis | 3 deep × 8 high | Rises out of floor slots behind Theseus |
-| Exit tile | checkerboard of 2-voxel squares | ~40% toward white / 30% toward black over the floor |
+| Finish line | checkerboard of 2-voxel squares | On the corridor patch just outside the exit door (the study put it on the exit tile; moved 2026-11-27). ~40% toward white / 30% toward black over the path |
 | Lamps | ~20 high | One design per biome |
 
 ## Decisions from the rounds
@@ -51,9 +51,11 @@ Dated 2026-11-27, from Jason's review of each round. Also in
 - **Flat world.** Entrance and exit corridors stay at floor height and run off
   the scene. No stairs.
 - **Entrance gate** rises behind Theseus after he steps on, so he can't leave.
-- **Exit** = a subtle black-and-white checkerboard ("finish line") on the
-  exit tile plus gold lanterns on its gateposts. No glowing floor. Theseus
-  steps on, then scoots off along the corridor.
+- **Exit** = a subtle black-and-white checkerboard ("finish line") plus gold
+  lanterns on its gateposts. No glowing floor. Theseus steps on, then scoots
+  off along the corridor. *Revised 2026-11-27:* the checkerboard sits on the
+  corridor just outside the exit door, not on the exit tile, because he wins
+  by leaving the board.
 - **Blocked tiles** (marked or walled on all four sides) become biome scenery.
   Neighbors merge, and blocked tiles on the edge open the boundary wall into
   the biome. "Cut into the floor" pits (the lava pit) were the favorite.
