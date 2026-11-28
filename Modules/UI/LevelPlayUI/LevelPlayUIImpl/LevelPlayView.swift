@@ -38,7 +38,7 @@ public struct LevelPlayView: HostedView {
 
     public var body: some View {
         ZStack {
-            GameStyle.background.ignoresSafeArea()
+            (viewModel.background.map { Color(uiColor: UIColor(display: $0)) } ?? GameStyle.background).ignoresSafeArea()
             if let error = viewModel.loadError.value {
                 Text(error)
                     .foregroundStyle(GameStyle.text)
@@ -151,7 +151,7 @@ public struct LevelPlayView: HostedView {
 
     private var board: some View {
         let insets = BoardInsets(top: headerBottom + 10, bottom: max(0, screenHeight - controlsTop) + 10)
-        return BoardSceneView(cue: viewModel.cue.value, speed: viewModel.playbackSpeed.value, showsPost: showsPost, boardSource: viewModel.boardSource, insets: insets) { token in
+        return BoardSceneView(cue: viewModel.cue.value, speed: viewModel.playbackSpeed.value, showsPost: showsPost, boardSource: viewModel.boardSource, insets: insets, onReady: { viewModel.readyTask.fire() }, onFraming: { viewModel.framingTask.fire($0) }) { token in
             viewModel.cueFinishedTask.fire(token)
         }
         #if os(iOS)

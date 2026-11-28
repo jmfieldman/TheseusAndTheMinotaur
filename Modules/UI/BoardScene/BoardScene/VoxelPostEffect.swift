@@ -52,6 +52,25 @@ public final class VoxelPostControl: @unchecked Sendable {
         get { lock.withLock { current } }
         set { lock.withLock { current = newValue } }
     }
+
+    /// The last rendered frame's color at the board's center (linear RGB),
+    /// or nil before the first frame. Lets the game see what is really on
+    /// screen (RealityKit can draw frames before a new board's materials
+    /// are ready).
+    public var probe: SIMD3<Float>? {
+        lock.withLock { probeBuffer.map { $0.contents().assumingMemoryBound(to: SIMD4<Float>.self).pointee } }.flatMap { $0.w > 0 ? SIMD3($0.x, $0.y, $0.z) : nil }
+    }
+
+    private var probeBuffer: (any MTLBuffer)?
+
+    func probeBuffer(_ device: any MTLDevice) -> (any MTLBuffer)? {
+        lock.withLock {
+            if probeBuffer == nil {
+                probeBuffer = device.makeBuffer(length: MemoryLayout<SIMD4<Float>>.stride, options: .storageModeShared)
+            }
+            return probeBuffer
+        }
+    }
 }
 
 /// The parameter block the kernels read (`PostParameters` in `VoxelPost.metal`).
@@ -179,6 +198,9 @@ public struct VoxelPostEffect: PostProcessEffect {
         encoder.setTexture(scratch.half[0], index: 2)
         encoder.setTexture(scratch.quarter[0], index: 3)
         encoder.setBytes(&parameters, length: MemoryLayout<PostParameters>.stride, index: 0)
+        if let probe = control.probeBuffer(context.device) {
+            encoder.setBuffer(probe, offset: 0, index: 1)
+        }
         dispatch(composite, over: context.targetColorTexture)
         encoder.endEncoding()
     }

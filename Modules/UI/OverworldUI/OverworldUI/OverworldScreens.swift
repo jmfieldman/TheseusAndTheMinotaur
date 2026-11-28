@@ -26,9 +26,12 @@ public struct BiomeMapScreenBuilder: Builder {
     public typealias BuildResult = BiomeMapScreen
 
     public let biomeID: String
+    /// A level to show straight away (resuming into it).
+    public let openLevel: String?
 
-    public init(biomeID: String) {
+    public init(biomeID: String, openLevel: String? = nil) {
         self.biomeID = biomeID
+        self.openLevel = openLevel
     }
 }
 
@@ -36,17 +39,15 @@ public struct BiomeMapScreenBuilder: Builder {
 @MainActor
 public enum OverworldNavigation {
     /// The screens above the title for a saved location: the Crete map,
-    /// then the biome map, then the level, as far as the location goes.
+    /// then the biome map, with the level shown in it if the location is a
+    /// level (the biome map hosts its levels).
     public static func screens(for location: SlotLocation, level: String?) -> [UIViewController] {
         var screens: [UIViewController] = [CreteMapScreenBuilder().build()]
         guard location.tier != .crete, let biome = location.biome else {
             return screens
         }
 
-        screens.append(BiomeMapScreenBuilder(biomeID: biome).build())
-        if location.tier == .level, let level {
-            screens.append(LevelPlayScreenBuilder(levelID: level).build())
-        }
+        screens.append(BiomeMapScreenBuilder(biomeID: biome, openLevel: location.tier == .level ? level : nil).build())
         return screens
     }
 

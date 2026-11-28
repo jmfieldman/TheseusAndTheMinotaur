@@ -197,7 +197,7 @@ struct CampaignMapLayoutTests {
         let layout = mapped.mapLayout
         #expect(layout.id == "stone")
         #expect(layout.width == 12)
-        #expect(layout.height == 8 + 2 + 3)
+        #expect(layout.height == 8 + 2 + MapLayout.bottomRoom)
         #expect(layout.seed == 4)
         #expect(layout.paths == [[SIMD2(1, 2), SIMD2(3, 4)]])
         #expect(layout.entries.map(\.y) == [0, 8])

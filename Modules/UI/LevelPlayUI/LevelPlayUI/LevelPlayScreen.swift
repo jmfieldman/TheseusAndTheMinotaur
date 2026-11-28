@@ -3,6 +3,7 @@
 //  Copyright © 2026 Theseus.
 //
 
+import BoardScene
 import Inject
 import UIKit
 
@@ -21,11 +22,18 @@ public struct LevelPlayScreenBuilder: Builder {
     }
 }
 
-/// The screen under a level that plays the next level itself (the biome
-/// map pans across to it). Without one, the level screen loads the next
-/// level in place.
+/// The screen a level screen is embedded in (the biome map), which owns the
+/// transitions: it fades the level in once its board is drawn, and handles
+/// leaving and moving on. Without a host, the level screen pops itself and
+/// loads the next level in place.
 @MainActor
-public protocol LevelSequencer: AnyObject {
+public protocol LevelHost: AnyObject {
+    /// The level's board is drawn: safe to show.
+    func levelIsReady(_ level: String)
+    /// Where the level's camera looks once laid out: aim the map there.
+    func levelFraming(_ level: String, _ framing: BoardFraming)
+    /// The player left `level` (Back, Menu).
+    func leaveLevel(_ level: String)
     /// The player won `level` and asked for `next`.
     func playNext(after level: String, next: String)
 }

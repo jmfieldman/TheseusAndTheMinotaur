@@ -108,6 +108,13 @@ public final class LevelPlayScreenModel: HostingScreenModel {
         actionTask: .weak(self) { `self`, action in self.submit(action) },
         nextTask: .weak(self) { `self`, _ in self.playNext() },
         backTask: .weak(self) { `self`, _ in self.goBack() },
+        readyTask: .weak(self) { `self`, _ in self.boardReady() },
+        framingTask: .weak(self) { `self`, framing in
+            if let id = self.stage?.level.id {
+                self.host?.levelFraming(id, framing)
+            }
+        },
+        background: campaignBiome.map { BiomeCatalog.biome(id: $0.style)?.atmosphere.background ?? BiomeCatalog.fallback.atmosphere.background },
         cueFinishedTask: .weak(self) { `self`, token in self.cueFinished(token) },
     )
 
@@ -192,16 +199,32 @@ public final class LevelPlayScreenModel: HostingScreenModel {
             return
         }
 
-        // A map under this screen pans across to the next level.
-        if let stack = viewController?.navigationController?.viewControllers, stack.count > 1, let sequencer = stack[stack.count - 2] as? LevelSequencer {
-            sequencer.playNext(after: current, next: id)
+        // The map hosting this screen pans across to the next level.
+        if let host {
+            host.playNext(after: current, next: id)
             return
         }
 
         start(level)
     }
 
+    /// The biome map this screen is embedded in, if any.
+    private var host: LevelHost? {
+        viewController?.parent as? LevelHost
+    }
+
+    private func boardReady() {
+        if let stage {
+            host?.levelIsReady(stage.level.id)
+        }
+    }
+
     private func goBack() {
+        if let host, let id = stage?.level.id {
+            host.leaveLevel(id)
+            return
+        }
+
         if let navigation = viewController?.navigationController, navigation.viewControllers.count > 1 {
             // A crossfade: the map under it zooms out from this level.
             let fade = CATransition()

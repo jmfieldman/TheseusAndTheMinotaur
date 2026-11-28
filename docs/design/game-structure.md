@@ -222,17 +222,32 @@ it as the camera zooms in. Motion stays on top of the images:
 - **Navigation**: title → Crete → biome map → level, rebuilt from the
   saved location on Continue and on the iOS 48-hour resume. Each screen
   saves its location as it appears.
-- **Zooms** (2026-11-28): tapping a level zooms the map camera down to it
-  at the level screen's own framing (board fills the width with a tile
-  beside it, its center 44% from the top), then crossfades into the level
-  screen; the level's board is meshed during the zoom (`BoardPrefetch`),
-  so it's there when the fade ends. Back crossfades to the map at play
-  zoom and zooms out. **Next level** after a win crossfades to the map,
+- **Zooms** (2026-11-28, reworked the same day): the biome map *hosts*
+  its levels. Tapping a level embeds its screen over the map, invisible,
+  so it loads and meshes while the map camera zooms down to the level
+  screen's own framing (board fills the width with a tile beside it, its
+  center 44% from the top; once the level screen lays out it reports its
+  exact camera, `BoardFraming`, and the zoom aims there). The level fades
+  in only once both the zoom has finished and its board is really on
+  screen: the post-process samples the board's center pixel each frame
+  (`VoxelPostControl.probe`) and the board counts as drawn after six
+  frames in a row that are neither black nor the sky (RealityKit can show
+  frames before a new board's materials are ready). While loading, the
+  level sits over the map at 2% opacity, because RealityKit doesn't draw
+  a fully transparent view. Back fades the level out
+  while the map zooms out under it. **Next level** fades the level out,
   pans at play zoom to the next level (widening mid-flight on long
-  moves), and crossfades into it; the level screen hands this to the
-  screen under it (`LevelSequencer`). After a biome's last level there's
-  no next level, so the win card offers Back, which zooms out over the
-  finished biome. Markers hide and scrolling stops during camera moves.
+  moves) while it loads, and fades it in. Both views stay live the whole
+  time: no navigation transitions, no snapshots, no black frames. The
+  level screen reports to its host (`LevelHost`: ready, leave, next);
+  without one it pops and loads the next level in place. Resuming into a
+  level opens the map already at that level (`MapCommand.snap`) with the
+  level fading in over it. After a biome's last level the win card offers
+  Back, which zooms out over the finished biome. Markers hide and
+  scrolling stops during camera moves. Maps keep 6 tiles of ground above
+  the first level and 8 below the last (`MapLayout.topRoom`,
+  `bottomRoom`), so at play zoom the map shows ground where the level
+  screen does, not sky.
 - **Chunks** mesh as they come on screen (one either side ahead) and are
   dropped once they're more than two chunks off screen. Markers (and
   scrolling) appear once the chunks on screen are drawn.

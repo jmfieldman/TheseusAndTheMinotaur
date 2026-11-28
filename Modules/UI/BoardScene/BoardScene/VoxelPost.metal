@@ -92,6 +92,7 @@ kernel void voxelComposite(texture2d<half, access::read> source [[texture(0)]],
                            texture2d<half, access::read> bloomNear [[texture(2)]],
                            texture2d<half, access::read> bloomFar [[texture(3)]],
                            constant PostParameters &params [[buffer(0)]],
+                           device float4 *probe [[buffer(1)]],
                            uint2 gid [[thread_position_in_grid]]) {
     if (gid.x >= target.get_width() || gid.y >= target.get_height()) {
         return;
@@ -99,6 +100,11 @@ kernel void voxelComposite(texture2d<half, access::read> source [[texture(0)]],
 
     float2 uv = (float2(gid) + 0.5) / params.size;
     float3 c = float3(source.read(gid).rgb);
+    // The probe: the frame's color at the board's center, before any
+    // effect, so the game can tell when the board itself is on screen.
+    if (gid.x == uint(params.size.x * 0.5) && gid.y == uint(params.size.y * 0.44)) {
+        probe[0] = float4(c, 1.0);
+    }
     float3 bloom = sampleBilinear(bloomNear, uv) * 0.6 + sampleBilinear(bloomFar, uv) * 0.9;
     c += bloom * params.strength;
 

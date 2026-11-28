@@ -58,6 +58,13 @@ public final class LevelPlayViewModel {
     public let nextTask: SerialTask<Void, Void>
     /// Leave the level.
     public let backTask: SerialTask<Void, Void>
+    /// The board has been drawn.
+    public let readyTask: SerialTask<Void, Void>
+    /// The camera was framed.
+    public let framingTask: SerialTask<BoardFraming, Void>
+    /// The sky color behind the board until it loads (display RGB).
+    public let background: Int?
+
     /// The board reports a finished cue by token.
     public let cueFinishedTask: SerialTask<Int, Void>
 
@@ -72,6 +79,9 @@ public final class LevelPlayViewModel {
         actionTask: SerialTask<GameAction, Void> = SerialTask { _ in },
         nextTask: SerialTask<Void, Void> = SerialTask { _ in },
         backTask: SerialTask<Void, Void> = SerialTask { _ in },
+        readyTask: SerialTask<Void, Void> = SerialTask { _ in },
+        framingTask: SerialTask<BoardFraming, Void> = SerialTask { _ in },
+        background: Int? = nil,
         cueFinishedTask: SerialTask<Int, Void> = SerialTask { _ in },
     ) {
         self.cue = cue
@@ -84,6 +94,9 @@ public final class LevelPlayViewModel {
         self.actionTask = actionTask
         self.nextTask = nextTask
         self.backTask = backTask
+        self.readyTask = readyTask
+        self.framingTask = framingTask
+        self.background = background
         self.cueFinishedTask = cueFinishedTask
     }
 }

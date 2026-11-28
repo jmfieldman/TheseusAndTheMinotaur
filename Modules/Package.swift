@@ -529,6 +529,7 @@ let package = Package(
         .target(
             name: "LevelPlayUI",
             dependencies: [
+                "BoardScene",
                 .product(name: "Inject", package: "Inject"),
             ],
             path: "UI/LevelPlayUI/LevelPlayUI",

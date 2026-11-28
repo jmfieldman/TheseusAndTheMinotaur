@@ -127,6 +127,8 @@ public struct MapCommand: Equatable, Sendable {
         case zoomOut(String)
         /// At play zoom from one level to another (after a win).
         case travel(from: String, to: String)
+        /// Straight to a level at play zoom, no animation (resuming into it).
+        case snap(String)
     }
 
     public let token: Int
@@ -177,6 +179,12 @@ public final class MapSceneController {
     private var generation = 0
     /// Held at a level (play zoom) instead of following the scroll.
     private var held: MapCamera?
+    /// The level held at, if any.
+    private var heldLevel: String?
+    /// The level a move is heading to, if any.
+    private var movingTo: String?
+    /// The level screens' own framings.
+    private var levelFramings: [String: BoardFraming] = [:]
     private var move: (from: MapCamera, to: MapCamera?, lift: Double, elapsed: Double, duration: Double, done: @MainActor () -> Void)?
 
     public init() {
@@ -230,6 +238,8 @@ public final class MapSceneController {
             if move.elapsed >= move.duration {
                 self.move = nil
                 held = move.to
+                heldLevel = move.to == nil ? nil : movingTo
+                movingTo = nil
                 refresh()
                 move.done()
             } else {
@@ -243,10 +253,28 @@ public final class MapSceneController {
         framing.map { MapCamera(x: $0.mapWidth / 2, z: $0.centerZ(offset: offset), halfWidth: $0.halfWidth) }
     }
 
-    /// The camera the level screen would use for `level`: its board fills
-    /// the width with a tile beside it, its center a little above the
-    /// middle of the screen (`VoxelFraming`).
+    /// The level screens report their real framing once laid out; a move
+    /// under way (or a hold) at that level adjusts to it.
+    public func setLevelFramings(_ framings: [String: BoardFraming]) {
+        levelFramings = framings
+        if let id = movingTo, var move, move.to != nil, let target = level(id).flatMap(playCamera) {
+            move.to = target
+            self.move = move
+        } else if move == nil, let id = heldLevel, let target = level(id).flatMap(playCamera), target != held {
+            // Already there: ease onto the exact framing.
+            move = (held ?? target, target, 0, 0, 0.2, {})
+            movingTo = id
+        }
+    }
+
+    /// The camera the level screen uses for `level`: its reported framing,
+    /// else an estimate (board fills the width with a tile beside it, its
+    /// center a little above the middle of the screen, `VoxelFraming`).
     private func playCamera(_ level: MapLevel) -> MapCamera? {
+        if let f = levelFramings[level.id] {
+            return MapCamera(x: Double(level.x) + f.x, z: Double(level.y) + f.z, halfWidth: f.halfWidth)
+        }
+
         guard let framing else {
             return nil
         }
@@ -288,6 +316,7 @@ public final class MapSceneController {
             }
 
             move = (from, to, 0, 0, 0.75, done)
+            movingTo = id
 
         case let .zoomOut(id):
             // Start from the level at play zoom (the level screen just left).
@@ -298,7 +327,15 @@ public final class MapSceneController {
             }
 
             held = nil
+            heldLevel = nil
+            movingTo = nil
             move = (from, nil, 0, 0, 0.7, done)
+
+        case let .snap(id):
+            held = level(id).flatMap(playCamera) ?? held
+            heldLevel = id
+            refresh()
+            return done()
 
         case let .travel(fromID, toID):
             guard let from = held ?? level(fromID).flatMap(playCamera), let to = level(toID).flatMap(playCamera) else {
@@ -307,6 +344,7 @@ public final class MapSceneController {
 
             let distance = hypot(to.x - from.x, to.z - from.z)
             move = (from, to, min(1.2, distance / (4 * from.halfWidth)), 0, 0.6 + min(1.0, distance / 25), done)
+            movingTo = toID
         }
         refresh()
     }
@@ -415,6 +453,7 @@ public struct MapSceneView<Overlay: View>: View {
     /// The map row (tiles) to show in the middle when the view appears.
     let initialRow: Double
     let command: MapCommand?
+    let levelFramings: [String: BoardFraming]
     let onCommandFinished: (Int) -> Void
     let overlay: (MapFraming) -> Overlay
 
@@ -432,11 +471,14 @@ public struct MapSceneView<Overlay: View>: View {
     /// - Parameters:
     ///   - command: a camera move to run (zoom into a level, back out, or
     ///     travel between levels); `onCommandFinished` gets its token.
-    public init(source: MapSource, topInset: Double = 0, initialRow: Double = 0, command: MapCommand? = nil, onCommandFinished: @escaping (Int) -> Void = { _ in }, @ViewBuilder overlay: @escaping (MapFraming) -> Overlay) {
+    ///   - levelFramings: the level screens' own camera framings; zooms to a
+    ///     level aim at its framing when known.
+    public init(source: MapSource, topInset: Double = 0, initialRow: Double = 0, command: MapCommand? = nil, levelFramings: [String: BoardFraming] = [:], onCommandFinished: @escaping (Int) -> Void = { _ in }, @ViewBuilder overlay: @escaping (MapFraming) -> Overlay) {
         self.source = source
         self.topInset = topInset
         self.initialRow = initialRow
         self.command = command
+        self.levelFramings = levelFramings
         self.onCommandFinished = onCommandFinished
         self.overlay = overlay
     }
@@ -521,6 +563,9 @@ public struct MapSceneView<Overlay: View>: View {
         .background(Color(uiColor: UIColor(display: source.atmosphere.background)).ignoresSafeArea())
         .onChange(of: command) {
             runCommand()
+        }
+        .onChange(of: levelFramings, initial: true) {
+            controller.setLevelFramings(levelFramings)
         }
         .onAppear {
             controller.onReady = {

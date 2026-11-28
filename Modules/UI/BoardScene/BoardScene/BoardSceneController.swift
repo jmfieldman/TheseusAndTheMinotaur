@@ -33,6 +33,23 @@ public final class BoardSceneController {
     /// Where a level's voxel board comes from: a saved board file, or
     /// built on the spot. Called off the main thread.
     public var boardSource: @Sendable (Level) -> VoxelBoard = { VoxelBoardBuilder().build($0) }
+    /// Called once per loaded board, on the first frame after it's installed
+    /// (the board is on screen).
+    public var onReady: (() -> Void)?
+    /// Called whenever the camera is framed (after layout changes).
+    public var onFraming: ((BoardFraming) -> Void)?
+    /// What the renderer last drew at the board's center (the post-process
+    /// probe), if known: the board counts as drawn once this differs from
+    /// the empty scene.
+    public var drawnColor: (() -> SIMD3<Float>?)?
+    private var reportedReady = false
+    /// Frames since the board was installed.
+    private var framesSinceReady = 0
+    /// Consecutive frames the probe has seen the board.
+    private var drawnFrames = 0
+    /// The backdrop's color (display RGB): what the probe sees before the
+    /// board draws.
+    private var backdropColor: Int?
     /// Called on the main thread when a board is installed, with its sky.
     public var onAtmosphere: ((Atmosphere) -> Void)?
 
@@ -104,8 +121,20 @@ public final class BoardSceneController {
         root.addChild(backdrop)
     }
 
+    /// Whether a probed color at the board's center is the board: not the
+    /// black of a frame drawn before the materials are ready, and not the
+    /// backdrop `color` (display or linear, depending on the frame's
+    /// format).
+    static func isBoard(_ probe: SIMD3<Float>, backdrop color: Int) -> Bool {
+        let display = SIMD3<Float>(Float((color >> 16) & 255), Float((color >> 8) & 255), Float(color & 255)) / 255
+        let linear = VoxelColor.linear(color)
+        let isBackdrop = min(simd_length(probe - display), simd_length(probe - linear)) < 0.03
+        return !isBackdrop && max(probe.x, probe.y, probe.z) > 0.02
+    }
+
     /// The color behind the board (display RGB).
     public func setBackdrop(_ color: Int) {
+        backdropColor = color
         var material = UnlitMaterial(applyPostProcessToneMap: false)
         material.color = .init(tint: UIColor(display: color))
         backdrop.model?.materials = [material]
@@ -122,6 +151,9 @@ public final class BoardSceneController {
         root.addChild(board)
         self.stage = stage
         isReady = false
+        reportedReady = false
+        framesSinceReady = 0
+        drawnFrames = 0
         loadGeneration += 1
         current = nil
         pose = nil
@@ -213,6 +245,26 @@ public final class BoardSceneController {
 
     /// Advances playback and effects; call once per rendered frame.
     public func update(deltaTime rawDelta: Double) {
+        // Ready once the board really is on screen: the rendered center
+        // pixel is no longer the backdrop (RealityKit can draw frames without
+        // a new board while its materials get ready). Without a probe
+        // (post-process off), a few frames after install; never later than
+        // about 3 s.
+        if isReady, !reportedReady {
+            framesSinceReady += 1
+            let drawn: Bool =
+                if let probe = drawnColor, let backdrop = backdropColor {
+                    probe().map { Self.isBoard($0, backdrop: backdrop) } ?? false
+                } else {
+                    framesSinceReady >= 4
+                }
+            // Several frames in a row, so a single early frame doesn't count.
+            drawnFrames = drawn ? drawnFrames + 1 : 0
+            if drawnFrames >= 6 || framesSinceReady > 180 {
+                reportedReady = true
+                onReady?()
+            }
+        }
         guard isReady else {
             return
         }
@@ -361,6 +413,7 @@ public final class BoardSceneController {
         let centerFromTop = viewport.top + free / 2
         let screenShift = (0.5 - centerFromTop) * 2 * halfHeight
         cameraLift = screenShift / sin(pitch)
+        onFraming?(BoardFraming(x: Double(width) / 2, z: Double(height) / 2 + Double(cameraLift), halfWidth: Double(halfHeight * aspect)))
         var component = OrthographicCameraComponent()
         component.scaleDirection = .vertical
         component.scale = halfHeight
@@ -720,8 +773,8 @@ struct PreparedBoard: Sendable {
     }
 }
 
-extension UIColor {
-    convenience init(_ rgb: SIMD3<Float>) {
+public extension UIColor {
+    internal convenience init(_ rgb: SIMD3<Float>) {
         self.init(red: CGFloat(rgb.x), green: CGFloat(rgb.y), blue: CGFloat(rgb.z), alpha: 1)
     }
 

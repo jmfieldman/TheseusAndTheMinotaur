@@ -22,10 +22,13 @@ import UIKit
 import VoxelBoard
 
 @MainActor
-public final class BiomeMapScreenImpl: HostingScreen<BiomeMapScreenModel, BiomeMapView>, BiomeMapScreen, LevelSequencer {
+public final class BiomeMapScreenImpl: HostingScreen<BiomeMapScreenModel, BiomeMapView>, BiomeMapScreen, LevelHost {
     public convenience init(builder: BiomeMapScreenBuilder) {
-        self.init(controllerModel: BiomeMapScreenModel(biomeID: builder.biomeID))
+        self.init(controllerModel: BiomeMapScreenModel(biomeID: builder.biomeID, openLevel: builder.openLevel))
     }
+
+    /// The level shown over the map, if any.
+    private var level: UIViewController?
 
     #if os(iOS)
     override public var supportedInterfaceOrientations: UIInterfaceOrientationMask {
@@ -38,8 +41,87 @@ public final class BiomeMapScreenImpl: HostingScreen<BiomeMapScreenModel, BiomeM
         controllerModel.appeared()
     }
 
+    // MARK: LevelHost
+
+    public func levelIsReady(_ level: String) {
+        controllerModel.levelIsReady(level)
+    }
+
+    public func levelFraming(_ level: String, _ framing: BoardFraming) {
+        controllerModel.levelFraming(level, framing)
+    }
+
+    public func leaveLevel(_ level: String) {
+        controllerModel.leaveLevel(level)
+    }
+
     public func playNext(after level: String, next: String) {
         controllerModel.playNext(after: level, next: next)
+    }
+
+    // MARK: Showing a level over the map
+
+    /// Barely visible: RealityKit only draws a view the compositor shows, so
+    /// a level loading under the map must not be fully transparent, or its
+    /// meshes upload only once it fades in (and it fades in blank).
+    static let loadingAlpha: CGFloat = 0.02
+
+    /// Adds a level screen over the map, all but invisible until
+    /// ``revealLevel()``: it loads, meshes and draws while the map's camera
+    /// moves. It takes taps from the start (Back cancels).
+    func embedLevel(_ screen: UIViewController) {
+        level.map(remove)
+        addChild(screen)
+        screen.view.frame = view.bounds
+        screen.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        screen.view.alpha = Self.loadingAlpha
+        view.addSubview(screen.view)
+        screen.didMove(toParent: self)
+        level = screen
+    }
+
+    /// Crossfades the level in over the map (both live, so no snapshot).
+    func revealLevel(duration: TimeInterval = 0.15) {
+        guard let level else {
+            return
+        }
+
+        UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+            level.view.alpha = 1
+        } completion: { _ in
+            self.setNeedsFocusUpdate()
+            self.updateFocusIfNeeded()
+        }
+    }
+
+    /// Fades the level out (the map moves underneath) and removes it.
+    func dismissLevel(duration: TimeInterval = 0.3) {
+        guard let level else {
+            return
+        }
+
+        self.level = nil
+        level.view.isUserInteractionEnabled = false
+        UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseIn, .beginFromCurrentState]) {
+            level.view.alpha = 0
+        } completion: { _ in
+            self.remove(level)
+            self.setNeedsFocusUpdate()
+            self.updateFocusIfNeeded()
+        }
+    }
+
+    private func remove(_ screen: UIViewController) {
+        screen.willMove(toParent: nil)
+        screen.view.removeFromSuperview()
+        screen.removeFromParent()
+    }
+
+    override public var preferredFocusEnvironments: [any UIFocusEnvironment] {
+        if let level, level.view.alpha > 0 {
+            return [level]
+        }
+        return super.preferredFocusEnvironments
     }
 }
 
@@ -75,51 +157,103 @@ public final class BiomeMapScreenModel: HostingScreenModel {
     private let source = MutableProperty<MapSource?>(nil)
     private let onPlay: (@MainActor (String) -> Void)?
     private let command = MutableProperty<MapCommand?>(nil)
+    /// The level screens' own camera framings, by level.
+    private let framings = MutableProperty<[String: BoardFraming]>([:])
     /// What to do when each camera move ends, by token.
     private var afterCommand: [Int: @MainActor () -> Void] = [:]
     private var commandToken = 0
-    /// After a win: pan from one level to the next when the map reappears.
-    private var pendingTravel: (from: String, to: String)?
+    /// The level shown (or being brought in) over the map.
+    private var playing: (id: String, cameraArrived: Bool, ready: Bool)?
+
+    private var screen: BiomeMapScreenImpl? {
+        viewController as? BiomeMapScreenImpl
+    }
 
     public private(set) lazy var viewModel = BiomeMapViewModel(
         name: campaigns.campaign.value?.biome(biomeID)?.name ?? biomeID,
         source: Property(mirroring: source),
         badges: Property(tracking: { [campaigns, biomeID] in Self.badges(campaigns: campaigns, biomeID: biomeID) }),
         command: Property(mirroring: command),
+        framings: Property(mirroring: framings),
         openTask: .weak(self) { `self`, id in self.open(id) },
         backTask: .weak(self) { `self`, _ in self.back() },
         commandFinishedTask: .weak(self) { `self`, token in self.afterCommand.removeValue(forKey: token)?() },
     )
 
-    public init(biomeID: String, campaigns: CampaignManager = Inject(), onPlay: (@MainActor (String) -> Void)? = nil) {
+    /// A level to show as soon as the map is up (resuming into it).
+    private var openLevel: String?
+
+    public init(biomeID: String, openLevel: String? = nil, campaigns: CampaignManager = Inject(), onPlay: (@MainActor (String) -> Void)? = nil) {
         self.biomeID = biomeID
+        self.openLevel = openLevel
         self.campaigns = campaigns
         self.onPlay = onPlay
         loadMap()
     }
 
-    /// The map is on screen again: pan on to the next level after a win,
-    /// or zoom out from the level the player just left.
+    /// The map is on screen (pushed from Crete, or resumed): show the level
+    /// being resumed, else save the map as the player's location.
     func appeared() {
-        let location = campaigns.location
-        if let travel = pendingTravel {
-            pendingTravel = nil
-            prefetch(travel.to)
-            issue(.travel(from: travel.from, to: travel.to)) { [weak self] in
-                self?.push(travel.to)
-            }
-        } else if location?.tier == .level, location?.biome == biomeID, let level = location?.level {
-            issue(.zoomOut(level)) {}
+        if let id = openLevel {
+            openLevel = nil
+            bring(id, with: .snap(id))
+        } else if playing == nil {
+            campaigns.updateLocation(SlotLocation(tier: .biome, biome: biomeID))
         }
+    }
+
+    // MARK: Levels over the map
+
+    /// Starts loading a level's screen (hidden, over the map) while the
+    /// camera makes `move`; it fades in once both are done.
+    private func bring(_ id: String, with move: MapCommand.Kind) {
+        prefetch(id)
+        playing = (id, false, false)
+        screen?.embedLevel(LevelPlayScreenBuilder(levelID: id).build())
+        issue(move) { [weak self] in
+            guard let self, playing?.id == id else {
+                return
+            }
+
+            playing?.cameraArrived = true
+            revealIfReady()
+        }
+    }
+
+    func levelFraming(_ id: String, _ framing: BoardFraming) {
+        framings.value[id] = framing
+    }
+
+    func levelIsReady(_ id: String) {
+        guard playing?.id == id else {
+            return
+        }
+
+        playing?.ready = true
+        revealIfReady()
+    }
+
+    private func revealIfReady() {
+        guard let playing, playing.cameraArrived, playing.ready else {
+            return
+        }
+
+        screen?.revealLevel()
+    }
+
+    /// Back from a level: it fades out as the map zooms out under it.
+    func leaveLevel(_ id: String) {
+        playing = nil
+        screen?.dismissLevel()
+        issue(.zoomOut(id)) {}
         campaigns.updateLocation(SlotLocation(tier: .biome, biome: biomeID))
     }
 
-    /// The level screen asks to go on to `next`: leave it, then pan there.
+    /// After a win: fade the level out, pan at play zoom to `next`, and fade
+    /// it in once it's loaded.
     func playNext(after level: String, next: String) {
-        pendingTravel = (level, next)
-        let navigation = viewController?.navigationController
-        OverworldNavigation.fade(navigation, duration: 0.25)
-        navigation?.popViewController(animated: false)
+        screen?.dismissLevel(duration: 0.25)
+        bring(next, with: .travel(from: level, to: next))
     }
 
     private func issue(_ kind: MapCommand.Kind, then action: @escaping @MainActor () -> Void) {
@@ -185,12 +319,12 @@ public final class BiomeMapScreenModel: HostingScreenModel {
             return
         }
 
-        // Zoom down to the level (meshing its board meanwhile), then fade
-        // into the level screen.
-        prefetch(id)
-        issue(.zoomIn(id)) { [weak self] in
-            self?.push(id)
+        // Zoom down to the level while it loads underneath, then fade it in.
+        guard playing == nil else {
+            return
         }
+
+        bring(id, with: .zoomIn(id))
     }
 
     /// Starts meshing a level's saved board, in its biome's style.
@@ -202,12 +336,6 @@ public final class BiomeMapScreenModel: HostingScreenModel {
         let folder = campaigns.folder(ofLevel: id)
         let style = biome.voxelBiome
         BoardPrefetch.start(level) { VoxelBoardFile.loadOrBuild($0, folder: folder, biome: style) }
-    }
-
-    private func push(_ id: String) {
-        let navigation = viewController?.navigationController
-        OverworldNavigation.fade(navigation, duration: 0.25)
-        navigation?.pushViewController(LevelPlayScreenBuilder(levelID: id).build(), animated: false)
     }
 
     private func back() {
@@ -224,6 +352,8 @@ public final class BiomeMapViewModel {
     public let badges: Property<[MapLevelBadge]>
     /// The camera move to run.
     public let command: Property<MapCommand?>
+    /// Level screens' camera framings (the map's zooms aim at them).
+    public let framings: Property<[String: BoardFraming]>
     public let openTask: SerialTask<String, Void>
     public let backTask: SerialTask<Void, Void>
     public let commandFinishedTask: SerialTask<Int, Void>
@@ -233,6 +363,7 @@ public final class BiomeMapViewModel {
         source: Property<MapSource?> = .constant(nil),
         badges: Property<[MapLevelBadge]> = .constant([]),
         command: Property<MapCommand?> = .constant(nil),
+        framings: Property<[String: BoardFraming]> = .constant([:]),
         openTask: SerialTask<String, Void> = SerialTask { _ in },
         backTask: SerialTask<Void, Void> = SerialTask { _ in },
         commandFinishedTask: SerialTask<Int, Void> = SerialTask { _ in },
@@ -241,6 +372,7 @@ public final class BiomeMapViewModel {
         self.source = source
         self.badges = badges
         self.command = command
+        self.framings = framings
         self.openTask = openTask
         self.backTask = backTask
         self.commandFinishedTask = commandFinishedTask
@@ -267,7 +399,7 @@ public struct BiomeMapView: HostedView {
     public var body: some View {
         ZStack(alignment: .top) {
             if let source = viewModel.source.value {
-                MapSceneView(source: source, topInset: headerHeight, initialRow: viewModel.initialRow, command: viewModel.command.value, onCommandFinished: { viewModel.commandFinishedTask.fire($0) }) { framing in
+                MapSceneView(source: source, topInset: headerHeight, initialRow: viewModel.initialRow, command: viewModel.command.value, levelFramings: viewModel.framings.value, onCommandFinished: { viewModel.commandFinishedTask.fire($0) }) { framing in
                     markers(framing)
                 }
             } else {

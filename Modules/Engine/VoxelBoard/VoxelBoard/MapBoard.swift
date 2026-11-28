@@ -45,11 +45,17 @@ public struct MapLayout: Sendable {
         self.seed = seed
     }
 
-    /// The smallest map holding every level with `room` tiles around it.
+    /// Ground to leave above the first level and below the last, tiles:
+    /// enough that a level at play zoom on the tallest phone shows map, not
+    /// sky, so the zoom into the level screen matches.
+    public static let topRoom = 6
+    public static let bottomRoom = 8
+
+    /// The smallest map holding every level with room around it.
     public static func fittedSize(_ entries: [Entry], room: Int = 3) -> (width: Int, height: Int) {
         let right = entries.map { $0.x + $0.level.width }.max() ?? 0
         let bottom = entries.map { $0.y + $0.level.height }.max() ?? 0
-        return (right + room, bottom + room)
+        return (right + room, bottom + bottomRoom)
     }
 }
 
