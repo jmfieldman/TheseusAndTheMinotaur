@@ -238,8 +238,8 @@ it as the camera zooms in. Motion stays on top of the images:
   scrolling) appear once the chunks on screen are drawn.
 - **Controllers**: gamepads already have dedicated buttons (A waits, B
   undoes, Y restarts), as decided.
-- **Apple TV**: built (2026-11-28; [[game-app#Apple TV (2026-11-28)]]),
-  not yet run in a tvOS Simulator.
+- **Apple TV**: built and shown in the tvOS Simulator (2026-11-28;
+  [[game-app#Apple TV (2026-11-28)]]).
 - **Not yet**: captured images for large maps. On first entry the
   Simulator can show a map's markers a moment before the map itself.
 

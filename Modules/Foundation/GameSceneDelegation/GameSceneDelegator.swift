@@ -15,6 +15,7 @@ import LevelPlayUIImpl
 import Logging
 import OverworldUI
 import OverworldUIImpl
+import SaveSlots
 import SaveStoreManager
 import SaveStoreManagerImpl
 import SettingsManager
@@ -66,6 +67,11 @@ public final class GameSceneDelegator {
     /// straight back to where the player was. tvOS always starts at the menu
     /// (`docs/design/game-structure.md#Launching`).
     private func resumeIfRecent(in navigation: UINavigationController) {
+        #if DEBUG
+        if openFromEnvironment(in: navigation) {
+            return
+        }
+        #endif
         #if os(iOS)
         let campaigns: CampaignManager = Inject()
         guard campaigns.shouldResumeOnLaunch, let slot = campaigns.lastSlot else {
@@ -77,6 +83,35 @@ public final class GameSceneDelegator {
         navigation.setViewControllers(navigation.viewControllers + OverworldNavigation.screens(for: location, level: level), animated: false)
         #endif
     }
+
+    #if DEBUG
+    /// Debug: `THESEUS_OPEN=crete`, `biome:<id>` or `level:<id>` opens that
+    /// screen in slot 1 (or the last slot) at launch, for screenshots and
+    /// checks on devices without input (the tvOS Simulator).
+    private func openFromEnvironment(in navigation: UINavigationController) -> Bool {
+        guard let target = ProcessInfo.processInfo.environment["THESEUS_OPEN"] else {
+            return false
+        }
+
+        let campaigns: CampaignManager = Inject()
+        campaigns.open(slot: campaigns.lastSlot ?? 1)
+        let parts = target.split(separator: ":", maxSplits: 1).map(String.init)
+        let location: SlotLocation
+        switch parts.first {
+        case "biome" where parts.count == 2:
+            location = SlotLocation(tier: .biome, biome: parts[1])
+
+        case "level" where parts.count == 2:
+            let biome = campaigns.campaign.value?.biome(containing: parts[1])?.id
+            location = SlotLocation(tier: .level, biome: biome, level: parts[1])
+
+        default:
+            location = SlotLocation(tier: .crete)
+        }
+        navigation.setViewControllers(navigation.viewControllers + OverworldNavigation.screens(for: location, level: location.level), animated: false)
+        return true
+    }
+    #endif
 
     /// The app went to the background: remember when, for resuming.
     public func sceneDidEnterBackground(_: UIScene) {

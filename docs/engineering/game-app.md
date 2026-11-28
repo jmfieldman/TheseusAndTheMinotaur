@@ -141,14 +141,21 @@ bundle id, so both apps share the iCloud key-value store and saves).
   title, then the Home screen). The header back buttons are iPhone-only.
 - **Landscape**: maps show at least 18 rows (`MapFraming.minimumRows`), so
   on a TV the map is centered with sky either side. Level boards carry
-  scenery for a 16:9 TV too (`VoxelFraming.landscapeAspect`, the board
-  using 78% of the height), so the level fills the TV screen
-  (`VoxelBoard.generatorVersion` 4; boards and maps regenerated).
+  scenery for a 16:9 TV too (`VoxelFraming.landscapeAspect`; on a TV the
+  board uses at most 66% of the height, centered between the HUD and the
+  hint), so the level fills the TV screen with scenery
+  (`VoxelBoard.generatorVersion` 5; boards and maps regenerated).
 - **Settings**: volumes are − / + buttons (tvOS has no sliders); the D-pad
   side setting is iPhone-only.
 - tvOS always opens on the title menu.
-- **Not run yet**: this Mac has no tvOS Simulator runtime, so tvOS is
-  build-checked only.
+- **Checked in the tvOS Simulator** (Apple TV 4K at 1080p, 2026-11-28):
+  title (Continue focused by default, focused buttons grow with a white
+  outline), Crete, a biome map, a level, the action menu. Remote input
+  can't be sent from here, so focus moves, Menu and Play/Pause presses
+  aren't exercised. Debug launch settings open any screen directly:
+  `THESEUS_OPEN=crete`, `biome:<id>` or `level:<id>`, and
+  `THESEUS_ACTIONS=1` for the action menu (with `xcrun simctl launch`,
+  prefix them `SIMCTL_CHILD_`).
 
 ## Look: the voxel board (2026-11-27)
 

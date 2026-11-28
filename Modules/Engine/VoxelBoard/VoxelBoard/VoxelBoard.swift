@@ -18,7 +18,7 @@ import LevelModel
 /// and the walking surface is at y = ``VoxelScale/floorY``.
 public struct VoxelBoard: Sendable, Equatable {
     /// Bumped when the builder's output for the same level changes.
-    public static let generatorVersion = 4
+    public static let generatorVersion = 5
 
     public var levelID: String
     /// A fingerprint of the level content the board was built from; a board
@@ -192,7 +192,7 @@ public enum VoxelFraming {
     /// A landscape TV (height / width), and the share of its height the
     /// board may use (the TV's HUD is small: no on-screen controls).
     public static let landscapeAspect = 9.0 / 16.0
-    public static let landscapeBand = 0.78
+    public static let landscapeBand = 0.66
 
     /// The visible width, tiles, for a board on a screen of `aspect` (height
     /// / width) where the board may use `band` of the height.

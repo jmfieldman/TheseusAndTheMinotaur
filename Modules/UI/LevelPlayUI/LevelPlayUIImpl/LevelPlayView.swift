@@ -28,8 +28,9 @@ public struct LevelPlayView: HostedView {
     @State private var headerBottom: CGFloat = 0
     @State private var controlsTop: CGFloat = 0
     @State private var screenHeight: CGFloat = 0
-    /// tvOS: the Play/Pause action menu is open.
-    @State private var showsActions = false
+    /// tvOS: the Play/Pause action menu is open (Debug: `THESEUS_ACTIONS=1`
+    /// opens it at start, for checks without a remote).
+    @State private var showsActions = ProcessInfo.processInfo.environment["THESEUS_ACTIONS"] == "1"
 
     public init(viewModel: LevelPlayViewModel) {
         self.viewModel = viewModel
@@ -229,7 +230,11 @@ public struct LevelPlayView: HostedView {
         } else {
             Text("Swipe to move · click to wait · Play/Pause for Undo and Restart")
                 .font(.system(.footnote, design: .rounded))
-                .foregroundStyle(GameStyle.secondaryText)
+                .foregroundStyle(GameStyle.text)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                .background(GameStyle.tint, in: Capsule())
+                .background(.ultraThinMaterial, in: Capsule())
                 .padding(.bottom, 20)
         }
     }

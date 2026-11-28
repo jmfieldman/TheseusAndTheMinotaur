@@ -18,8 +18,8 @@
   "biomeID" : "stone",
   "chunkCount" : 4,
   "chunkTiles" : 12,
-  "fingerprint" : "73765e8901a9eb75",
-  "generatorVersion" : 4001,
+  "fingerprint" : "14d2a24aef3908b0",
+  "generatorVersion" : 5001,
   "height" : 39,
   "id" : "stone",
   "levels" : [

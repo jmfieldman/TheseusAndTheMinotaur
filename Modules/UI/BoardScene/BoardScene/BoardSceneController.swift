@@ -349,13 +349,16 @@ public final class BoardSceneController {
         let pitch = pitchDegrees * .pi / 180
         // Fit the width with room beside the board; on a tall board, fit the
         // board into the band between the HUD and the controls instead.
-        let band = max(0.3, 1 - viewport.top - viewport.bottom)
+        // On a landscape TV the board takes at most `landscapeBand` of the
+        // height, so scenery shows around it (the boards carry enough).
+        let free = max(0.3, 1 - viewport.top - viewport.bottom)
+        let band = aspect > 1 ? min(free, Float(VoxelFraming.landscapeBand)) : free
         let boardTall = Float(height) * sin(pitch) + 0.3
         var halfHeight = Float(VoxelFraming.viewWidth(width: width, height: height, aspect: Double(1 / aspect), band: Double(band))) / aspect / 2
         halfHeight = max(halfHeight, (boardTall + 0.4) / (2 * band))
         // Center the board in that band: shift the look-at point south so
         // the board rises on screen.
-        let centerFromTop = viewport.top + band / 2
+        let centerFromTop = viewport.top + free / 2
         let screenShift = (0.5 - centerFromTop) * 2 * halfHeight
         cameraLift = screenShift / sin(pitch)
         var component = OrthographicCameraComponent()

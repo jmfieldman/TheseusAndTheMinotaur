@@ -253,6 +253,7 @@ let package = Package(
                 "Logging",
                 "OverworldUI",
                 "OverworldUIImpl",
+                "SaveSlots",
                 "SaveStoreManager",
                 "SaveStoreManagerImpl",
                 "SettingsManager",

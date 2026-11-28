@@ -52,13 +52,32 @@ public struct GameButton: View {
     }
 }
 
-/// Shrinks a little while pressed.
+/// Shrinks a little while pressed. On Apple TV, the focused button grows
+/// and gets a white outline (the remote's cursor).
 public struct PressScaleStyle: ButtonStyle {
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.93 : 1)
-            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+        PressScaleBody(label: configuration.label, isPressed: configuration.isPressed)
+    }
+}
+
+private struct PressScaleBody<Label: View>: View {
+    let label: Label
+    let isPressed: Bool
+    @Environment(\.isFocused) private var isFocused
+
+    var body: some View {
+        label
+            .overlay {
+                if isFocused {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .stroke(Color.white, lineWidth: 3)
+                }
+            }
+            .scaleEffect(isPressed ? 0.93 : isFocused ? 1.08 : 1)
+            .shadow(color: .black.opacity(isFocused ? 0.4 : 0), radius: 12, y: 6)
+            .animation(.easeOut(duration: 0.1), value: isPressed)
+            .animation(.easeOut(duration: 0.15), value: isFocused)
     }
 }

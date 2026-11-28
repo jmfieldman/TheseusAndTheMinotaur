@@ -122,9 +122,9 @@ over it on frosted panels (`LevelPlayView`).
 - Swipes work anywhere on the screen.
 
 **Built (2026-11-28):** margins now also cover a 16:9 landscape TV (the
-board using 78% of its height), as well as the tallest and widest portrait
-phones; the camera crops per device
-([[game-structure#Level boards fill any screen]]). Generator version 4.
+board using at most 66% of its height), as well as the tallest and widest
+portrait phones; the camera crops per device
+([[game-structure#Level boards fill any screen]]). Generator version 5.
 
 Later: a sparse scatter of props on the far ground, gentle parallax.
 

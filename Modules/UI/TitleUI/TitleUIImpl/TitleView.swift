@@ -16,6 +16,16 @@ public struct TitleView: HostedView {
     let viewModel: TitleViewModel
 
     @State private var showsSettings = false
+    @Namespace private var focusSpace
+
+    /// The title's point size: bigger across the room on a TV.
+    static var titleSize: CGFloat {
+        #if os(tvOS)
+        110
+        #else
+        52
+        #endif
+    }
 
     public init(viewModel: TitleViewModel) {
         self.viewModel = viewModel
@@ -28,7 +38,7 @@ public struct TitleView: HostedView {
             VStack(spacing: 14) {
                 Spacer()
                 Text("Theseus")
-                    .font(.system(size: 52, weight: .semibold, design: .serif))
+                    .font(.system(size: Self.titleSize, weight: .semibold, design: .serif))
                     .foregroundStyle(GameStyle.text)
                 Text("and the Minotaur")
                     .font(.system(.title3, design: .serif))
@@ -41,10 +51,16 @@ public struct TitleView: HostedView {
                 }
                 VStack(spacing: 12) {
                     GameButton("Continue", symbol: .playFill, prominent: true) { viewModel.continueTask.fire() }
+                        #if os(tvOS)
+                        .prefersDefaultFocus(in: focusSpace)
+                        #endif
                     GameButton("New Game", symbol: .plus) { viewModel.newGameTask.fire() }
                     GameButton("Settings", symbol: .gearshape) { showsSettings = true }
                 }
                 .frame(maxWidth: 320)
+                #if os(tvOS)
+                .focusScope(focusSpace)
+                #endif
                 #if DEBUG
                 debugCampaignMenu
                 #endif
