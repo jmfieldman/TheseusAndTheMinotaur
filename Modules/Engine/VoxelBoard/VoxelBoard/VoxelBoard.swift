@@ -3,6 +3,7 @@
 //  Copyright © 2026 Theseus.
 //
 
+import Foundation
 import LevelModel
 
 /// The finished voxel scenery for one level: a static volume, the pieces
@@ -17,7 +18,7 @@ import LevelModel
 /// and the walking surface is at y = ``VoxelScale/floorY``.
 public struct VoxelBoard: Sendable, Equatable {
     /// Bumped when the builder's output for the same level changes.
-    public static let generatorVersion = 2
+    public static let generatorVersion = 3
 
     public var levelID: String
     /// A fingerprint of the level content the board was built from; a board
@@ -56,7 +57,7 @@ public enum VoxelScale {
     public static let wallHeight = 6
     public static let boundaryHeight = 8
     public static let medusaHeight = 10
-    /// Scenery margin around the board, voxels.
+    /// The least scenery margin around the board, voxels (the study's).
     public static let margin = 26
     public static let volumeHeight = 84
     /// Gatepost height above the floor.
@@ -167,3 +168,47 @@ extension Atmosphere: Codable {}
 extension VoxelLight: Codable {}
 
 extension AmbientEffect: Codable {}
+
+/// How the game frames a board on a portrait screen, and the scenery margins
+/// that framing needs. The world fills the screen: the board fits the width
+/// with room beside it, sits a little above the middle, and the ground runs
+/// on north and south until it fades into the sky at the screen's edges.
+/// Margins depend only on the board's size, so a saved board is the same on
+/// every device; they're sized for the tallest and the widest portrait
+/// screens the game supports.
+public enum VoxelFraming {
+    /// Camera pitch below the horizon, degrees (the study's).
+    public static let pitchDegrees: Double = 66
+    /// Portrait screen shapes covered (height / width).
+    public static let tallestAspect = 2.25
+    public static let shortestAspect = 1.75
+    /// Ground beside the board, tiles, when the board fits the width.
+    public static let sideRoom = 1.0
+    /// The share of the screen height the board may use (the rest is the
+    /// HUD above and the controls below).
+    public static let boardBand = 0.55
+    /// Where the board's center sits, as a fraction of the screen from the top.
+    public static let boardCenter = 0.44
+
+    /// The visible width, tiles, for a board on a screen of `aspect`.
+    public static func viewWidth(width: Int, height: Int, aspect: Double) -> Double {
+        let pitch = pitchDegrees * .pi / 180
+        let boardTall = Double(height) * sin(pitch) + 0.3
+        return max(Double(width) + 2 * sideRoom, boardTall / (boardBand * aspect))
+    }
+
+    /// Scenery margins in voxels: (west, east, north, south).
+    public static func margins(width: Int, height: Int) -> (west: Int, east: Int, north: Int, south: Int) {
+        let tile = Double(VoxelScale.tile)
+        let pitch = pitchDegrees * .pi / 180
+        let side = (viewWidth(width: width, height: height, aspect: shortestAspect) - Double(width)) / 2 + 0.5
+        // Ground visible top to bottom on the tallest screen.
+        let depth = viewWidth(width: width, height: height, aspect: tallestAspect) * tallestAspect / sin(pitch)
+        let north = boardCenter * depth - Double(height) / 2 + 1
+        let south = (1 - boardCenter) * depth - Double(height) / 2 + 1
+        func voxels(_ tiles: Double) -> Int {
+            max(VoxelScale.margin, Int((tiles * tile).rounded(.up)))
+        }
+        return (voxels(side), voxels(side), voxels(north), voxels(south))
+    }
+}

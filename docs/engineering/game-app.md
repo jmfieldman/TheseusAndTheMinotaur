@@ -125,7 +125,7 @@ It replaced the earlier SDL-diorama port with a watercolor pass
 (`BoardBake`, `BoardBlueprint`, `BoardStyle`, `Watercolor.metal`, removed;
 see git history before this change and [[watercolor-rendering]]).
 
-- **Camera:** 66° pitch (the study's). Ortho half-height is 0.7 × the larger side, widened to fit.
+- **Full screen:** the world fills the phone and the HUD and controls float over it; the camera (66° pitch) fits the board between them and the world fades into the sky at the top and bottom ([[voxel-board#Full-screen framing (2026-11-27)]]).
 - **Actors:** voxel Theseus (8³) and Minotaur (12³ with a face and horns that tuck in while he rolls), moved by the SDL motion above. Blob shadows fall toward camera-right, away from the north-west sun.
 - **Pieces:** spikes rise out of their iron plate, plates press one voxel, plate-linked bars sink into the floor, and the entrance portcullis rises out of its slots once Theseus is on the board.
 

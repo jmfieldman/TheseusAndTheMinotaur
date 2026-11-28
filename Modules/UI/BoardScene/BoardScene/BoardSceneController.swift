@@ -37,7 +37,7 @@ public final class BoardSceneController {
     public var onAtmosphere: ((Atmosphere) -> Void)?
 
     /// Camera pitch below the horizon (the study's 66°).
-    public var pitchDegrees: Float = 66 {
+    public var pitchDegrees = Float(VoxelFraming.pitchDegrees) {
         didSet { frameCamera() }
     }
 
@@ -48,7 +48,12 @@ public final class BoardSceneController {
     private var backdrop = ModelEntity()
     private var board = Entity()
     private var stage: BoardStage?
+    /// View width / height.
     private var aspect: Float = 1
+    /// Shares of the view's height covered by the HUD (top) and controls (bottom).
+    private var viewport: (top: Float, bottom: Float) = (0, 0)
+    /// How far south of the board's center the camera looks, tiles.
+    private var cameraLift: Float = 0
     private var isReady = false
     private var loadGeneration = 0
 
@@ -172,13 +177,20 @@ public final class BoardSceneController {
         }
     }
 
-    /// The view's aspect ratio (width / height), for framing.
-    public func setAspect(_ aspect: Float) {
-        guard aspect.isFinite, aspect > 0, aspect != self.aspect else {
+    /// The view's aspect ratio (width / height) and the shares of its height
+    /// that overlaid HUD (top) and controls (bottom) cover, for framing.
+    public func setViewport(aspect: Float, top: Float = 0, bottom: Float = 0) {
+        guard aspect.isFinite, aspect > 0 else {
+            return
+        }
+
+        let viewport = (top: max(0, min(top, 0.45)), bottom: max(0, min(bottom, 0.45)))
+        guard aspect != self.aspect || viewport != self.viewport else {
             return
         }
 
         self.aspect = aspect
+        self.viewport = viewport
         frameCamera()
     }
 
@@ -327,15 +339,24 @@ public final class BoardSceneController {
             return
         }
 
-        let columns = Float(stage.geometry.width)
-        let rows = Float(stage.geometry.height)
-        // SDL framing: half-height 0.7 × the larger side, widened to fit.
-        let halfHeight = max(max(columns, rows) * 0.7, (columns / 2 + 1.1) / aspect)
+        let width = stage.geometry.width, height = stage.geometry.height
+        let pitch = pitchDegrees * .pi / 180
+        // Fit the width with room beside the board; on a tall board, fit the
+        // board into the band between the HUD and the controls instead.
+        let band = max(0.3, 1 - viewport.top - viewport.bottom)
+        let boardTall = Float(height) * sin(pitch) + 0.3
+        var halfHeight = Float(VoxelFraming.viewWidth(width: width, height: height, aspect: Double(1 / aspect))) / aspect / 2
+        halfHeight = max(halfHeight, (boardTall + 0.4) / (2 * band))
+        // Center the board in that band: shift the look-at point south so
+        // the board rises on screen.
+        let centerFromTop = viewport.top + band / 2
+        let screenShift = (0.5 - centerFromTop) * 2 * halfHeight
+        cameraLift = screenShift / sin(pitch)
         var component = OrthographicCameraComponent()
         component.scaleDirection = .vertical
         component.scale = halfHeight
         component.near = 0.1
-        component.far = 100
+        component.far = 200
         camera.components.set(component)
         placeCamera(offset: .zero)
     }
@@ -346,8 +367,9 @@ public final class BoardSceneController {
         }
 
         let pitch = pitchDegrees * .pi / 180
-        let target = BoardGeometry.world(stage.geometry.boardCenter + SIMD3(offset.x, 0, offset.y))
-        let eye = target + SIMD3(0, sin(pitch), cos(pitch)) * 40
+        // Grid +z is north, so moving the target south is −z here.
+        let target = BoardGeometry.world(stage.geometry.boardCenter + SIMD3(offset.x, 0, offset.y - cameraLift))
+        let eye = target + SIMD3(0, sin(pitch), cos(pitch)) * 60
         camera.look(at: target, from: eye, relativeTo: nil)
     }
 

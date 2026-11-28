@@ -92,24 +92,26 @@ public final class BuildContext {
         biome.palette
     }
 
-    init(plan: BoardPlan, biome: any Biome, seed: Int) {
+    /// `margins` defaults to the game's framing; the study used 26 voxels
+    /// all round (`VoxelScale.margin`).
+    init(plan: BoardPlan, biome: any Biome, seed: Int, margins: (west: Int, east: Int, north: Int, south: Int)? = nil) {
         self.plan = plan
         self.biome = biome
         self.seed = seed
         self.rnd = VoxelRandom(seed: seed &* 7 &+ 3)
         self.width = plan.width
         self.height = plan.height
-        let margin = VoxelScale.margin
-        self.marginWest = margin
-        self.marginNorth = margin
-        self.sizeX = plan.width * VoxelScale.tile + 2 * margin
-        self.sizeZ = plan.height * VoxelScale.tile + 2 * margin
+        let margins = margins ?? VoxelFraming.margins(width: plan.width, height: plan.height)
+        self.marginWest = margins.west
+        self.marginNorth = margins.north
+        self.sizeX = plan.width * VoxelScale.tile + margins.west + margins.east
+        self.sizeZ = plan.height * VoxelScale.tile + margins.north + margins.south
         self.sizeY = VoxelScale.volumeHeight
         self.vol = VoxelVolume(sizeX, sizeY, sizeZ)
-        self.px0 = margin - 4
-        self.px1 = margin + plan.width * VoxelScale.tile + 4
-        self.pz0 = margin - 4
-        self.pz1 = margin + plan.height * VoxelScale.tile + 4
+        self.px0 = margins.west - 4
+        self.px1 = margins.west + plan.width * VoxelScale.tile + 4
+        self.pz0 = margins.north - 4
+        self.pz1 = margins.north + plan.height * VoxelScale.tile + 4
 
         for spot in plan.doors {
             let horizontal = spot.side == .north || spot.side == .south

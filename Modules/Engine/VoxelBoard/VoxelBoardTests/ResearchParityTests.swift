@@ -231,7 +231,8 @@ struct ResearchParityTests {
     func biomeHooksMatchTheResearch(id: String) throws {
         let biome = try #require(BiomeCatalog.biome(id: id))
         let expected = try #require(Reference.biomes[id])
-        let ctx = BuildContext(plan: BoardPlan(level: board), biome: biome, seed: 4242)
+        let m = VoxelScale.margin
+        let ctx = BuildContext(plan: BoardPlan(level: board), biome: biome, seed: 4242, margins: (m, m, m, m))
         biome.terrain(ctx)
         #expect(checksum(merged(ctx)) == expected.terrain)
         for spot in ctx.lampSpots {

@@ -10,16 +10,22 @@ import SFSafeSymbols
 import SwiftUI
 import SwiftUIEx
 
-/// iPhone portrait layout (`docs/design/ui-and-input.md#Layout`): the
-/// square board on top, the D-pad and Wait / Undo / Reset below, a minimal
-/// HUD (level name and move counter). Swipes on the board also move, and a
-/// hardware keyboard or game controller works too.
+/// iPhone portrait layout (`docs/design/ui-and-input.md#Layout`): the voxel
+/// world fills the screen edge to edge, and the HUD (level name and move
+/// counter) and the controls (D-pad with Wait, Undo, Restart) float over it
+/// on frosted panels. The world fades into its sky under them, and the
+/// camera keeps the board between them. Swipes anywhere move; a hardware
+/// keyboard or game controller works too.
 public struct LevelPlayView: HostedView {
     let viewModel: LevelPlayViewModel
 
     @State private var hardware = HardwareInputMonitor()
     /// Debug: long-press the level name to turn glow and vignette off.
     @State private var showsPost = ProcessInfo.processInfo.environment["THESEUS_POST"] != "0"
+    /// Bottom of the HUD and top of the controls, in the screen's coordinates.
+    @State private var headerBottom: CGFloat = 0
+    @State private var controlsTop: CGFloat = 0
+    @State private var screenHeight: CGFloat = 0
 
     public init(viewModel: LevelPlayViewModel) {
         self.viewModel = viewModel
@@ -33,16 +39,25 @@ public struct LevelPlayView: HostedView {
                     .foregroundStyle(GameStyle.text)
                     .padding()
             } else {
-                VStack(spacing: 14) {
+                board
+                    .ignoresSafeArea()
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).height } action: { screenHeight = $0 }
+                VStack(spacing: 0) {
                     header
-                    board
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { headerBottom = $0 }
                     Spacer(minLength: 0)
+                    note
+                        .padding(.bottom, 10)
                     controls
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { controlsTop = $0 }
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.vertical, 8)
+                outcomeCard
+                    .animation(.easeOut(duration: 0.25), value: viewModel.hud.value.outcome)
             }
         }
+        .environment(\.colorScheme, .dark)
         .onAppear {
             hardware.start { action in
                 viewModel.actionTask.fire(action)
@@ -79,16 +94,19 @@ public struct LevelPlayView: HostedView {
                 }
             }
         }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 10)
+        .background(GameStyle.tint, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     // MARK: Board
 
     private var board: some View {
-        BoardSceneView(cue: viewModel.cue.value, speed: viewModel.playbackSpeed.value, showsPost: showsPost, boardSource: viewModel.boardSource) { token in
+        let insets = BoardInsets(top: headerBottom + 10, bottom: max(0, screenHeight - controlsTop) + 10)
+        return BoardSceneView(cue: viewModel.cue.value, speed: viewModel.playbackSpeed.value, showsPost: showsPost, boardSource: viewModel.boardSource, insets: insets) { token in
             viewModel.cueFinishedTask.fire(token)
         }
-        .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 16)
@@ -98,21 +116,18 @@ public struct LevelPlayView: HostedView {
                     }
                 },
         )
-        .overlay(alignment: .bottom) {
-            if let note = viewModel.hud.value.note {
-                Text(note)
-                    .font(.system(.footnote, design: .rounded))
-                    .foregroundStyle(GameStyle.text)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(.black.opacity(0.45), in: Capsule())
-                    .padding(10)
-            }
+    }
+
+    @ViewBuilder private var note: some View {
+        if let note = viewModel.hud.value.note {
+            Text(note)
+                .font(.system(.footnote, design: .rounded))
+                .foregroundStyle(GameStyle.text)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(GameStyle.tint, in: Capsule())
+                .background(.ultraThinMaterial, in: Capsule())
         }
-        .overlay {
-            outcomeCard
-        }
-        .animation(.easeOut(duration: 0.25), value: viewModel.hud.value.outcome)
     }
 
     @ViewBuilder private var outcomeCard: some View {
@@ -163,10 +178,11 @@ public struct LevelPlayView: HostedView {
 
 enum GameStyle {
     static let background = Color(red: 0.13, green: 0.16, blue: 0.12)
-    static let panel = Color(red: 0.2, green: 0.24, blue: 0.18)
     static let text = Color(red: 0.96, green: 0.94, blue: 0.88)
     static let secondaryText = Color(red: 0.72, green: 0.72, blue: 0.64)
     static let accent = Color(red: 0.95, green: 0.76, blue: 0.31)
+    /// A dark tint over the panels' frosted glass, so they read over any biome.
+    static let tint = Color.black.opacity(0.32)
 }
 
 /// The on-screen D-pad: four directions around a Wait button.
@@ -202,7 +218,8 @@ struct DirectionPad: View {
                 .font(.system(size: action == .wait ? 20 : 24, weight: .bold))
                 .frame(width: size, height: size)
                 .foregroundStyle(GameStyle.text)
-                .background(GameStyle.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(GameStyle.tint, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(PressScaleStyle())
         .accessibilityLabel(label)
@@ -231,8 +248,12 @@ struct GameButton: View {
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .padding(.horizontal, 12)
                 .foregroundStyle(prominent ? Color.black.opacity(0.85) : GameStyle.text)
-                .background(prominent ? GameStyle.accent : GameStyle.panel, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .opacity(isEnabled ? 1 : 0.4)
+                .background {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(prominent ? AnyShapeStyle(GameStyle.accent) : AnyShapeStyle(GameStyle.tint))
+                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .opacity(isEnabled ? 1 : 0.55)
         }
         .buttonStyle(PressScaleStyle())
     }

@@ -96,7 +96,9 @@ struct VoxelBoardBuilderTests {
     let board = VoxelBoardBuilder().build(level, biome: StoneLabyrinth())
 
     @Test func buildsTheBoardAndItsPieces() {
-        #expect(board.volume.sizeX == 4 * 16 + 52)
+        let margins = VoxelFraming.margins(width: 4, height: 4)
+        #expect(board.volume.sizeX == 4 * 16 + margins.west + margins.east)
+        #expect(board.volume.sizeZ == 4 * 16 + margins.north + margins.south)
         #expect(board.volume.solidCount > 10000)
         #expect(board.pieces.contains { $0.role == .spikes(Tile(x: 2, y: 1)) })
         #expect(board.pieces.contains { $0.role == .plate(Tile(x: 3, y: 1)) })
@@ -149,6 +151,26 @@ struct VoxelBoardBuilderTests {
         changed.minotaurStart = Tile(x: 3, y: 1)
         #expect(!VoxelBoardFile.isCurrent(decoded, for: changed))
         #expect(data.count < board.volume.cells.count)
+    }
+}
+
+struct VoxelFramingTests {
+    @Test func marginsFillATallPortraitScreen() {
+        let m = VoxelFraming.margins(width: 8, height: 8)
+        // More ground north and south than beside the board, more south than north.
+        #expect(m.north > m.west && m.south > m.north)
+        // The whole screen's worth of ground is there on the tallest phone.
+        let view = VoxelFraming.viewWidth(width: 8, height: 8, aspect: VoxelFraming.tallestAspect)
+        let depth = view * VoxelFraming.tallestAspect / sin(VoxelFraming.pitchDegrees * .pi / 180)
+        #expect(Double(8 * 16 + m.north + m.south) >= depth * 16)
+        #expect(Double(8 * 16 + m.west + m.east) >= view * 16)
+    }
+
+    @Test func tallBoardsGetWiderSides() {
+        let tall = VoxelFraming.margins(width: 4, height: 16)
+        let square = VoxelFraming.margins(width: 4, height: 4)
+        #expect(tall.west > square.west)
+        #expect(VoxelFraming.margins(width: 16, height: 16).west >= VoxelScale.margin)
     }
 }
 

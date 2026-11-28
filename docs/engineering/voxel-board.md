@@ -43,7 +43,7 @@ Level (JSON) ──► BoardPlan ──► build passes + Biome hooks ──► 
    (small volumes that move), **lights**, and **ambient effects**. It's
    deterministic: same level, biome and `generatorVersion`, same board.
 5. **`VoxelBoardFile`** saves it as `Levels/<id>.voxels` (a JSON header plus
-   run-length voxels, LZFSE-compressed; ~400 KB for an 8×8 level). A board
+   run-length voxels, LZFSE-compressed; ~900 KB for an 8×8 level with the full-screen margins). A board
    is **current** when its level fingerprint (gameplay content only) and
    generator version match; `loadOrBuild` uses a current file, else rebuilds
    in the saved biome. **`make voxels`** writes or refreshes every level's
@@ -99,6 +99,28 @@ Changes from the study:
 - **Actors** are voxel models re-posed on the CPU each frame through the
   SDL `Deform` (squash, flare, lean, roll), so the SDL motion is unchanged.
   Theseus is 8³ (0.5 tile), the Minotaur 12³ (0.75 tile).
+
+## Full-screen framing (2026-11-27)
+
+The world fills the iPhone screen edge to edge; the HUD and controls float
+over it on frosted panels (`LevelPlayView`).
+
+- **Margins come from the board size** (`VoxelFraming.margins`): the
+  board fits the width with a tile beside it (wider margins for tall
+  boards), and the ground runs north and south far enough to fill the
+  tallest portrait screen (height/width 2.25) at the 66° pitch, with the
+  board a little above the middle. The saved board doesn't depend on the
+  device; shorter screens crop. level-0001 (8×8) is about 900 KB.
+- **The camera** (`BoardSceneController.frameCamera`) fits the width, or
+  the board's height into the band between the HUD and the controls, and
+  centers the board in that band. `BoardSceneView` takes the overlays'
+  heights (`BoardInsets`) from the screen's layout.
+- **The world fades into the biome's sky** under the HUD and the lower
+  part of the controls (the post-process; the radial vignette became a
+  soft side vignette), so no hard frame edge shows.
+- Swipes work anywhere on the screen.
+
+Later: a sparse scatter of props on the far ground, gentle parallax.
 
 ## Motion (making levels feel alive)
 

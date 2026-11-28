@@ -3,9 +3,9 @@
 //  Copyright © 2026 Theseus.
 //
 //  The voxel look's post-process: bloom on bright glowing voxels (the
-//  study's UnrealBloomPass: strength 0.75, threshold 1.0) and the biome's
-//  vignette (a radial gradient, transparent to 58%, the vignette color at
-//  the frame's edge).
+//  study's UnrealBloomPass: strength 0.75, threshold 1.0), the world fading
+//  into the biome's sky at the top and bottom of the screen (the HUD and
+//  controls float there), and a soft vignette at the sides.
 //
 
 #include <metal_stdlib>
@@ -17,6 +17,9 @@ struct PostParameters {
     float strength;     // bloom strength
     float3 vignette;    // vignette color (linear)
     float vignetteAlpha;
+    float3 sky;         // the background the world fades into (linear)
+    float fadeTop;      // fade band at the top, share of the height
+    float fadeBottom;   // fade band at the bottom
 };
 
 static float3 load(texture2d<half, access::read> t, int2 p) {
@@ -99,11 +102,15 @@ kernel void voxelComposite(texture2d<half, access::read> source [[texture(0)]],
     float3 bloom = sampleBilinear(bloomNear, uv) * 0.6 + sampleBilinear(bloomFar, uv) * 0.9;
     c += bloom * params.strength;
 
-    // CSS `radial-gradient(ellipse at 50% 48%, transparent 58%, color 100%)`
-    // with the farthest-corner ellipse.
-    float2 d = (uv - float2(0.5, 0.48)) / float2(0.5, 0.52);
-    float r = length(d) / sqrt(2.0);
-    float a = saturate((r - 0.58) / 0.42) * params.vignetteAlpha;
-    c = mix(c, params.vignette, a);
+    // A soft side vignette (the study's radial gradient, measured across
+    // the width so a tall screen isn't darkened top to bottom).
+    float side = abs(uv.x - 0.5) * 2.0;
+    float a = saturate((side - 0.62) / 0.38);
+    c = mix(c, params.vignette, a * a * params.vignetteAlpha * 0.7);
+
+    // The world fades into the sky toward the top and bottom edges.
+    float top = params.fadeTop > 0.0 ? 1.0 - smoothstep(0.0, params.fadeTop, uv.y) : 0.0;
+    float bottom = params.fadeBottom > 0.0 ? 1.0 - smoothstep(0.0, params.fadeBottom, 1.0 - uv.y) : 0.0;
+    c = mix(c, params.sky, max(top, bottom));
     target.write(half4(half3(c), 1.0h), gid);
 }

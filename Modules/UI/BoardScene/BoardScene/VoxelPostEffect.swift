@@ -18,13 +18,21 @@ public struct VoxelPostStyle: Equatable, Sendable {
     /// Linear RGB.
     public var vignette = SIMD3<Float>(0, 0, 0)
     public var vignetteAlpha: Float = 0.9
+    /// Linear RGB the world fades into at the top and bottom.
+    public var sky = SIMD3<Float>(0, 0, 0)
+    /// Fade bands as shares of the view's height (0 = no fade).
+    public var fadeTop: Float = 0
+    public var fadeBottom: Float = 0
 
     public init() {}
 
-    public init(atmosphere: Atmosphere) {
+    public init(atmosphere: Atmosphere, fadeTop: Float = 0, fadeBottom: Float = 0) {
         self.glow = atmosphere.glow
         self.vignette = VoxelColor.linear(atmosphere.vignette)
         self.vignetteAlpha = atmosphere.vignetteAlpha
+        self.sky = VoxelColor.linear(atmosphere.background)
+        self.fadeTop = fadeTop
+        self.fadeBottom = fadeBottom
     }
 }
 
@@ -53,6 +61,9 @@ private struct PostParameters {
     var strength: Float
     var vignette: SIMD3<Float>
     var vignetteAlpha: Float
+    var sky: SIMD3<Float>
+    var fadeTop: Float
+    var fadeBottom: Float
 }
 
 /// Bloom and vignette as a RealityKit post-process effect: a prefilter to
@@ -131,6 +142,9 @@ public struct VoxelPostEffect: PostProcessEffect {
             strength: isHDR ? style.glow : style.glow * (2.6 - style.threshold) / 2.6 / (1 - ldrThreshold),
             vignette: style.vignette,
             vignetteAlpha: style.vignetteAlpha,
+            sky: style.sky,
+            fadeTop: style.fadeTop,
+            fadeBottom: style.fadeBottom,
         )
         func dispatch(_ pipeline: any MTLComputePipelineState, over texture: any MTLTexture) {
             encoder.setComputePipelineState(pipeline)

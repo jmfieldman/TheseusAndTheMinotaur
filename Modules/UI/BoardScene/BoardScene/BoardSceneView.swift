@@ -22,6 +22,19 @@ public struct BoardCue: Equatable, Sendable {
     }
 }
 
+/// What covers the board view: heights in points of the HUD over its top
+/// and the controls over its bottom. The camera keeps the board clear of
+/// them, and the world fades into the sky under them.
+public struct BoardInsets: Equatable, Sendable {
+    public var top: CGFloat
+    public var bottom: CGFloat
+
+    public init(top: CGFloat = 0, bottom: CGFloat = 0) {
+        self.top = top
+        self.bottom = bottom
+    }
+}
+
 /// The orthographic RealityKit board as a SwiftUI view. It renders through
 /// its own camera (`content.camera = .virtual`), so it works the same on
 /// iOS and tvOS.
@@ -30,6 +43,7 @@ public struct BoardSceneView: View {
     let speed: Double
     let showsPost: Bool
     let boardSource: (@Sendable (Level) -> VoxelBoard)?
+    let insets: BoardInsets
     let onFinished: (Int) -> Void
 
     @State private var controller = BoardSceneController()
@@ -37,20 +51,42 @@ public struct BoardSceneView: View {
     @State private var subscription: EventSubscription?
     @State private var postControl = VoxelPostControl()
     @State private var atmosphere: Atmosphere?
+    @State private var size = CGSize(width: 1, height: 1)
 
     /// - Parameters:
     ///   - showsPost: glow and vignette (off shows the raw render).
     ///   - boardSource: where level boards come from (default: built on the spot).
-    public init(cue: BoardCue?, speed: Double, showsPost: Bool = true, boardSource: (@Sendable (Level) -> VoxelBoard)? = nil, onFinished: @escaping (Int) -> Void) {
+    ///   - insets: the HUD and controls laid over the view.
+    public init(cue: BoardCue?, speed: Double, showsPost: Bool = true, boardSource: (@Sendable (Level) -> VoxelBoard)? = nil, insets: BoardInsets = BoardInsets(), onFinished: @escaping (Int) -> Void) {
         self.cue = cue
         self.speed = speed
         self.showsPost = showsPost
         self.boardSource = boardSource
+        self.insets = insets
         self.onFinished = onFinished
     }
 
+    private var topShare: Float {
+        Float(insets.top / max(size.height, 1))
+    }
+
+    private var bottomShare: Float {
+        Float(insets.bottom / max(size.height, 1))
+    }
+
     private func applyPost() {
-        postControl.style = showsPost ? atmosphere.map(VoxelPostStyle.init(atmosphere:)) ?? VoxelPostStyle() : nil
+        guard showsPost, let atmosphere else {
+            postControl.style = showsPost ? VoxelPostStyle() : nil
+            return
+        }
+
+        // Fade under most of the HUD and a little over half of the controls.
+        postControl.style = VoxelPostStyle(atmosphere: atmosphere, fadeTop: topShare * 0.85, fadeBottom: bottomShare * 0.6)
+    }
+
+    private func applyViewport() {
+        controller.setViewport(aspect: Float(size.width / max(size.height, 1)), top: topShare, bottom: bottomShare)
+        applyPost()
     }
 
     public var body: some View {
@@ -70,8 +106,12 @@ public struct BoardSceneView: View {
         .background(Color(uiColor: UIColor(display: atmosphere?.background ?? 0x0D0D10)))
         .onGeometryChange(for: CGSize.self) { proxy in
             proxy.size
-        } action: { size in
-            controller.setAspect(Float(size.width / max(size.height, 1)))
+        } action: { newSize in
+            size = newSize
+            applyViewport()
+        }
+        .onChange(of: insets) {
+            applyViewport()
         }
         .onChange(of: cue?.token, initial: true) {
             controller.onFinished = onFinished

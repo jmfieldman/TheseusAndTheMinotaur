@@ -42,6 +42,7 @@ date and reasoning.
 | 2026-11-27 | **Blocked tiles become biome scenery**; neighbors merge and edge tiles open the boundary into the biome. Prefer pits cut into the floor over mounds | [[voxel-art-study]] |
 | 2026-11-27 | Spike trap = **X of five spikes**; groove as wide as its box; hairline flush grout; no bumps at wall joints | [[voxel-art-study#Scale rules]] |
 | 2026-11-27 | **Props: many, unique per biome where possible**, loosening the generic-kit rule | [[voxel-art-study]], [[biomes#Generic prop kit]] |
+| 2026-11-27 | **The world fills the screen**: the voxel scene runs edge to edge, the HUD and controls float over it, and it fades into the biome's sky at the top and bottom. Board files carry margins sized for the tallest portrait phone | [[voxel-board#Full-screen framing (2026-11-27)]] |
 | 2026-11-27 | This repo is the **main hub**; `docs/` is the research wiki | see `CLAUDE.md` |
 | (all versions) | Minotaur rule: horizontal first, greedy, 2 steps, never harmed | [[minotaur-ai]] |
 | (all versions) | Win is deferred until after the Minotaur's reply | [[core-rules]] |
