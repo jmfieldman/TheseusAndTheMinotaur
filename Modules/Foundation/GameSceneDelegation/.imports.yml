@@ -1,4 +1,6 @@
 - AppEnvironment
+- CampaignManager
+- CampaignManagerImpl
 - Foundation
 - Inject
 - LevelLibraryManager
@@ -8,4 +10,8 @@
 - Logging
 - SaveStoreManager
 - SaveStoreManagerImpl
+- SettingsManager
+- SettingsManagerImpl
+- TitleUI
+- TitleUIImpl
 - UIKit

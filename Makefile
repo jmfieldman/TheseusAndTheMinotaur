@@ -93,11 +93,13 @@ test:
 # Engine performance benchmarks, built optimized (Release).
 # Save each level's voxel scenery (Levels/<id>.voxels) after editing levels.
 voxels:
-	@cd Modules && TEST_RUNNER_THESEUS_VOXEL_EXPORT="$(CURDIR)/Levels" xcodebuild test -quiet \
-		-scheme Modules-Package \
-		-destination '$(TEST_DESTINATION)' \
-		-only-testing:VoxelBoardTests/VoxelBoardExport \
-		CODE_SIGNING_ALLOWED=NO
+	@for dir in "$(CURDIR)/Levels" "$(CURDIR)/Campaigns"; do \
+		(cd Modules && TEST_RUNNER_THESEUS_VOXEL_EXPORT="$$dir" xcodebuild test -quiet \
+			-scheme Modules-Package \
+			-destination '$(TEST_DESTINATION)' \
+			-only-testing:VoxelBoardTests/VoxelBoardExport \
+			CODE_SIGNING_ALLOWED=NO) || exit 1; \
+	done
 
 bench:
 	@cd Modules && xcodebuild test -quiet \

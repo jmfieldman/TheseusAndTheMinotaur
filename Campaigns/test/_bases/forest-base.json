@@ -1,0 +1,38 @@
+{
+  "edges" : {
+    "height" : 6,
+    "locks" : [
+
+    ],
+    "walls" : [
+
+    ],
+    "width" : 7
+  },
+  "entrance" : {
+    "side" : "west",
+    "tile" : {
+      "x" : 0,
+      "y" : 2
+    }
+  },
+  "exit" : {
+    "side" : "east",
+    "tile" : {
+      "x" : 6,
+      "y" : 3
+    }
+  },
+  "features" : [
+
+  ],
+  "formatVersion" : 1,
+  "id" : "forest-base",
+  "isMinotaurStartPinned" : false,
+  "minotaurStart" : {
+    "x" : 6,
+    "y" : 0
+  },
+  "name" : "",
+  "notes" : ""
+}

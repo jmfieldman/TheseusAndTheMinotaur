@@ -1,4 +1,7 @@
 - BoardScene
+- Campaign
+- CampaignManager
+- DesignSystem
 - Foundation
 - GameInput
 - GameRules
@@ -9,6 +12,8 @@
 - Logging
 - Observation
 - SFSafeSymbols
+- SaveSlots
+- SettingsManager
 - SwiftAsyncEx
 - SwiftUI
 - SwiftUIEx

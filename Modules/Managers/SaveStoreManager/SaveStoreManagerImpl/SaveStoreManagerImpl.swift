@@ -75,9 +75,10 @@ public final class SaveStoreManagerImpl: SaveStoreManager {
         var slot = slot
         slot.lastPlayed = now()
         let key = SaveSlotKey.key(campaign: campaign, slot: number)
-        // Re-read both copies: the other device may have saved since.
+        // Re-read both copies: the other device may have saved since. The new
+        // save comes first so it wins a tie (two saves in the same instant).
         cache[key] = nil
-        let merged = reconciled(key).map { SaveSlot.merged($0, slot) } ?? slot
+        let merged = reconciled(key).map { SaveSlot.merged(slot, $0) } ?? slot
         store(merged, key: key)
         return merged
     }

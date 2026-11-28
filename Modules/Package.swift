@@ -14,6 +14,8 @@ let package = Package(
         .library(name: "BoardDisplay", targets: ["BoardDisplay"]),
         .library(name: "BoardScene", targets: ["BoardScene"]),
         .library(name: "Campaign", targets: ["Campaign"]),
+        .library(name: "CampaignManagerImpl", targets: ["CampaignManagerImpl"]),
+        .library(name: "CampaignManager", targets: ["CampaignManager"]),
         .library(name: "DesignSystem", targets: ["DesignSystem"]),
         .library(name: "EditorSceneDelegation", targets: ["EditorSceneDelegation"]),
         .library(name: "GameInput", targets: ["GameInput"]),
@@ -39,6 +41,10 @@ let package = Package(
         .library(name: "SaveSlots", targets: ["SaveSlots"]),
         .library(name: "SaveStoreManagerImpl", targets: ["SaveStoreManagerImpl"]),
         .library(name: "SaveStoreManager", targets: ["SaveStoreManager"]),
+        .library(name: "SettingsManagerImpl", targets: ["SettingsManagerImpl"]),
+        .library(name: "SettingsManager", targets: ["SettingsManager"]),
+        .library(name: "TitleUIImpl", targets: ["TitleUIImpl"]),
+        .library(name: "TitleUI", targets: ["TitleUI"]),
         .library(name: "VoxelBoard", targets: ["VoxelBoard"]),
     ],
     dependencies: [
@@ -119,6 +125,49 @@ let package = Package(
             swiftSettings: [.treatAllWarnings(as: .error)],
         ),
         .target(
+            name: "CampaignManagerImpl",
+            dependencies: [
+                "AppEnvironment",
+                "Campaign",
+                "CampaignManager",
+                "Logging",
+                "SaveSlots",
+                "SaveStoreManager",
+                .product(name: "Inject", package: "Inject"),
+                .product(name: "SwiftAsyncEx", package: "SwiftAsyncEx"),
+            ],
+            path: "Managers/CampaignManager/CampaignManagerImpl",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "CampaignManager",
+            dependencies: [
+                "Campaign",
+                "SaveSlots",
+                .product(name: "SwiftAsyncEx", package: "SwiftAsyncEx"),
+            ],
+            path: "Managers/CampaignManager/CampaignManager",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .testTarget(
+            name: "CampaignManagerTests",
+            dependencies: [
+                "Campaign",
+                "CampaignManager",
+                "CampaignManagerImpl",
+                "SaveSlots",
+                "SaveStoreManagerImpl",
+            ],
+            path: "Managers/CampaignManager/CampaignManagerTests",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
             name: "DesignSystem",
             dependencies: [
                 .product(name: "SFSafeSymbols", package: "SFSafeSymbols"),
@@ -191,6 +240,8 @@ let package = Package(
             name: "GameSceneDelegation",
             dependencies: [
                 "AppEnvironment",
+                "CampaignManager",
+                "CampaignManagerImpl",
                 "LevelLibraryManager",
                 "LevelLibraryManagerImpl",
                 "LevelPlayUI",
@@ -198,6 +249,10 @@ let package = Package(
                 "Logging",
                 "SaveStoreManager",
                 "SaveStoreManagerImpl",
+                "SettingsManager",
+                "SettingsManagerImpl",
+                "TitleUI",
+                "TitleUIImpl",
                 .product(name: "Inject", package: "Inject"),
             ],
             path: "Foundation/GameSceneDelegation",
@@ -442,12 +497,17 @@ let package = Package(
             name: "LevelPlayUIImpl",
             dependencies: [
                 "BoardScene",
+                "Campaign",
+                "CampaignManager",
+                "DesignSystem",
                 "GameInput",
                 "GameRules",
                 "LevelLibraryManager",
                 "LevelModel",
                 "LevelPlayUI",
                 "Logging",
+                "SaveSlots",
+                "SettingsManager",
                 "VoxelBoard",
                 .product(name: "Inject", package: "Inject"),
                 .product(name: "SFSafeSymbols", package: "SFSafeSymbols"),
@@ -595,6 +655,81 @@ let package = Package(
                 "SaveStoreManagerImpl",
             ],
             path: "Managers/SaveStoreManager/SaveStoreManagerTests",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "SettingsManagerImpl",
+            dependencies: [
+                "SettingsManager",
+                .product(name: "SwiftAsyncEx", package: "SwiftAsyncEx"),
+            ],
+            path: "Managers/SettingsManager/SettingsManagerImpl",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "SettingsManager",
+            dependencies: [
+                .product(name: "SwiftAsyncEx", package: "SwiftAsyncEx"),
+            ],
+            path: "Managers/SettingsManager/SettingsManager",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .testTarget(
+            name: "SettingsManagerTests",
+            dependencies: [
+                "SettingsManager",
+                "SettingsManagerImpl",
+            ],
+            path: "Managers/SettingsManager/SettingsManagerTests",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "TitleUIImpl",
+            dependencies: [
+                "CampaignManager",
+                "DesignSystem",
+                "LevelPlayUI",
+                "Logging",
+                "SaveSlots",
+                "SettingsManager",
+                "TitleUI",
+                .product(name: "Inject", package: "Inject"),
+                .product(name: "SFSafeSymbols", package: "SFSafeSymbols"),
+                .product(name: "SwiftAsyncEx", package: "SwiftAsyncEx"),
+                .product(name: "SwiftUIEx", package: "SwiftUIEx"),
+            ],
+            path: "UI/TitleUI/TitleUIImpl",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "TitleUI",
+            dependencies: [
+                .product(name: "Inject", package: "Inject"),
+            ],
+            path: "UI/TitleUI/TitleUI",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .testTarget(
+            name: "TitleUITests",
+            dependencies: [
+                "CampaignManagerImpl",
+                "SaveStoreManagerImpl",
+                "SettingsManagerImpl",
+                "TitleUIImpl",
+            ],
+            path: "UI/TitleUI/TitleUITests",
             exclude: [
             ],
             swiftSettings: [.treatAllWarnings(as: .error)],

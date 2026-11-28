@@ -148,14 +148,19 @@ public enum VoxelBoardFile {
 
     /// The level's saved board if it is current, else a freshly built one
     /// (stale or missing files are not rewritten here; the editor saves).
-    public static func loadOrBuild(_ level: Level, folder: URL?, builder: VoxelBoardBuilder = VoxelBoardBuilder()) -> VoxelBoard {
-        var biome = BiomeCatalog.fallback
+    ///
+    /// `biome` is the biome the level should be in (a campaign's biome
+    /// style); a saved board in another biome counts as stale. Without one,
+    /// a stale board is rebuilt in the biome it was saved with.
+    public static func loadOrBuild(_ level: Level, folder: URL?, biome wanted: (any Biome)? = nil, builder: VoxelBoardBuilder = VoxelBoardBuilder()) -> VoxelBoard {
+        var biome = wanted ?? BiomeCatalog.fallback
         if let folder, let data = try? Data(contentsOf: url(for: level.id, in: folder)), let board = try? decode(data) {
-            if isCurrent(board, for: level) {
+            if isCurrent(board, for: level), wanted == nil || board.biomeID == wanted?.id {
                 return board
             }
-            // Stale: rebuild in the biome it was saved with.
-            biome = BiomeCatalog.biome(id: board.biomeID) ?? biome
+            if wanted == nil {
+                biome = BiomeCatalog.biome(id: board.biomeID) ?? biome
+            }
         }
         return builder.build(level, biome: biome)
     }

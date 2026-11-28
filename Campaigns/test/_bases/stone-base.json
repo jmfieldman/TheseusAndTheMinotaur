@@ -1,0 +1,38 @@
+{
+  "edges" : {
+    "height" : 6,
+    "locks" : [
+
+    ],
+    "walls" : [
+
+    ],
+    "width" : 6
+  },
+  "entrance" : {
+    "side" : "north",
+    "tile" : {
+      "x" : 0,
+      "y" : 5
+    }
+  },
+  "exit" : {
+    "side" : "east",
+    "tile" : {
+      "x" : 5,
+      "y" : 0
+    }
+  },
+  "features" : [
+
+  ],
+  "formatVersion" : 1,
+  "id" : "stone-base",
+  "isMinotaurStartPinned" : false,
+  "minotaurStart" : {
+    "x" : 5,
+    "y" : 5
+  },
+  "name" : "",
+  "notes" : ""
+}

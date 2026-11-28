@@ -250,15 +250,35 @@ still opens in Debug.
 
 | `SaveStoreManager` (Manager) | slots on disk and in iCloud key-value storage: every read and write merges both copies and writes back where they differ; deletion is a marker (`SaveSlot.deleted(at:)`) so a stale device can't bring a slot back; the other device's changes arrive by notification. Per device: last slot per campaign, last session end. The game's `Game.entitlements` names the key-value store `$(TeamIdentifierPrefix)org.fieldman.theseus` |
 
+| `SettingsManager` (Manager) | music and effects volume, handedness, in `UserDefaults` |
+| `CampaignManager` (Manager) | the current campaign (Release: `main`; Debug: the picker's choice, else `main`, else the first), the active slot, its `CampaignProgress`, slot-card summaries, `open(slot:)` (new game or continue), location and solve recording, level folders, the 48-hour resume rule. Refreshes when the save store changes |
+| `TitleUI` (UI) | the title menu: Continue, New Game (slot picker with delete confirmation), Settings (volumes, D-pad side), iCloud-off warning, Debug campaign menu |
+| `LevelPlayUI` (UI, changed) | plays campaign levels in their biome's style, resumes the saved turn (shown at rest), saves the location after every turn, records wins, "Next level" after a win, a back button, D-pad side from settings. Without a `CampaignManager` (tests) it plays from the level library as before |
+
+The game's root is a navigation controller (bar hidden) on the title
+screen; a level is pushed on it. Until the maps exist, a map location
+plays the first open, unsolved level of its biome, and Back returns to
+the title.
+
+### Test content
+
+`Campaigns/test/` (2026-11-28): Shipwreck Shore (3 levels, linear,
+needs all for its white wreath), Stone Labyrinth (4, needs 1 wreath),
+Dark Forest (3, needs 2). Levels were made with `theseus-level`
+(`THESEUS_LEVELS=$PWD/Campaigns/test bin/theseus-level generate …`); the
+bases sit in `_bases/`, which no `biome.json` lists. `make voxels` saves
+boards for `Campaigns/` too, in each biome's `style`. A test checks every
+bundled campaign validates.
+
 Still to build:
 
 | Module | Kind | What |
 |---|---|---|
-| `TitleUI` | UI | title menu, slot picker, settings, debug campaign picker |
 | `OverworldUI` | UI | the Crete and biome maps, composing level boards with map glue |
 
-`LevelPlayUI` stays the level screen; it gains resume-from-history,
-handedness, the tvOS action menu, and reports results to the slot.
+Also: the tvOS action menu and gamepad buttons, the level editor working
+on campaign folders (it reads `Levels/` today), and hand-made map layouts
+for the test campaign once the map renderer defines `map`.
 
 ## Open follow-ups
 

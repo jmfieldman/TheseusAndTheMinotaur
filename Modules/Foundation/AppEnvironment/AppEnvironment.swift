@@ -11,9 +11,12 @@ import Foundation
 public struct AppEnvironment: Sendable {
     /// Where level JSON files are read and written.
     public let levelsDirectory: URL
+    /// The game's campaign folders (`Campaigns/<slug>/`), if any.
+    public let campaignsDirectory: URL?
 
-    public init(levelsDirectory: URL) {
+    public init(levelsDirectory: URL, campaignsDirectory: URL? = nil) {
         self.levelsDirectory = levelsDirectory
+        self.campaignsDirectory = campaignsDirectory
     }
 
     /// The Info.plist key the editor uses to point at the repo's `Levels/`

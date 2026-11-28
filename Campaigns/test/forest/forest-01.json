@@ -1,0 +1,151 @@
+{
+  "edges" : {
+    "height" : 6,
+    "locks" : [
+
+    ],
+    "walls" : [
+      {
+        "side" : "north",
+        "x" : 0,
+        "y" : 0
+      },
+      {
+        "side" : "north",
+        "x" : 1,
+        "y" : 0
+      },
+      {
+        "side" : "east",
+        "x" : 2,
+        "y" : 0
+      },
+      {
+        "side" : "east",
+        "x" : 3,
+        "y" : 0
+      },
+      {
+        "side" : "east",
+        "x" : 4,
+        "y" : 0
+      },
+      {
+        "side" : "east",
+        "x" : 4,
+        "y" : 1
+      },
+      {
+        "side" : "east",
+        "x" : 5,
+        "y" : 1
+      },
+      {
+        "side" : "north",
+        "x" : 0,
+        "y" : 2
+      },
+      {
+        "side" : "east",
+        "x" : 3,
+        "y" : 2
+      },
+      {
+        "side" : "east",
+        "x" : 5,
+        "y" : 2
+      },
+      {
+        "side" : "east",
+        "x" : 2,
+        "y" : 3
+      },
+      {
+        "side" : "north",
+        "x" : 4,
+        "y" : 3
+      },
+      {
+        "side" : "north",
+        "x" : 5,
+        "y" : 3
+      },
+      {
+        "side" : "east",
+        "x" : 5,
+        "y" : 3
+      },
+      {
+        "side" : "north",
+        "x" : 2,
+        "y" : 4
+      },
+      {
+        "side" : "east",
+        "x" : 2,
+        "y" : 4
+      },
+      {
+        "side" : "north",
+        "x" : 5,
+        "y" : 4
+      },
+      {
+        "side" : "east",
+        "x" : 5,
+        "y" : 5
+      }
+    ],
+    "width" : 7
+  },
+  "entrance" : {
+    "side" : "west",
+    "tile" : {
+      "x" : 0,
+      "y" : 2
+    }
+  },
+  "exit" : {
+    "side" : "east",
+    "tile" : {
+      "x" : 6,
+      "y" : 3
+    }
+  },
+  "features" : [
+
+  ],
+  "formatVersion" : 1,
+  "generation" : {
+    "fitness" : 237,
+    "generations" : 150,
+    "seed" : 35
+  },
+  "id" : "forest-01",
+  "isMinotaurStartPinned" : false,
+  "minotaurStart" : {
+    "x" : 6,
+    "y" : 0
+  },
+  "name" : "",
+  "notes" : "Generated from forest-base by theseus-level (seed 35).",
+  "solverSummary" : {
+    "decisionTurns" : 25,
+    "doomedStates" : 68,
+    "gazeTurns" : 0,
+    "interest" : 237,
+    "minotaurActiveTurns" : 23,
+    "minotaurBlockedSteps" : 45,
+    "minotaurPlateSteps" : 0,
+    "minotaurSpikeBlocks" : 0,
+    "moveCount" : 42,
+    "reachableStates" : 140,
+    "trapOptions" : 31,
+    "turnsToExit" : 41,
+    "unusedMechanisms" : 0,
+    "unusedMedusas" : 0,
+    "unusedPlates" : 0,
+    "unusedSpikes" : 0,
+    "waits" : 0
+  }
+}

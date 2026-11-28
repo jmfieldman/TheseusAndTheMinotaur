@@ -4,6 +4,8 @@
 //
 
 import AppEnvironment
+import CampaignManager
+import CampaignManagerImpl
 import Foundation
 import Inject
 import LevelLibraryManager
@@ -13,6 +15,10 @@ import LevelPlayUIImpl
 import Logging
 import SaveStoreManager
 import SaveStoreManagerImpl
+import SettingsManager
+import SettingsManagerImpl
+import TitleUI
+import TitleUIImpl
 import UIKit
 
 /// The game's real bootstrap, shared by every game platform. `SceneDelegate`
@@ -45,23 +51,54 @@ public final class GameSceneDelegator {
         Self.registerInjections()
         Log(.game, .info, "Levels folder: \(environment.levelsDirectory.path)")
 
+        let navigation = UINavigationController(rootViewController: TitleScreenBuilder().build())
+        navigation.setNavigationBarHidden(true, animated: false)
+        resumeIfRecent(in: navigation)
+
         window = UIWindow(windowScene: windowScene)
-        window?.rootViewController = LevelPlayScreenBuilder().build()
+        window?.rootViewController = navigation
         window?.makeKeyAndVisible()
+    }
+
+    /// iOS: back within 48 hours of the last session, skip the title and go
+    /// straight back to where the player was. tvOS always starts at the menu
+    /// (`docs/design/game-structure.md#Launching`).
+    private func resumeIfRecent(in navigation: UINavigationController) {
+        #if os(iOS)
+        let campaigns: CampaignManager = Inject()
+        guard campaigns.shouldResumeOnLaunch, let slot = campaigns.lastSlot else {
+            return
+        }
+
+        let location = campaigns.open(slot: slot)
+        if let level = campaigns.level(for: location) {
+            navigation.pushViewController(LevelPlayScreenBuilder(levelID: level).build(), animated: false)
+        }
+        #endif
+    }
+
+    /// The app went to the background: remember when, for resuming.
+    public func sceneDidEnterBackground(_: UIScene) {
+        let campaigns = try? InjectionManager.resolve(CampaignManager.self)
+        campaigns?.endSession()
     }
 
     /// The game's managers and screens.
     static func registerInjections() {
         InjectionManager.unsafeRegister(LevelLibraryManager.self) { LevelLibraryManagerImpl() }
         InjectionManager.unsafeRegister(SaveStoreManager.self) { SaveStoreManagerImpl() }
+        InjectionManager.unsafeRegister(SettingsManager.self) { SettingsManagerImpl() }
+        InjectionManager.unsafeRegister(CampaignManager.self) { CampaignManagerImpl() }
+        BuilderManager.unsafeRegister(TitleScreenBuilder.self) { TitleScreenImpl(builder: $0 as! TitleScreenBuilder) }
         BuilderManager.unsafeRegister(LevelPlayScreenBuilder.self) { LevelPlayScreenImpl(builder: $0 as! LevelPlayScreenBuilder) }
     }
 
     /// Levels ship read-only inside the app bundle (the repo's `Levels/`
     /// folder, copied at build time).
     static func environment(bundle: Bundle = .main) -> AppEnvironment {
+        let campaigns = bundle.url(forResource: "Campaigns", withExtension: nil)
         if let url = bundle.url(forResource: "Levels", withExtension: nil) {
-            return AppEnvironment(levelsDirectory: url)
+            return AppEnvironment(levelsDirectory: url, campaignsDirectory: campaigns)
         }
         return AppEnvironment.live(bundle: bundle)
     }

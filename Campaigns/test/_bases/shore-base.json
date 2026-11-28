@@ -1,0 +1,38 @@
+{
+  "edges" : {
+    "height" : 5,
+    "locks" : [
+
+    ],
+    "walls" : [
+
+    ],
+    "width" : 5
+  },
+  "entrance" : {
+    "side" : "west",
+    "tile" : {
+      "x" : 0,
+      "y" : 0
+    }
+  },
+  "exit" : {
+    "side" : "east",
+    "tile" : {
+      "x" : 4,
+      "y" : 4
+    }
+  },
+  "features" : [
+
+  ],
+  "formatVersion" : 1,
+  "id" : "shore-base",
+  "isMinotaurStartPinned" : false,
+  "minotaurStart" : {
+    "x" : 4,
+    "y" : 0
+  },
+  "name" : "",
+  "notes" : ""
+}

@@ -1,0 +1,12 @@
+{
+  "name": "Stone Labyrinth",
+  "style": "stone",
+  "window": 2,
+  "wreath": 0.5,
+  "levels": [
+    { "id": "stone-04", "position": { "x": 0, "y": 0 } },
+    { "id": "stone-01", "position": { "x": 8, "y": 1 } },
+    { "id": "stone-02", "position": { "x": 0, "y": 8 } },
+    { "id": "stone-03", "position": { "x": 8, "y": 9 } }
+  ]
+}

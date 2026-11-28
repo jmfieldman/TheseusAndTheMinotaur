@@ -88,12 +88,15 @@ Modules/
 ├── Managers/                         injects: _ (protocol + Impl + TestHelpers + Tests)
 │   ├── LevelLibraryManager/          the Levels/ folder
 │   ├── SaveStoreManager/             save slots on disk and in iCloud key-value storage (game; `{}` archetype)
+│   ├── SettingsManager/              per-device settings: volumes, D-pad side (game)
+│   ├── CampaignManager/              the current campaign, active slot and progress (game)
 │   └── LevelGenerationManager/       runs the generator off-main, publishes progress
 ├── UI/
 │   ├── BoardDisplay/                 the editor's 2D board renderer (Canvas + animated actors)
 │   ├── LevelEditorUI/                buildersAuto: LevelWorkspaceScreen
 │   ├── BoardScene/                   game: voxel board rendering (CustomMaterial, bloom), voxel actors with SDL deform, choreography, ambient animators (+ tests)
 │   ├── GameInput/                    game: semantic actions, input buffer, swipe/keyboard/gamepad (+ tests)
+│   ├── TitleUI/                      game: TitleScreen, the title menu and slot picker (API, Impl, Tests; registered by hand)
 │   └── LevelPlayUI/                  game: LevelPlayScreen (API, Impl, Tests; registered by hand)
 └── Injection/Injection/Injection.swift   generated
 ```

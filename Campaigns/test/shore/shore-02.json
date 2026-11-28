@@ -1,0 +1,146 @@
+{
+  "edges" : {
+    "height" : 5,
+    "locks" : [
+
+    ],
+    "walls" : [
+      {
+        "side" : "north",
+        "x" : 0,
+        "y" : 0
+      },
+      {
+        "side" : "east",
+        "x" : 3,
+        "y" : 0
+      },
+      {
+        "side" : "north",
+        "x" : 4,
+        "y" : 0
+      },
+      {
+        "side" : "east",
+        "x" : 0,
+        "y" : 1
+      },
+      {
+        "side" : "north",
+        "x" : 1,
+        "y" : 1
+      },
+      {
+        "side" : "east",
+        "x" : 1,
+        "y" : 1
+      },
+      {
+        "side" : "north",
+        "x" : 2,
+        "y" : 1
+      },
+      {
+        "side" : "east",
+        "x" : 3,
+        "y" : 1
+      },
+      {
+        "side" : "north",
+        "x" : 4,
+        "y" : 1
+      },
+      {
+        "side" : "north",
+        "x" : 0,
+        "y" : 2
+      },
+      {
+        "side" : "north",
+        "x" : 1,
+        "y" : 2
+      },
+      {
+        "side" : "north",
+        "x" : 2,
+        "y" : 2
+      },
+      {
+        "side" : "north",
+        "x" : 4,
+        "y" : 2
+      },
+      {
+        "side" : "north",
+        "x" : 1,
+        "y" : 3
+      },
+      {
+        "side" : "north",
+        "x" : 2,
+        "y" : 3
+      },
+      {
+        "side" : "north",
+        "x" : 3,
+        "y" : 3
+      },
+      {
+        "side" : "east",
+        "x" : 3,
+        "y" : 3
+      }
+    ],
+    "width" : 5
+  },
+  "entrance" : {
+    "side" : "west",
+    "tile" : {
+      "x" : 0,
+      "y" : 0
+    }
+  },
+  "exit" : {
+    "side" : "east",
+    "tile" : {
+      "x" : 4,
+      "y" : 4
+    }
+  },
+  "features" : [
+
+  ],
+  "formatVersion" : 1,
+  "generation" : {
+    "fitness" : 147,
+    "generations" : 150,
+    "seed" : 15
+  },
+  "id" : "shore-02",
+  "isMinotaurStartPinned" : false,
+  "minotaurStart" : {
+    "x" : 4,
+    "y" : 3
+  },
+  "name" : "",
+  "notes" : "Generated from shore-base by theseus-level (seed 15).",
+  "solverSummary" : {
+    "decisionTurns" : 16,
+    "doomedStates" : 7,
+    "gazeTurns" : 0,
+    "interest" : 147,
+    "minotaurActiveTurns" : 21,
+    "minotaurBlockedSteps" : 51,
+    "minotaurPlateSteps" : 0,
+    "minotaurSpikeBlocks" : 0,
+    "moveCount" : 41,
+    "reachableStates" : 68,
+    "trapOptions" : 2,
+    "turnsToExit" : 40,
+    "unusedMechanisms" : 0,
+    "unusedMedusas" : 0,
+    "unusedPlates" : 0,
+    "unusedSpikes" : 0,
+    "waits" : 0
+  }
+}

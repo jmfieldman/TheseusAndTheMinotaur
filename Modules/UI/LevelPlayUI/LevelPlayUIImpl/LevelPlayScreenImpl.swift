@@ -4,6 +4,8 @@
 //
 
 import BoardScene
+import Campaign
+import CampaignManager
 import Foundation
 import GameInput
 import GameRules
@@ -12,6 +14,8 @@ import LevelLibraryManager
 import LevelModel
 import LevelPlayUI
 import Logging
+import SaveSlots
+import SettingsManager
 import SwiftAsyncEx
 import SwiftUIEx
 import UIKit
@@ -20,7 +24,7 @@ import VoxelBoard
 @MainActor
 public final class LevelPlayScreenImpl: HostingScreen<LevelPlayScreenModel, LevelPlayView>, LevelPlayScreen {
     public convenience init(builder: LevelPlayScreenBuilder) {
-        self.init(controllerModel: LevelPlayScreenModel(levelID: builder.levelID))
+        self.init(controllerModel: LevelPlayScreenModel(levelID: builder.levelID, canGoBack: true))
     }
 
     override public var supportedInterfaceOrientations: UIInterfaceOrientationMask {
@@ -36,6 +40,10 @@ public final class LevelPlayScreenModel: HostingScreenModel {
     public weak var viewController: UIViewController?
 
     private let library: LevelLibraryManager = Inject()
+    /// Campaign play: progress and resume (absent in tests and previews,
+    /// which play straight from the library).
+    private let campaigns = try? InjectionManager.resolve(CampaignManager.self)
+    private let settings = try? InjectionManager.resolve(SettingsManager.self)
 
     // MARK: State
 
@@ -48,24 +56,36 @@ public final class LevelPlayScreenModel: HostingScreenModel {
     private var buffer = InputBuffer()
     private var token = 0
 
-    /// Each level's directory (its voxel board sits next to it), plus the
-    /// library root under `""`. The game's library is read-only, so a
-    /// snapshot is enough.
-    private var levelFolders: [String: URL] {
-        var folders = [String: URL](uniqueKeysWithValues: library.levels.value.map { ($0.id, library.directory(ofFolder: $0.folder)) })
-        folders[""] = library.directory
-        return folders
+    /// Where each level's voxel board is, and the biome it should be in: the
+    /// campaign's levels (in their biome's style), the library's, and the
+    /// library root under `""`. Both are read-only, so a snapshot is enough.
+    private var boardPlaces: [String: BoardPlace] {
+        var places = [String: BoardPlace](uniqueKeysWithValues: library.levels.value.map { ($0.id, BoardPlace(folder: library.directory(ofFolder: $0.folder), style: nil)) })
+        places[""] = BoardPlace(folder: library.directory, style: nil)
+        if let campaigns, let campaign = campaigns.campaign.value {
+            for biome in campaign.biomes {
+                for level in biome.levels {
+                    places[level.id] = BoardPlace(folder: campaigns.folder(ofLevel: level.id), style: biome.style)
+                }
+            }
+        }
+        return places
+    }
+
+    struct BoardPlace: Sendable {
+        var folder: URL?
+        var style: String?
     }
 
     /// The level's saved voxel board. Debug: `THESEUS_BIOME=<id>` previews
     /// the level in another biome, built on the spot.
-    nonisolated static func board(for level: Level, folder: URL?) -> VoxelBoard {
+    nonisolated static func board(for level: Level, folder: URL?, style: String? = nil) -> VoxelBoard {
         #if DEBUG
         if let id = ProcessInfo.processInfo.environment["THESEUS_BIOME"], let biome = BiomeCatalog.biome(id: id) {
             return VoxelBoardBuilder().build(level, biome: biome)
         }
         #endif
-        return VoxelBoardFile.loadOrBuild(level, folder: folder)
+        return VoxelBoardFile.loadOrBuild(level, folder: folder, biome: style.flatMap(BiomeCatalog.biome(id:)))
     }
 
     /// How much a buffered press speeds up the rest of the animation
@@ -77,12 +97,28 @@ public final class LevelPlayScreenModel: HostingScreenModel {
         playbackSpeed: Property(mirroring: playbackSpeed),
         hud: Property(mirroring: hud),
         loadError: Property(mirroring: loadError),
-        boardSource: { [folders = levelFolders] level in Self.board(for: level, folder: folders[level.id] ?? folders[""]) },
+        boardSource: { [places = boardPlaces] level in
+            let place = places[level.id] ?? places[""]
+            return Self.board(for: level, folder: place?.folder, style: place?.style)
+        },
+        handedness: settings?.handedness ?? .constant(.left),
+        canGoBack: canGoBack,
         actionTask: .weak(self) { `self`, action in self.submit(action) },
+        nextTask: .weak(self) { `self`, _ in self.playNext() },
+        backTask: .weak(self) { `self`, _ in self.goBack() },
         cueFinishedTask: .weak(self) { `self`, token in self.cueFinished(token) },
     )
 
-    public init(levelID: String?) {
+    /// Whether the screen offers a way back (the game pushes it).
+    private let canGoBack: Bool
+
+    public init(levelID: String?, canGoBack: Bool = false) {
+        self.canGoBack = canGoBack
+        if let levelID, let level = campaigns?.campaign.value?.level(levelID)?.level {
+            start(level, resuming: campaigns?.location)
+            return
+        }
+
         guard let id = levelID ?? library.levels.value.first?.id else {
             loadError.value = "No levels found."
             Log(.game, .error, "No levels in \(library.directory.path)")
@@ -97,7 +133,12 @@ public final class LevelPlayScreenModel: HostingScreenModel {
         }
     }
 
-    private func start(_ level: Level) {
+    /// The campaign biome a level belongs to, if it's a campaign level.
+    private var campaignBiome: CampaignBiome? {
+        stage.flatMap { campaigns?.campaign.value?.biome(containing: $0.level.id) }
+    }
+
+    private func start(_ level: Level, resuming location: SlotLocation? = nil) {
         guard level.isValid else {
             loadError.value = "\(level.id) isn't playable: \(level.issues.map(\.description).joined(separator: "; "))"
             return
@@ -105,11 +146,59 @@ public final class LevelPlayScreenModel: HostingScreenModel {
 
         let stage = BoardStage(level: level)
         self.stage = stage
-        session = GameSession(level: stage.compiled)
         buffer.clear()
-        play(Choreographer.intro(in: stage))
+        if let location, location.level == level.id, !location.history.isEmpty {
+            // Resume at the saved turn, shown at rest.
+            let session = SessionHistory.replay(stage.compiled, history: location.history, cursor: location.cursor)
+            self.session = session
+            let facing = Choreographer.minotaurFacing(after: session.records[..<session.cursor], in: stage)
+            play(Choreographer.still(session.state, facing: facing, in: stage))
+        } else {
+            session = GameSession(level: stage.compiled)
+            play(Choreographer.intro(in: stage))
+        }
+        saveProgress()
         refreshHUD(revealOutcome: true)
         Log(.game, .info, "Playing \(level.id)")
+    }
+
+    // MARK: Campaign
+
+    /// Saves where the player is (the exact turn) and records a win.
+    private func saveProgress() {
+        guard let campaigns, let stage, let session, let biome = campaignBiome else {
+            return
+        }
+
+        campaigns.updateLocation(SessionHistory.location(session, biome: biome.id, level: stage.level.id))
+        if session.status == .escaped {
+            campaigns.recordSolve(level: stage.level.id, moves: session.moveCount)
+        }
+    }
+
+    private var nextLevelID: String? {
+        guard let stage, campaignBiome != nil else {
+            return nil
+        }
+
+        return campaigns?.progress.value?.nextLevel(after: stage.level.id)
+    }
+
+    private func playNext() {
+        guard let id = nextLevelID, let level = campaigns?.campaign.value?.level(id)?.level else {
+            goBack()
+            return
+        }
+
+        start(level)
+    }
+
+    private func goBack() {
+        if let navigation = viewController?.navigationController, navigation.viewControllers.count > 1 {
+            navigation.popViewController(animated: true)
+        } else {
+            viewController?.dismiss(animated: true)
+        }
     }
 
     // MARK: Input
@@ -175,6 +264,7 @@ public final class LevelPlayScreenModel: HostingScreenModel {
             play(Choreographer.intro(in: stage))
         }
         self.session = session
+        saveProgress()
         refreshHUD(revealOutcome: false, note: note)
     }
 
@@ -230,6 +320,7 @@ public final class LevelPlayScreenModel: HostingScreenModel {
             outcome: outcome,
             canUndo: session.canUndo,
             note: note,
+            nextLevel: session.status == .escaped ? nextLevelID : nil,
         )
     }
 }

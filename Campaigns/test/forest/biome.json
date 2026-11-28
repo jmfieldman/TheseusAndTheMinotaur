@@ -1,0 +1,9 @@
+{
+  "name": "Dark Forest",
+  "style": "forest",
+  "levels": [
+    { "id": "forest-01", "position": { "x": 0, "y": 0 } },
+    { "id": "forest-02", "position": { "x": 9, "y": 2 } },
+    { "id": "forest-03", "position": { "x": 18, "y": 0 } }
+  ]
+}

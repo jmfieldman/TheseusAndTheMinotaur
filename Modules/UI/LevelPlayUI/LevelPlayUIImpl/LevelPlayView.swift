@@ -4,8 +4,10 @@
 //
 
 import BoardScene
+import DesignSystem
 import GameInput
 import LevelModel
+import SettingsManager
 import SFSafeSymbols
 import SwiftUI
 import SwiftUIEx
@@ -73,6 +75,18 @@ public struct LevelPlayView: HostedView {
     private var header: some View {
         let hud = viewModel.hud.value
         return HStack(alignment: .firstTextBaseline) {
+            if viewModel.canGoBack {
+                Button {
+                    viewModel.backTask.fire()
+                } label: {
+                    Image(systemSymbol: .chevronLeft)
+                        .font(.system(.headline, weight: .semibold))
+                        .foregroundStyle(GameStyle.text)
+                        .frame(minWidth: 28, minHeight: 28)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Back")
+            }
             Text(hud.levelName)
                 .font(.system(.title3, design: .serif, weight: .semibold))
                 .foregroundStyle(GameStyle.text)
@@ -149,7 +163,15 @@ public struct LevelPlayView: HostedView {
                 detail: optimal.map { "\(moves) moves · best \($0)" } ?? "\(moves) moves",
                 stars: isOptimal ? 2 : 1,
             ) {
-                GameButton("Play again", symbol: .arrowCounterclockwise, prominent: true) { viewModel.actionTask.fire(.reset) }
+                if viewModel.hud.value.nextLevel != nil {
+                    GameButton("Next level", symbol: .arrowRight, prominent: true) { viewModel.nextTask.fire() }
+                    GameButton("Play again", symbol: .arrowCounterclockwise) { viewModel.actionTask.fire(.reset) }
+                } else {
+                    GameButton("Play again", symbol: .arrowCounterclockwise, prominent: true) { viewModel.actionTask.fire(.reset) }
+                    if viewModel.canGoBack {
+                        GameButton("Back", symbol: .chevronLeft) { viewModel.backTask.fire() }
+                    }
+                }
             }
             .transition(.opacity.combined(with: .scale(scale: 0.95)))
         }
@@ -159,31 +181,35 @@ public struct LevelPlayView: HostedView {
 
     private var controls: some View {
         HStack(alignment: .center, spacing: 24) {
-            DirectionPad { action in
-                viewModel.actionTask.fire(action)
+            if viewModel.handedness.value == .left {
+                directionPad
+                actionButtons
+            } else {
+                actionButtons
+                directionPad
             }
-            VStack(spacing: 12) {
-                GameButton("Undo", symbol: .arrowUturnBackward) { viewModel.actionTask.fire(.undo) }
-                    .disabled(!viewModel.hud.value.canUndo)
-                GameButton("Restart", symbol: .arrowCounterclockwise) { viewModel.actionTask.fire(.reset) }
-                    .disabled(!viewModel.hud.value.canUndo && viewModel.hud.value.outcome == .playing)
-            }
-            .frame(maxWidth: 150)
         }
         .padding(.bottom, 8)
+    }
+
+    private var directionPad: some View {
+        DirectionPad { action in
+            viewModel.actionTask.fire(action)
+        }
+    }
+
+    private var actionButtons: some View {
+        VStack(spacing: 12) {
+            GameButton("Undo", symbol: .arrowUturnBackward) { viewModel.actionTask.fire(.undo) }
+                .disabled(!viewModel.hud.value.canUndo)
+            GameButton("Restart", symbol: .arrowCounterclockwise) { viewModel.actionTask.fire(.reset) }
+                .disabled(!viewModel.hud.value.canUndo && viewModel.hud.value.outcome == .playing)
+        }
+        .frame(maxWidth: 150)
     }
 }
 
 // MARK: - Pieces
-
-enum GameStyle {
-    static let background = Color(red: 0.13, green: 0.16, blue: 0.12)
-    static let text = Color(red: 0.96, green: 0.94, blue: 0.88)
-    static let secondaryText = Color(red: 0.72, green: 0.72, blue: 0.64)
-    static let accent = Color(red: 0.95, green: 0.76, blue: 0.31)
-    /// A dark tint over the panels' frosted glass, so they read over any biome.
-    static let tint = Color.black.opacity(0.32)
-}
 
 /// The on-screen D-pad: four directions around a Wait button.
 struct DirectionPad: View {
@@ -226,39 +252,6 @@ struct DirectionPad: View {
     }
 }
 
-struct GameButton: View {
-    let title: String
-    let symbol: SFSymbol
-    let prominent: Bool
-    let action: () -> Void
-
-    @Environment(\.isEnabled) private var isEnabled
-
-    init(_ title: String, symbol: SFSymbol, prominent: Bool = false, action: @escaping () -> Void) {
-        self.title = title
-        self.symbol = symbol
-        self.prominent = prominent
-        self.action = action
-    }
-
-    var body: some View {
-        Button(action: action) {
-            Label(title, systemSymbol: symbol)
-                .font(.system(.body, design: .rounded, weight: .semibold))
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .padding(.horizontal, 12)
-                .foregroundStyle(prominent ? Color.black.opacity(0.85) : GameStyle.text)
-                .background {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(prominent ? AnyShapeStyle(GameStyle.accent) : AnyShapeStyle(GameStyle.tint))
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                }
-                .opacity(isEnabled ? 1 : 0.55)
-        }
-        .buttonStyle(PressScaleStyle())
-    }
-}
-
 struct OutcomeCard<Buttons: View>: View {
     let title: String
     let detail: String
@@ -292,13 +285,5 @@ struct OutcomeCard<Buttons: View>: View {
         .frame(maxWidth: 300)
         .background(.ultraThinMaterial.opacity(0.9), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .environment(\.colorScheme, .dark)
-    }
-}
-
-struct PressScaleStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.93 : 1)
-            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }
 }

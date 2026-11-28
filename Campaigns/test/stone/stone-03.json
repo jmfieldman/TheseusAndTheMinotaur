@@ -1,0 +1,166 @@
+{
+  "edges" : {
+    "height" : 6,
+    "locks" : [
+
+    ],
+    "walls" : [
+      {
+        "side" : "east",
+        "x" : 0,
+        "y" : 0
+      },
+      {
+        "side" : "north",
+        "x" : 1,
+        "y" : 0
+      },
+      {
+        "side" : "north",
+        "x" : 2,
+        "y" : 0
+      },
+      {
+        "side" : "east",
+        "x" : 4,
+        "y" : 0
+      },
+      {
+        "side" : "east",
+        "x" : 1,
+        "y" : 1
+      },
+      {
+        "side" : "east",
+        "x" : 2,
+        "y" : 1
+      },
+      {
+        "side" : "north",
+        "x" : 4,
+        "y" : 1
+      },
+      {
+        "side" : "north",
+        "x" : 1,
+        "y" : 2
+      },
+      {
+        "side" : "north",
+        "x" : 2,
+        "y" : 2
+      },
+      {
+        "side" : "east",
+        "x" : 4,
+        "y" : 2
+      },
+      {
+        "side" : "east",
+        "x" : 0,
+        "y" : 3
+      },
+      {
+        "side" : "north",
+        "x" : 1,
+        "y" : 3
+      },
+      {
+        "side" : "east",
+        "x" : 1,
+        "y" : 3
+      },
+      {
+        "side" : "north",
+        "x" : 2,
+        "y" : 3
+      },
+      {
+        "side" : "north",
+        "x" : 3,
+        "y" : 3
+      },
+      {
+        "side" : "east",
+        "x" : 4,
+        "y" : 3
+      },
+      {
+        "side" : "north",
+        "x" : 0,
+        "y" : 4
+      },
+      {
+        "side" : "east",
+        "x" : 0,
+        "y" : 4
+      },
+      {
+        "side" : "east",
+        "x" : 4,
+        "y" : 4
+      },
+      {
+        "side" : "east",
+        "x" : 3,
+        "y" : 5
+      },
+      {
+        "side" : "east",
+        "x" : 4,
+        "y" : 5
+      }
+    ],
+    "width" : 6
+  },
+  "entrance" : {
+    "side" : "north",
+    "tile" : {
+      "x" : 0,
+      "y" : 5
+    }
+  },
+  "exit" : {
+    "side" : "east",
+    "tile" : {
+      "x" : 5,
+      "y" : 0
+    }
+  },
+  "features" : [
+
+  ],
+  "formatVersion" : 1,
+  "generation" : {
+    "fitness" : 192,
+    "generations" : 150,
+    "seed" : 25
+  },
+  "id" : "stone-03",
+  "isMinotaurStartPinned" : false,
+  "minotaurStart" : {
+    "x" : 5,
+    "y" : 4
+  },
+  "name" : "",
+  "notes" : "Generated from stone-base by theseus-level (seed 25).",
+  "solverSummary" : {
+    "decisionTurns" : 25,
+    "doomedStates" : 30,
+    "gazeTurns" : 0,
+    "interest" : 192,
+    "minotaurActiveTurns" : 20,
+    "minotaurBlockedSteps" : 49,
+    "minotaurPlateSteps" : 0,
+    "minotaurSpikeBlocks" : 0,
+    "moveCount" : 39,
+    "reachableStates" : 98,
+    "trapOptions" : 11,
+    "turnsToExit" : 38,
+    "unusedMechanisms" : 0,
+    "unusedMedusas" : 0,
+    "unusedPlates" : 0,
+    "unusedSpikes" : 0,
+    "waits" : 0
+  }
+}

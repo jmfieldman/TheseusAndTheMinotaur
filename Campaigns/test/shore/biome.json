@@ -1,0 +1,11 @@
+{
+  "name": "Shipwreck Shore",
+  "style": "shore",
+  "window": 0,
+  "wreath": 1,
+  "levels": [
+    { "id": "shore-01", "position": { "x": 0, "y": 0 } },
+    { "id": "shore-02", "position": { "x": 7, "y": 2 } },
+    { "id": "shore-03", "position": { "x": 14, "y": 0 } }
+  ]
+}

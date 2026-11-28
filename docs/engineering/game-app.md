@@ -48,8 +48,10 @@ See [[open-questions]] for the table.
 | `VoxelBoard` | `{}` (+ tests), Engine | pure Swift: level → `VoxelBoard` (plan, build passes, biomes, props), `.voxels` files, the light-baking mesher, voxel actors ([[voxel-board]]) |
 | `BoardScene` | `{}` (+ tests) | `BoardGeometry` (tile → world), `Choreography` / `Choreographer` (pure timelines from `TurnRecord`s), `BoardSceneController` (RealityKit entities, per-frame posing), voxel rendering (`VoxelRender`, `VoxelActorBody`, `VoxelPostEffect`, `AmbientAnimators`), `BoardSceneView` (the `RealityView`) |
 | `LevelPlayUI` | `{}`: API, Impl, Tests | `LevelPlayScreen`: the screen model owns the `GameSession` and the input buffer; the view is the HUD, board and controls |
-| `GameSceneDelegation` | `mainOnly` | the bootstrap: environment, injections, root screen |
-| `Apps/Game` | app target `Theseus` | thin `AppDelegate` / `SceneDelegate`, Info.plist, `Levels/` as a resource folder |
+| `TitleUI` | `{}`: API, Impl, Tests | `TitleScreen`: title menu, slot picker, settings ([[game-structure#Title menu]]) |
+| `SettingsManager`, `CampaignManager`, `SaveStoreManager` | `{}`: API, Impl, Tests | settings; current campaign and active slot; iCloud saves ([[game-structure#Code]]) |
+| `GameSceneDelegation` | `mainOnly` | the bootstrap: environment, injections, the root navigation controller on the title screen, the 48-hour resume, session end on backgrounding |
+| `Apps/Game` | app target `Theseus` | thin `AppDelegate` / `SceneDelegate`, Info.plist, `Levels/` and `Campaigns/` as resource folders, `Game.entitlements` |
 
 Engine use is unchanged and read-only: `CompiledLevel.step` (through
 `GameSession`) decides everything; the choreographer only replays

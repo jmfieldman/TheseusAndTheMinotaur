@@ -8,6 +8,7 @@ import GameInput
 import GameRules
 import LevelModel
 import Observation
+import SettingsManager
 import SwiftAsyncEx
 import VoxelBoard
 
@@ -27,6 +28,8 @@ public struct PlayHUD: Equatable, Sendable {
     public var canUndo: Bool
     /// A transient note ("Blocked", "Nothing happens").
     public var note: String?
+    /// The level a win leads to, if any (campaign play).
+    public var nextLevel: String?
 
     public static let empty = PlayHUD(levelName: "", moveCount: 0, optimalMoves: nil, outcome: .playing, canUndo: false, note: nil)
 }
@@ -44,8 +47,17 @@ public final class LevelPlayViewModel {
     /// Where the board gets a level's voxel scenery (its saved file).
     public let boardSource: (@Sendable (Level) -> VoxelBoard)?
 
+    /// Which side the D-pad sits on.
+    public let handedness: Property<Handedness>
+    /// Whether a back button shows (the screen was pushed).
+    public let canGoBack: Bool
+
     /// Every input source sends its presses here.
     public let actionTask: SerialTask<GameAction, Void>
+    /// After a win: play the next level.
+    public let nextTask: SerialTask<Void, Void>
+    /// Leave the level.
+    public let backTask: SerialTask<Void, Void>
     /// The board reports a finished cue by token.
     public let cueFinishedTask: SerialTask<Int, Void>
 
@@ -55,7 +67,11 @@ public final class LevelPlayViewModel {
         hud: Property<PlayHUD> = .constant(.empty),
         loadError: Property<String?> = .constant(nil),
         boardSource: (@Sendable (Level) -> VoxelBoard)? = nil,
+        handedness: Property<Handedness> = .constant(.left),
+        canGoBack: Bool = false,
         actionTask: SerialTask<GameAction, Void> = SerialTask { _ in },
+        nextTask: SerialTask<Void, Void> = SerialTask { _ in },
+        backTask: SerialTask<Void, Void> = SerialTask { _ in },
         cueFinishedTask: SerialTask<Int, Void> = SerialTask { _ in },
     ) {
         self.cue = cue
@@ -63,7 +79,11 @@ public final class LevelPlayViewModel {
         self.hud = hud
         self.loadError = loadError
         self.boardSource = boardSource
+        self.handedness = handedness
+        self.canGoBack = canGoBack
         self.actionTask = actionTask
+        self.nextTask = nextTask
+        self.backTask = backTask
         self.cueFinishedTask = cueFinishedTask
     }
 }
