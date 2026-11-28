@@ -1,0 +1,56 @@
+{
+  "atmosphere" : {
+    "background" : 855312,
+    "glow" : 0.75,
+    "groundColor" : 2762274,
+    "hemisphereIntensity" : 1.25,
+    "skyColor" : 12831707,
+    "sunColor" : 16773336,
+    "sunDirection" : [
+      -0.55,
+      1.35,
+      -0.25
+    ],
+    "sunIntensity" : 1.7,
+    "vignette" : 394761,
+    "vignetteAlpha" : 0.9
+  },
+  "biomeID" : "stone",
+  "chunkCount" : 4,
+  "chunkTiles" : 12,
+  "fingerprint" : "23ffae6544687ee6",
+  "generatorVersion" : 3001,
+  "height" : 39,
+  "id" : "stone",
+  "levels" : [
+    {
+      "height" : 6,
+      "id" : "stone-04",
+      "width" : 6,
+      "x" : 1,
+      "y" : 3
+    },
+    {
+      "height" : 6,
+      "id" : "stone-01",
+      "width" : 6,
+      "x" : 7,
+      "y" : 12
+    },
+    {
+      "height" : 6,
+      "id" : "stone-02",
+      "width" : 6,
+      "x" : 1,
+      "y" : 21
+    },
+    {
+      "height" : 6,
+      "id" : "stone-03",
+      "width" : 6,
+      "x" : 7,
+      "y" : 30
+    }
+  ],
+  "width" : 14
+}

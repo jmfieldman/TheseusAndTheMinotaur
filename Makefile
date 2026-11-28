@@ -101,6 +101,13 @@ voxels:
 			CODE_SIGNING_ALLOWED=NO) || exit 1; \
 	done
 
+# Build the campaigns' biome maps that are missing or stale (Campaigns/<slug>/<biome>/map/).
+# Force a rebuild with: bin/theseus-level maps Campaigns/<slug> --force [--preview DIR]
+maps:
+	@for dir in "$(CURDIR)"/Campaigns/*/; do \
+		[ -f "$$dir/campaign.json" ] && bin/theseus-level maps "$$dir" || true; \
+	done
+
 bench:
 	@cd Modules && xcodebuild test -quiet \
 		-scheme Modules-Package \
@@ -109,7 +116,7 @@ bench:
 		-only-testing:LevelGeneratorTests/EngineBenchmarkTests \
 		CODE_SIGNING_ALLOWED=NO
 
-.PHONY: project xcodegen format formatAll modules package imports injection voxels \
+.PHONY: project xcodegen format formatAll modules package imports injection voxels maps \
 		resources test bench pulldeps dynamic bootstrap
 
 xcodeproj_file := "Theseus.xcodeproj"

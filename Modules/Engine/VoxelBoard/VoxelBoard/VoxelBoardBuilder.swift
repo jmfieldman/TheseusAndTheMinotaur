@@ -498,7 +498,9 @@ public struct DoorPass: BoardBuildPass {
         for door in ctx.doors {
             let direction = door.side == .north || door.side == .west ? -1 : 1
             let far = direction < 0 ? 0 : (door.horizontal ? ctx.sizeZ : ctx.sizeX)
-            let frame = DoorFrame(door: door, direction: direction, length: abs(far - door.line))
+            // On a map, corridors stop a short way out (paths carry on).
+            let length = abs(far - door.line)
+            let frame = DoorFrame(door: door, direction: direction, length: ctx.isMap ? min(length, MapBoardBuilder.corridorLength) : length)
             let base = palette.plinthBottom ?? 0
             let span0 = door.span0, span1 = door.span1
             for s in 0 ..< frame.length {

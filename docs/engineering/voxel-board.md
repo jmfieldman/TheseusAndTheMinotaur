@@ -128,6 +128,14 @@ and iPads and landscape Apple TV alike; the camera crops per device
 
 Later: a sparse scatter of props on the far ground, gentle parallax.
 
+## Biome maps (2026-11-28)
+
+`MapBoardBuilder` builds a whole biome map with the same passes: terrain
+over the map (distance measured to the nearest level's plinth, through a
+map mode in `BuildContext`), paths, then each level in place
+(`BuildContext.focus(on:x:z:)`). The result is saved in 12-tile chunks
+(`VoxelMapFile`). Details: [[game-structure#How maps are built (2026-11-28)]].
+
 ## Motion (making levels feel alive)
 
 Two mechanisms, both open-ended:

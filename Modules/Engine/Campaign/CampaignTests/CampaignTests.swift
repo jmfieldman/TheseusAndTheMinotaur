@@ -10,6 +10,7 @@ import LevelModel
 import LevelModelTestHelpers
 import SaveSlots
 import Testing
+import VoxelBoard
 
 /// A 3×2 level: Theseus west, exit east, the Minotaur walled in a corner.
 private func level(_ id: String, optimal: Int? = 3) -> Level {
@@ -185,5 +186,21 @@ struct SessionHistoryTests {
         let restored = SessionHistory.replay(compiled, history: "Ex??", cursor: 9)
         #expect(restored.records.count <= 1)
         #expect(restored.cursor == restored.records.count)
+    }
+}
+
+struct CampaignMapLayoutTests {
+    @Test func readsTheMapBlock() {
+        let base = biome("stone", levels: 2)
+        let levels = base.levels.enumerated().map { CampaignLevel(level: $1.level, position: MapPoint(x: 1, y: Double($0 * 8))) }
+        let mapped = CampaignBiome(id: "stone", name: "Stone", style: "stone", position: base.position, map: ["width": 12, "seed": 4, "paths": [[[1, 2], [3, 4]]]], levels: levels)
+        let layout = mapped.mapLayout
+        #expect(layout.id == "stone")
+        #expect(layout.width == 12)
+        #expect(layout.height == 8 + 2 + 3)
+        #expect(layout.seed == 4)
+        #expect(layout.paths == [[SIMD2(1, 2), SIMD2(3, 4)]])
+        #expect(layout.entries.map(\.y) == [0, 8])
+        #expect(mapped.voxelBiome.id == "stone")
     }
 }

@@ -72,6 +72,8 @@ public struct Campaign: Hashable, Sendable {
     public let start: String
     public let map: JSONValue?
     public let biomes: [CampaignBiome]
+    /// The campaign folder, when it was loaded from one.
+    public let directory: URL?
     /// Problems met while loading (missing or unreadable files); the parts
     /// they affect are left out. See ``validate()`` for the full check.
     public let loadIssues: [CampaignIssue]
@@ -85,8 +87,9 @@ public struct Campaign: Hashable, Sendable {
         public let index: Int
     }
 
-    public init(slug: String, title: String, start: String, map: JSONValue? = nil, biomes: [CampaignBiome], loadIssues: [CampaignIssue] = []) {
+    public init(slug: String, title: String, start: String, map: JSONValue? = nil, biomes: [CampaignBiome], directory: URL? = nil, loadIssues: [CampaignIssue] = []) {
         self.slug = slug
+        self.directory = directory
         self.title = title
         self.start = start
         self.map = map
@@ -120,6 +123,11 @@ public struct Campaign: Hashable, Sendable {
     /// The biome a level belongs to.
     public func biome(containing level: String) -> CampaignBiome? {
         levelIndex[level].map { biomes[$0.biome] }
+    }
+
+    /// A biome's folder on disk (its levels, boards and map).
+    public func folder(of biome: CampaignBiome) -> URL? {
+        directory?.appendingPathComponent(biome.id, isDirectory: true)
     }
 
     /// Where a new game starts: the start biome's first level.
@@ -207,7 +215,7 @@ public extension Campaign {
             ))
         }
 
-        return Campaign(slug: directory.lastPathComponent, title: manifest.title, start: manifest.start, map: manifest.map, biomes: biomes, loadIssues: issues)
+        return Campaign(slug: directory.lastPathComponent, title: manifest.title, start: manifest.start, map: manifest.map, biomes: biomes, directory: directory, loadIssues: issues)
     }
 
     private static func reason(_ error: any Error) -> String {

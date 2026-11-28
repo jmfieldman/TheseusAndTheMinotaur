@@ -1,5 +1,10 @@
+- Campaign
+- CoreGraphics
 - Foundation
 - GameRules
+- ImageIO
 - LevelGenerator
 - LevelModel
 - LevelSolver
+- UniformTypeIdentifiers
+- VoxelBoard

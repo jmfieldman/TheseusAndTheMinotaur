@@ -50,6 +50,10 @@ public enum LevelTool {
       config [--config FILE] [--set key=value]...
                                       print the generator configuration (defaults
                                       plus overrides): the keys generate accepts
+      maps CAMPAIGN [--biome ID]... [--force] [--preview DIR]
+                                      build the campaign's biome maps that are missing
+                                      or stale (--force: all), saved in <biome>/map/;
+                                      --preview writes a top-down PNG of each
       help [edit]
     """
 
@@ -89,7 +93,7 @@ public enum LevelTool {
             currentDirectory: currentDirectory,
         )
         do throws(ToolError) {
-            let output = try dispatch(command, rest, store: store)
+            let output = command == "maps" ? try Maps.run(rest, currentDirectory: currentDirectory) : try dispatch(command, rest, store: store)
             return Outcome(status: 0, output: output, error: "")
         } catch {
             return Outcome(status: error.exitCode, output: "", error: "error: " + error.message)

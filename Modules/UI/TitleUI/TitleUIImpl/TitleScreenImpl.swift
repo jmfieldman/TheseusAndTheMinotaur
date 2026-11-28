@@ -8,6 +8,7 @@ import Foundation
 import Inject
 import LevelPlayUI
 import Logging
+import OverworldUI
 import SaveSlots
 import SettingsManager
 import SwiftAsyncEx
@@ -82,20 +83,21 @@ public final class TitleScreenModel: HostingScreenModel {
     private func open(slot number: Int) {
         slotsPresented.value = false
         let location = campaigns.open(slot: number)
-        guard let level = campaigns.level(for: location) else {
-            Log(.game, .error, "Slot \(number): nowhere to play")
+        let level = location.tier == .level ? campaigns.level(for: location) : nil
+        if let onPlay {
+            if let level = level ?? campaigns.level(for: location) {
+                onPlay(level)
+            }
             return
         }
 
-        play(level)
-    }
-
-    private func play(_ level: String) {
-        if let onPlay {
-            onPlay(level)
-        } else {
-            let screen = LevelPlayScreenBuilder(levelID: level).build()
-            viewController?.navigationController?.pushViewController(screen, animated: true)
+        // The map screens above the title, then the level if the slot was
+        // in one, so Back walks out through them.
+        guard let viewController, let navigation = viewController.navigationController else {
+            Log(.game, .error, "Slot \(number): no navigation")
+            return
         }
+
+        navigation.setViewControllers([viewController] + OverworldNavigation.screens(for: location, level: level), animated: true)
     }
 }

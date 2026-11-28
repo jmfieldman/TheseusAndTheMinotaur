@@ -4,8 +4,30 @@
   "window": 0,
   "wreath": 1,
   "levels": [
-    { "id": "shore-01", "position": { "x": 0, "y": 0 } },
-    { "id": "shore-02", "position": { "x": 7, "y": 2 } },
-    { "id": "shore-03", "position": { "x": 14, "y": 0 } }
-  ]
+    {
+      "id": "shore-01",
+      "position": {
+        "x": 2,
+        "y": 3
+      }
+    },
+    {
+      "id": "shore-02",
+      "position": {
+        "x": 7,
+        "y": 12
+      }
+    },
+    {
+      "id": "shore-03",
+      "position": {
+        "x": 2,
+        "y": 21
+      }
+    }
+  ],
+  "map": {
+    "width": 14,
+    "seed": 1
+  }
 }

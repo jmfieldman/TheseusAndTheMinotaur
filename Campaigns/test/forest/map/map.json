@@ -1,0 +1,49 @@
+{
+  "atmosphere" : {
+    "background" : 726029,
+    "glow" : 0.75,
+    "groundColor" : 2042904,
+    "hemisphereIntensity" : 1.15,
+    "skyColor" : 13823176,
+    "sunColor" : 16774098,
+    "sunDirection" : [
+      -0.5,
+      1.4,
+      -0.3
+    ],
+    "sunIntensity" : 1.45,
+    "vignette" : 330758,
+    "vignetteAlpha" : 0.92
+  },
+  "biomeID" : "forest",
+  "chunkCount" : 3,
+  "chunkTiles" : 12,
+  "fingerprint" : "fa969912d5274227",
+  "generatorVersion" : 3001,
+  "height" : 30,
+  "id" : "forest",
+  "levels" : [
+    {
+      "height" : 6,
+      "id" : "forest-01",
+      "width" : 7,
+      "x" : 1,
+      "y" : 3
+    },
+    {
+      "height" : 6,
+      "id" : "forest-02",
+      "width" : 7,
+      "x" : 6,
+      "y" : 12
+    },
+    {
+      "height" : 6,
+      "id" : "forest-03",
+      "width" : 7,
+      "x" : 1,
+      "y" : 21
+    }
+  ],
+  "width" : 14
+}

@@ -156,6 +156,69 @@ it as the camera zooms in. Motion stays on top of the images:
   shader shift those pixels a little (ripple, shimmer) over the image. If
   that isn't enough, liquids can stay live meshes (they're flat and cheap).
 
+### Maps (decided 2026-11-28)
+
+- **Vertical scrolling, no pinch or zoom.** The Crete map and every biome
+  map are tall maps the player scrolls up and down. Earlier biomes (on
+  Crete) and earlier levels (in a biome) are at the top, later ones below.
+- **The game moves the camera itself** between levels in a biome: after a
+  win it zooms and pans to the next level. After the biome's **last**
+  level it zooms out to the biome map, to show the finished biome, rather
+  than moving on to the next biome.
+- **Crete map ↔ biome map is a fade** out and in (not a zoom).
+- **Generated ground, frozen in a file.** The ground between levels is
+  generated from the biome's terrain and props. Tools regenerate it from
+  the raw data while we iterate (props, parameters); once it looks right,
+  the saved map file is used as is until the next regeneration, so it
+  looks the same on every launch.
+- **Paths are decorative.** The cursor (tvOS, gamepads) jumps between
+  selectable levels; paths only draw the route.
+
+#### How maps are built (2026-11-28)
+
+- **Layout** comes from `biome.json`: each level's `position` (its
+  north-west tile; y grows down the map) and the optional `map` block:
+  `width`, `height` (default: the levels' extent plus 3 tiles), `seed`
+  (change it to reroll the ground) and `paths` (lists of tile points;
+  default: from each level's exit, down through the gap, to the next
+  level's entrance).
+- **Generation** (`MapBoardBuilder`, VoxelBoard): the biome's own
+  `terrain` over the whole map, measuring distance to the *nearest*
+  level's plinth, so the ground around a level looks as it does on the
+  level's own board. Then the paths, then every level built in place by
+  the standard level passes (plinth, floor, walls, doors with short
+  corridors, lamps, the biome's decor around it). Mechanism pieces are
+  stamped at rest; ambient pieces (gears, boats) stay pieces and keep
+  moving.
+- **Saved** as `<biome>/map/`: `map.json` (size, levels, fingerprint) and
+  `chunk-NN.voxels`, 12-tile-tall horizontal chunks, so the game meshes
+  only what's on screen. About 0.6–1.8 MB per test biome.
+- **Regenerate**: `make maps` builds missing or stale maps (a map is
+  stale when its layout, a level's content or the generator changes);
+  `bin/theseus-level maps Campaigns/test --force --preview /tmp/maps`
+  rebuilds them all and writes a top-down PNG of each for quick looks.
+  The game uses a saved map as is; a missing or stale one is built in
+  memory with a logged warning, and a test fails until it's saved.
+
+#### The map screens (first version)
+
+- **Biome map** (`OverworldUI`): the voxel map fills the width and
+  scrolls vertically (a native scroll view drives the camera), under a
+  header with the biome's name and stars. Each level has a marker: its
+  name, a white or gold star, or a lock and dimming; the next level to
+  play is outlined in gold. Tap an open level to play it.
+- **Crete map**: for now a scrolling column of biome cards (name,
+  solved count, white and gold wreaths, "N more wreaths" when locked).
+  The voxel island comes later. Crete ↔ biome map crossfades.
+- **Navigation**: title → Crete → biome map → level, rebuilt from the
+  saved location on Continue and on the iOS 48-hour resume. Each screen
+  saves its location as it appears.
+- **Not yet**: the zoom from the map into a level (it's a push for now),
+  the pan between levels after a win (the level screen loads the next
+  level in place), zooming out after a biome's last level (Back for now),
+  unloading chunks scrolled far away, the tvOS cursor, and captured
+  images for large maps.
+
 ### Validation
 
 A check (in `theseus-level` and the test suite): every listed level exists

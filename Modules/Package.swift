@@ -38,6 +38,8 @@ let package = Package(
         .library(name: "LevelSolver", targets: ["LevelSolver"]),
         .library(name: "LevelTool", targets: ["LevelTool"]),
         .library(name: "Logging", targets: ["Logging"]),
+        .library(name: "OverworldUIImpl", targets: ["OverworldUIImpl"]),
+        .library(name: "OverworldUI", targets: ["OverworldUI"]),
         .library(name: "SaveSlots", targets: ["SaveSlots"]),
         .library(name: "SaveStoreManagerImpl", targets: ["SaveStoreManagerImpl"]),
         .library(name: "SaveStoreManager", targets: ["SaveStoreManager"]),
@@ -104,6 +106,7 @@ let package = Package(
                 "GameRules",
                 "LevelModel",
                 "SaveSlots",
+                "VoxelBoard",
             ],
             path: "Engine/Campaign/Campaign",
             exclude: [
@@ -118,6 +121,7 @@ let package = Package(
                 "LevelModel",
                 "LevelModelTestHelpers",
                 "SaveSlots",
+                "VoxelBoard",
             ],
             path: "Engine/Campaign/CampaignTests",
             exclude: [
@@ -247,6 +251,8 @@ let package = Package(
                 "LevelPlayUI",
                 "LevelPlayUIImpl",
                 "Logging",
+                "OverworldUI",
+                "OverworldUIImpl",
                 "SaveStoreManager",
                 "SaveStoreManagerImpl",
                 "SettingsManager",
@@ -574,10 +580,12 @@ let package = Package(
         .target(
             name: "LevelTool",
             dependencies: [
+                "Campaign",
                 "GameRules",
                 "LevelGenerator",
                 "LevelModel",
                 "LevelSolver",
+                "VoxelBoard",
             ],
             path: "Engine/LevelTool/LevelTool",
             exclude: [
@@ -600,6 +608,53 @@ let package = Package(
             dependencies: [
             ],
             path: "Foundation/Logging",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "OverworldUIImpl",
+            dependencies: [
+                "BoardScene",
+                "Campaign",
+                "CampaignManager",
+                "DesignSystem",
+                "LevelPlayUI",
+                "Logging",
+                "OverworldUI",
+                "SaveSlots",
+                "VoxelBoard",
+                .product(name: "Inject", package: "Inject"),
+                .product(name: "SFSafeSymbols", package: "SFSafeSymbols"),
+                .product(name: "SwiftAsyncEx", package: "SwiftAsyncEx"),
+                .product(name: "SwiftUIEx", package: "SwiftUIEx"),
+            ],
+            path: "UI/OverworldUI/OverworldUIImpl",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "OverworldUI",
+            dependencies: [
+                "LevelPlayUI",
+                "SaveSlots",
+                .product(name: "Inject", package: "Inject"),
+            ],
+            path: "UI/OverworldUI/OverworldUI",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .testTarget(
+            name: "OverworldUITests",
+            dependencies: [
+                "Campaign",
+                "CampaignManagerImpl",
+                "OverworldUIImpl",
+                "SaveStoreManagerImpl",
+            ],
+            path: "UI/OverworldUI/OverworldUITests",
             exclude: [
             ],
             swiftSettings: [.treatAllWarnings(as: .error)],
@@ -698,6 +753,7 @@ let package = Package(
                 "DesignSystem",
                 "LevelPlayUI",
                 "Logging",
+                "OverworldUI",
                 "SaveSlots",
                 "SettingsManager",
                 "TitleUI",

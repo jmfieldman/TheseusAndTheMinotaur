@@ -13,6 +13,8 @@ import LevelLibraryManagerImpl
 import LevelPlayUI
 import LevelPlayUIImpl
 import Logging
+import OverworldUI
+import OverworldUIImpl
 import SaveStoreManager
 import SaveStoreManagerImpl
 import SettingsManager
@@ -71,9 +73,8 @@ public final class GameSceneDelegator {
         }
 
         let location = campaigns.open(slot: slot)
-        if let level = campaigns.level(for: location) {
-            navigation.pushViewController(LevelPlayScreenBuilder(levelID: level).build(), animated: false)
-        }
+        let level = location.tier == .level ? campaigns.level(for: location) : nil
+        navigation.setViewControllers(navigation.viewControllers + OverworldNavigation.screens(for: location, level: level), animated: false)
         #endif
     }
 
@@ -90,6 +91,8 @@ public final class GameSceneDelegator {
         InjectionManager.unsafeRegister(SettingsManager.self) { SettingsManagerImpl() }
         InjectionManager.unsafeRegister(CampaignManager.self) { CampaignManagerImpl() }
         BuilderManager.unsafeRegister(TitleScreenBuilder.self) { TitleScreenImpl(builder: $0 as! TitleScreenBuilder) }
+        BuilderManager.unsafeRegister(CreteMapScreenBuilder.self) { CreteMapScreenImpl(builder: $0 as! CreteMapScreenBuilder) }
+        BuilderManager.unsafeRegister(BiomeMapScreenBuilder.self) { BiomeMapScreenImpl(builder: $0 as! BiomeMapScreenBuilder) }
         BuilderManager.unsafeRegister(LevelPlayScreenBuilder.self) { LevelPlayScreenImpl(builder: $0 as! LevelPlayScreenBuilder) }
     }
 

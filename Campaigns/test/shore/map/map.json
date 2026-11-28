@@ -1,0 +1,49 @@
+{
+  "atmosphere" : {
+    "background" : 1193030,
+    "glow" : 0.75,
+    "groundColor" : 6969920,
+    "hemisphereIntensity" : 1.3,
+    "skyColor" : 14216437,
+    "sunColor" : 16774364,
+    "sunDirection" : [
+      -0.5,
+      1.4,
+      -0.3
+    ],
+    "sunIntensity" : 1.8,
+    "vignette" : 530982,
+    "vignetteAlpha" : 0.85
+  },
+  "biomeID" : "shore",
+  "chunkCount" : 3,
+  "chunkTiles" : 12,
+  "fingerprint" : "60d6ef88cdeba336",
+  "generatorVersion" : 3001,
+  "height" : 29,
+  "id" : "shore",
+  "levels" : [
+    {
+      "height" : 5,
+      "id" : "shore-01",
+      "width" : 5,
+      "x" : 2,
+      "y" : 3
+    },
+    {
+      "height" : 5,
+      "id" : "shore-02",
+      "width" : 5,
+      "x" : 7,
+      "y" : 12
+    },
+    {
+      "height" : 5,
+      "id" : "shore-03",
+      "width" : 5,
+      "x" : 2,
+      "y" : 21
+    }
+  ],
+  "width" : 14
+}

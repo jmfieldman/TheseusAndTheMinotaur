@@ -8,6 +8,8 @@
 - LevelPlayUI
 - LevelPlayUIImpl
 - Logging
+- OverworldUI
+- OverworldUIImpl
 - SaveStoreManager
 - SaveStoreManagerImpl
 - SettingsManager

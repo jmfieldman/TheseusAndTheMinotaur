@@ -64,6 +64,14 @@ bin/theseus-level edit drafts/spikes-1/base-8x8-g-03.json wall 2,3,n off spike 5
 bin/theseus-level play base-8x8-g-03 ennn.wss
 ```
 
+## Biome maps
+
+`theseus-level maps CAMPAIGN [--biome ID]... [--force] [--preview DIR]`
+builds a campaign's biome maps (`<biome>/map/`) that are missing or stale;
+`--force` rebuilds all of them, `--preview` writes a top-down PNG of each.
+`make maps` runs it for every campaign. See
+[[game-structure#How maps are built (2026-11-28)]].
+
 ## Level folders
 
 Decided 2026-11-28: `Levels/` may hold subfolders (by biome or any other

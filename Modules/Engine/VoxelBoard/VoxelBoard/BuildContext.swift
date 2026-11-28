@@ -61,18 +61,19 @@ public final class BuildContext {
     public let biome: any Biome
     public let seed: Int
     public var rnd: VoxelRandom
-    /// Board size in tiles.
-    public let width: Int
-    public let height: Int
+    /// Board size in tiles (on a map: the level in focus).
+    public private(set) var width: Int
+    public private(set) var height: Int
     /// Volume size in voxels.
     public let sizeX: Int
     public let sizeY: Int
     public let sizeZ: Int
     /// The plinth (board plus a 4-voxel rim): x in `px0 ..< px1`, z in `pz0 ..< pz1`.
-    public let px0: Int
-    public let px1: Int
-    public let pz0: Int
-    public let pz1: Int
+    /// On a map, the plinth of the level in focus.
+    public private(set) var px0: Int
+    public private(set) var px1: Int
+    public private(set) var pz0: Int
+    public private(set) var pz1: Int
     public private(set) var doors: [BoardDoor] = []
     /// Plinth corners where lamps stand.
     public private(set) var lampSpots: [(x: Int, z: Int)] = []
@@ -85,8 +86,30 @@ public final class BuildContext {
     var blockDistance: [Float] = []
     var blockAlone: [UInt8] = []
 
-    let marginWest: Int
-    let marginNorth: Int
+    private(set) var marginWest: Int
+    private(set) var marginNorth: Int
+
+    /// A map (``MapBoardBuilder``): every level's plinth, so terrain sees the
+    /// distance to the nearest one. Empty for a single board.
+    private(set) var mapPlinths: [MapPlinth] = []
+    /// Map columns kept free of props (paths).
+    var reserved = Set<Int>()
+
+    struct MapPlinth {
+        var x0, x1, z0, z1: Int
+
+        func contains(_ x: Int, _ z: Int) -> Bool {
+            x >= x0 && x < x1 && z >= z0 && z < z1
+        }
+
+        func distance(_ x: Int, _ z: Int) -> Int {
+            max(x0 - x, x - (x1 - 1), z0 - z, z - (z1 - 1), 0)
+        }
+    }
+
+    var isMap: Bool {
+        !mapPlinths.isEmpty
+    }
 
     public var palette: BiomePalette {
         biome.palette
@@ -113,6 +136,58 @@ public final class BuildContext {
         self.pz0 = margins.north - 4
         self.pz1 = margins.north + plan.height * VoxelScale.tile + 4
 
+        placeDoorsAndLamps()
+    }
+
+    /// A map's context: `sizeX` × `sizeZ` voxels of ground around the
+    /// levels' plinths (`plinths` in tiles: x, z of the north-west tile, and
+    /// the level's size). Call ``focus(on:x:z:)`` before running a level's
+    /// passes.
+    init(map sizeX: Int, _ sizeZ: Int, plinths: [(x: Int, z: Int, width: Int, height: Int)], firstPlan: BoardPlan, biome: any Biome, seed: Int) {
+        self.plan = firstPlan
+        self.biome = biome
+        self.seed = seed
+        self.rnd = VoxelRandom(seed: seed &* 7 &+ 3)
+        self.width = firstPlan.width
+        self.height = firstPlan.height
+        self.sizeX = sizeX
+        self.sizeZ = sizeZ
+        self.sizeY = VoxelScale.volumeHeight
+        self.vol = VoxelVolume(sizeX, sizeY, sizeZ)
+        self.marginWest = 0
+        self.marginNorth = 0
+        self.mapPlinths = plinths.map { p in
+            let t = VoxelScale.tile
+            return MapPlinth(x0: p.x * t - 4, x1: (p.x + p.width) * t + 4, z0: p.z * t - 4, z1: (p.z + p.height) * t + 4)
+        }
+        // No level in focus yet.
+        self.px0 = -1
+        self.px1 = -1
+        self.pz0 = -1
+        self.pz1 = -1
+    }
+
+    /// Map: makes `plan`, with its north-west tile at tile (`x`, `z`) of the
+    /// map, the level the passes build.
+    func focus(on plan: BoardPlan, x: Int, z: Int) {
+        let t = VoxelScale.tile
+        self.plan = plan
+        width = plan.width
+        height = plan.height
+        marginWest = x * t
+        marginNorth = z * t
+        px0 = marginWest - 4
+        px1 = marginWest + plan.width * t + 4
+        pz0 = marginNorth - 4
+        pz1 = marginNorth + plan.height * t + 4
+        blockMask = []
+        blockDistance = []
+        blockAlone = []
+        placeDoorsAndLamps()
+    }
+
+    private func placeDoorsAndLamps() {
+        doors = []
         for spot in plan.doors {
             let horizontal = spot.side == .north || spot.side == .south
             let span0 = horizontal ? tx(spot.index) + 1 : tz(spot.index) + 1
@@ -125,7 +200,7 @@ public final class BuildContext {
                 }
             doors.append(BoardDoor(isExit: spot.isExit, side: spot.side, index: spot.index, span0: span0, span1: span0 + VoxelScale.tile - 2, line: line))
         }
-        self.lampSpots = [(px0 - 9, pz0 - 9), (px1 + 3, pz0 - 9), (px0 - 9, pz1 + 3), (px1 + 3, pz1 + 3)].map { ($0.0 + 3, $0.1 + 3) }
+        lampSpots = [(px0 - 9, pz0 - 9), (px1 + 3, pz0 - 9), (px0 - 9, pz1 + 3), (px1 + 3, pz1 + 3)].map { ($0.0 + 3, $0.1 + 3) }
     }
 
     func applyBlockers(keepWalls: Bool) {
@@ -144,13 +219,35 @@ public final class BuildContext {
         marginNorth + r * VoxelScale.tile
     }
 
+    /// Inside the plinth (on a map: any level's).
     public func inPlinth(_ x: Int, _ z: Int) -> Bool {
+        if isMap {
+            return mapPlinths.contains { $0.contains(x, z) }
+        }
+        return inFocus(x, z)
+    }
+
+    /// Inside the plinth of the board (or the map level) being built.
+    func inFocus(_ x: Int, _ z: Int) -> Bool {
         x >= px0 && x < px1 && z >= pz0 && z < pz1
     }
 
-    /// Voxels outside the plinth (0 inside).
+    /// Voxels outside the plinth (0 inside; on a map, the nearest level's).
     public func distPlinth(_ x: Int, _ z: Int) -> Int {
-        max(px0 - x, x - (px1 - 1), pz0 - z, z - (pz1 - 1), 0)
+        if isMap {
+            return mapPlinths.reduce(Int.max) { min($0, $1.distance(x, z)) }
+        }
+        return max(px0 - x, x - (px1 - 1), pz0 - z, z - (pz1 - 1), 0)
+    }
+
+    /// Whether a margin column is south of its plinth (toward the camera).
+    func isSouth(_ x: Int, _ z: Int) -> Bool {
+        guard isMap else {
+            return z >= pz1
+        }
+
+        let nearest = mapPlinths.min { $0.distance(x, z) < $1.distance(x, z) }
+        return nearest.map { z >= $0.z1 } ?? false
     }
 
     /// Whether (x, z) is in a door's corridor band outside the board.
@@ -180,7 +277,8 @@ public final class BuildContext {
         var points: [(x: Int, z: Int, side: Direction)] = []
         func push(_ x: Int, _ z: Int, _ side: Direction) {
             guard x >= 4, z >= 4, x <= sizeX - 5, z <= sizeZ - 5, !nearDoor(x, z, pad: 6),
-                  !lampSpots.contains(where: { abs($0.x - x) < 11 && abs($0.z - z) < 11 })
+                  !lampSpots.contains(where: { abs($0.x - x) < 11 && abs($0.z - z) < 11 }),
+                  !isMap || (!mapPlinths.contains { $0.distance(x, z) < 6 } && !reserved.contains(z * sizeX + x))
             else {
                 return
             }
@@ -222,7 +320,7 @@ public final class BuildContext {
     public func forMargin(_ body: (Int, Int, Int, Bool) -> Void) {
         for z in 0 ..< sizeZ {
             for x in 0 ..< sizeX where !inPlinth(x, z) {
-                body(x, z, distPlinth(x, z), z >= pz1)
+                body(x, z, distPlinth(x, z), isSouth(x, z))
             }
         }
     }
@@ -245,7 +343,7 @@ public final class BuildContext {
     // MARK: Blocked tiles
 
     private func blockIndex(_ x: Int, _ z: Int) -> Int? {
-        guard !blockMask.isEmpty, inPlinth(x, z) else {
+        guard !blockMask.isEmpty, inFocus(x, z) else {
             return nil
         }
 

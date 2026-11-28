@@ -1,0 +1,17 @@
+- BoardScene
+- Campaign
+- CampaignManager
+- DesignSystem
+- Foundation
+- Inject
+- LevelPlayUI
+- Logging
+- Observation
+- OverworldUI
+- SFSafeSymbols
+- SaveSlots
+- SwiftAsyncEx
+- SwiftUI
+- SwiftUIEx
+- UIKit
+- VoxelBoard
