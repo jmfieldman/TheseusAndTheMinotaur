@@ -80,8 +80,9 @@ public final class BiomeMapScreenImpl: HostingScreen<BiomeMapScreenModel, BiomeM
         level = screen
     }
 
-    /// Crossfades the level in over the map (both live, so no snapshot).
-    func revealLevel(duration: TimeInterval = 0.15) {
+    /// Crossfades the level in over the map (both live, so no snapshot);
+    /// `covered` runs once the level fully covers the map.
+    func revealLevel(duration: TimeInterval = 0.15, covered: @escaping () -> Void = {}) {
         guard let level else {
             return
         }
@@ -91,6 +92,9 @@ public final class BiomeMapScreenImpl: HostingScreen<BiomeMapScreenModel, BiomeM
         } completion: { _ in
             self.setNeedsFocusUpdate()
             self.updateFocusIfNeeded()
+            if self.level === level {
+                covered()
+            }
         }
     }
 
@@ -157,6 +161,8 @@ public final class BiomeMapScreenModel: HostingScreenModel {
     private let source = MutableProperty<MapSource?>(nil)
     private let onPlay: (@MainActor (String) -> Void)?
     private let command = MutableProperty<MapCommand?>(nil)
+    /// A level fully covers the map, which stops drawing meanwhile.
+    private let covered = MutableProperty(false)
     /// The level screens' own camera framings, by level.
     private let framings = MutableProperty<[String: BoardFraming]>([:])
     /// What to do when each camera move ends, by token.
@@ -175,6 +181,7 @@ public final class BiomeMapScreenModel: HostingScreenModel {
         badges: Property(tracking: { [campaigns, biomeID] in Self.badges(campaigns: campaigns, biomeID: biomeID) }),
         command: Property(mirroring: command),
         framings: Property(mirroring: framings),
+        covered: Property(mirroring: covered),
         openTask: .weak(self) { `self`, id in self.open(id) },
         backTask: .weak(self) { `self`, _ in self.back() },
         commandFinishedTask: .weak(self) { `self`, token in self.afterCommand.removeValue(forKey: token)?() },
@@ -238,22 +245,42 @@ public final class BiomeMapScreenModel: HostingScreenModel {
             return
         }
 
-        screen?.revealLevel()
+        screen?.revealLevel { [weak self] in
+            self?.covered.value = true
+        }
+    }
+
+    /// Starts drawing the map again, then runs `then` once it has had a
+    /// few frames to draw (before the level over it fades).
+    private func uncover(then: @escaping @MainActor () -> Void) {
+        guard covered.value else {
+            return then()
+        }
+
+        covered.value = false
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(200))
+            then()
+        }
     }
 
     /// Back from a level: it fades out as the map zooms out under it.
     func leaveLevel(_ id: String) {
         playing = nil
-        screen?.dismissLevel()
-        issue(.zoomOut(id)) {}
         campaigns.updateLocation(SlotLocation(tier: .biome, biome: biomeID))
+        uncover { [weak self] in
+            self?.screen?.dismissLevel()
+            self?.issue(.zoomOut(id)) {}
+        }
     }
 
     /// After a win: fade the level out, pan at play zoom to `next`, and fade
     /// it in once it's loaded.
     func playNext(after level: String, next: String) {
-        screen?.dismissLevel(duration: 0.25)
-        bring(next, with: .travel(from: level, to: next))
+        uncover { [weak self] in
+            self?.screen?.dismissLevel(duration: 0.25)
+            self?.bring(next, with: .travel(from: level, to: next))
+        }
     }
 
     private func issue(_ kind: MapCommand.Kind, then action: @escaping @MainActor () -> Void) {
@@ -354,6 +381,8 @@ public final class BiomeMapViewModel {
     public let command: Property<MapCommand?>
     /// Level screens' camera framings (the map's zooms aim at them).
     public let framings: Property<[String: BoardFraming]>
+    /// A level covers the map.
+    public let covered: Property<Bool>
     public let openTask: SerialTask<String, Void>
     public let backTask: SerialTask<Void, Void>
     public let commandFinishedTask: SerialTask<Int, Void>
@@ -364,6 +393,7 @@ public final class BiomeMapViewModel {
         badges: Property<[MapLevelBadge]> = .constant([]),
         command: Property<MapCommand?> = .constant(nil),
         framings: Property<[String: BoardFraming]> = .constant([:]),
+        covered: Property<Bool> = .constant(false),
         openTask: SerialTask<String, Void> = SerialTask { _ in },
         backTask: SerialTask<Void, Void> = SerialTask { _ in },
         commandFinishedTask: SerialTask<Int, Void> = SerialTask { _ in },
@@ -373,6 +403,7 @@ public final class BiomeMapViewModel {
         self.badges = badges
         self.command = command
         self.framings = framings
+        self.covered = covered
         self.openTask = openTask
         self.backTask = backTask
         self.commandFinishedTask = commandFinishedTask
@@ -399,7 +430,7 @@ public struct BiomeMapView: HostedView {
     public var body: some View {
         ZStack(alignment: .top) {
             if let source = viewModel.source.value {
-                MapSceneView(source: source, topInset: headerHeight, initialRow: viewModel.initialRow, command: viewModel.command.value, levelFramings: viewModel.framings.value, onCommandFinished: { viewModel.commandFinishedTask.fire($0) }) { framing in
+                MapSceneView(source: source, topInset: headerHeight, initialRow: viewModel.initialRow, command: viewModel.command.value, levelFramings: viewModel.framings.value, isCovered: viewModel.covered.value, onCommandFinished: { viewModel.commandFinishedTask.fire($0) }) { framing in
                     markers(framing)
                 }
             } else {

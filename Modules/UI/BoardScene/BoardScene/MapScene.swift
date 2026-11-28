@@ -208,6 +208,7 @@ public final class MapSceneController {
         mapRoot.scale = SIMD3(repeating: scale)
         mapRoot.position = SIMD3(0, -Float(VoxelScale.floorY) * scale, 0)
         root.addChild(mapRoot)
+        mapRoot.isEnabled = !isPaused
         self.source = source
         requested = []
         chunks = [:]
@@ -225,7 +226,21 @@ public final class MapSceneController {
         refresh()
     }
 
-    public func update(deltaTime: Double) {
+    /// Stops drawing the map (a level covers it): its entities are
+    /// disabled, so the GPU only draws the level.
+    public var isPaused = false {
+        didSet {
+            mapRoot.isEnabled = !isPaused
+            backdrop.isEnabled = !isPaused
+        }
+    }
+
+    public func update(deltaTime rawDelta: Double) {
+        guard !isPaused else {
+            return
+        }
+
+        let deltaTime = min(rawDelta, 1.0 / 30)
         time += deltaTime
         for chunk in chunks.values {
             for animator in chunk.ambient {
@@ -454,6 +469,8 @@ public struct MapSceneView<Overlay: View>: View {
     let initialRow: Double
     let command: MapCommand?
     let levelFramings: [String: BoardFraming]
+    /// A level covers the map: stop drawing it.
+    let isCovered: Bool
     let onCommandFinished: (Int) -> Void
     let overlay: (MapFraming) -> Overlay
 
@@ -473,12 +490,13 @@ public struct MapSceneView<Overlay: View>: View {
     ///     travel between levels); `onCommandFinished` gets its token.
     ///   - levelFramings: the level screens' own camera framings; zooms to a
     ///     level aim at its framing when known.
-    public init(source: MapSource, topInset: Double = 0, initialRow: Double = 0, command: MapCommand? = nil, levelFramings: [String: BoardFraming] = [:], onCommandFinished: @escaping (Int) -> Void = { _ in }, @ViewBuilder overlay: @escaping (MapFraming) -> Overlay) {
+    public init(source: MapSource, topInset: Double = 0, initialRow: Double = 0, command: MapCommand? = nil, levelFramings: [String: BoardFraming] = [:], isCovered: Bool = false, onCommandFinished: @escaping (Int) -> Void = { _ in }, @ViewBuilder overlay: @escaping (MapFraming) -> Overlay) {
         self.source = source
         self.topInset = topInset
         self.initialRow = initialRow
         self.command = command
         self.levelFramings = levelFramings
+        self.isCovered = isCovered
         self.onCommandFinished = onCommandFinished
         self.overlay = overlay
     }
@@ -567,6 +585,10 @@ public struct MapSceneView<Overlay: View>: View {
         .onChange(of: levelFramings, initial: true) {
             controller.setLevelFramings(levelFramings)
         }
+        .onChange(of: isCovered, initial: true) {
+            controller.isPaused = isCovered
+            postControl.style = isCovered ? nil : VoxelPostStyle(atmosphere: source.atmosphere, fadeTop: 0.12, fadeBottom: 0.06)
+        }
         .onAppear {
             controller.onReady = {
                 isDrawn = true
@@ -577,7 +599,7 @@ public struct MapSceneView<Overlay: View>: View {
                 }
             }
             controller.load(source)
-            postControl.style = VoxelPostStyle(atmosphere: source.atmosphere, fadeTop: 0.12, fadeBottom: 0.06)
+            postControl.style = isCovered ? nil : VoxelPostStyle(atmosphere: source.atmosphere, fadeTop: 0.12, fadeBottom: 0.06)
         }
     }
 }

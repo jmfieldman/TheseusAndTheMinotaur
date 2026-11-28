@@ -6,6 +6,7 @@
 import Foundation
 import GameRules
 import LevelModel
+import os
 import RealityKit
 import simd
 import UIKit
@@ -244,6 +245,9 @@ public final class BoardSceneController {
     }()
 
     /// Advances playback and effects; call once per rendered frame.
+    /// The most one frame advances the animation clock, seconds.
+    static let maximumStep = 1.0 / 30
+
     public func update(deltaTime rawDelta: Double) {
         // Ready once the board really is on screen: the rendered center
         // pixel is no longer the backdrop (RealityKit can draw frames without
@@ -269,7 +273,9 @@ public final class BoardSceneController {
             return
         }
 
-        let deltaTime = rawDelta * Self.debugTimeScale
+        // One frame never advances more than 1/30 s, so a stalled frame
+        // slows an animation down rather than skipping it to the end.
+        let deltaTime = min(rawDelta, Self.maximumStep) * Self.debugTimeScale
         let dt = Float(deltaTime)
         if let current {
             let previous = time

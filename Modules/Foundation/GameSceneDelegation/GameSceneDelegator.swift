@@ -96,6 +96,11 @@ public final class GameSceneDelegator {
         let campaigns: CampaignManager = Inject()
         campaigns.open(slot: campaigns.lastSlot ?? 1)
         let parts = target.split(separator: ":", maxSplits: 1).map(String.init)
+        if parts.first == "solo", parts.count == 2 {
+            // The level alone, without the map under it.
+            navigation.pushViewController(LevelPlayScreenBuilder(levelID: parts[1]).build(), animated: false)
+            return true
+        }
         let location: SlotLocation
         switch parts.first {
         case "biome" where parts.count == 2:
