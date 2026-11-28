@@ -86,6 +86,8 @@ biome map. That's standard and looks fine.
 
 ## Unlocks & fog of war
 
+> **Decided 2026-11-28:** sliding window per biome, biomes opened by wreaths, white and gold stars. See [[game-structure#Progress rules (decided 2026-11-28)]]. The draft below is kept for context.
+
 Goal: you can't skip ahead to hard content, but **one stuck level never
 blocks the whole game**. Like Baba Is You, solving a level can open several.
 
@@ -121,4 +123,4 @@ guaranteed to have unlocked on every path to that level.
 - [ ] Does Theseus visibly travel along the path between levels during
   the pan, or does the camera just pan?
 
-Related: [[progression-and-overworld]] · [[core-rules#Entrance and exit]] · [[biomes]] · [[art-direction]] · [[apple-native-port]]
+Related: [[game-structure]] · [[progression-and-overworld]] · [[core-rules#Entrance and exit]] · [[biomes]] · [[art-direction]] · [[apple-native-port]]

@@ -1,0 +1,256 @@
+---
+title: Game structure (menu, save slots, campaign data)
+tags: [design, progression, saves, icloud, data]
+status: decided 2026-11-28
+sources: [user brief and answers 2026-11-28, zoom-overworld.md, progression-and-overworld.md, biomes.md]
+---
+
+# Game structure
+
+How the whole game hangs together around the level screen: the title menu,
+save slots synced through iCloud, the Crete map, biome maps, and the
+**campaign data** that drives all of it. Builds on [[zoom-overworld]]
+(three zoom tiers, win pans to the next level) and
+[[progression-and-overworld]] (tutorial).
+
+## Goals (the user, 2026-11-28)
+
+1. **Data-driven.** The menu, Crete map, biome maps, level order and
+   unlock rules all come from data files. The code knows nothing about
+   specific biomes or levels.
+2. **Test data first.** A small test campaign (a few biomes, a few levels
+   each, made with [[level-tool|`theseus-level`]], hand-authored maps)
+   exercises the whole loop. The real game is the same code with different
+   data.
+3. **A top-level menu** on iOS and tvOS.
+4. **Three save slots per campaign**, synced through iCloud so progress
+   travels between iPhone and Apple TV.
+
+## Title menu
+
+Items: **Continue**, **New Game**, **Settings** (decided 2026-11-28; more
+can come later).
+
+- **New Game** opens the slot picker. An empty slot starts a new game; a
+  used slot continues it. Each used slot card has a **Delete** action that
+  asks for confirmation first.
+- **Continue** resumes the slot this device last played. If this device
+  has no last-played slot (for example the first launch on the Apple TV
+  after playing on the iPhone), Continue opens the slot picker.
+- Debug builds (not Release) add a **debug menu** that picks the current
+  campaign.
+
+### Launching
+
+| Platform | On launch |
+|---|---|
+| iOS | If this device's last session ended **less than 48 hours** ago, skip the menu and resume exactly where the player left off (as if they pressed Continue). Otherwise show the title menu. |
+| tvOS | Always the title menu. Menu on the title returns to the Home screen (Apple's rule). |
+
+### Resuming
+
+Continue restores **exactly** where the player quit: the Crete map, a
+biome map, or inside a level at the exact turn they were on (with their
+undo history). The saved location is part of the slot, so it travels to
+the other device.
+
+## Settings
+
+Per device, not synced:
+
+- music volume
+- sound-effects volume
+- **handedness** (iOS): swaps the D-pad and the action buttons left and right
+
+## Controls outside the board
+
+- **iOS:** the existing on-screen buttons (Wait, Undo, Reset) plus a back
+  control that zooms out to the biome map.
+- **tvOS, Siri Remote:** no pause menu; the game is turn-based.
+  **Play/Pause** opens a small action menu: **Undo, Reset, Wait**. It
+  stays open after Undo and Wait (so the player can undo several times)
+  and closes after Reset. **Menu/Back** is the only way out to the biome
+  map (and from there to Crete, then the title).
+- **Gamepads** (tvOS, iOS): Undo and Wait get dedicated buttons, so no menu
+  is needed for them; Reset can stay in the menu.
+
+## Campaign data
+
+A **campaign** is a folder under `Campaigns/`; the folder name is the
+**campaign slug**. The app bundles every campaign folder as raw data and
+reads whichever is current (Release: the main one; Debug: chosen in the
+debug menu). Switching from test data to the real game is adding a folder.
+
+```
+Campaigns/
+  test/                      slug "test"
+    campaign.json            title, Crete map, biome order and gates
+    shore/
+      biome.json             style, level order, map layout, unlock window, wreath
+      shore-01.json          levels (+ .voxels boards beside them)
+      shore-02.json
+    stone/
+      biome.json
+      ...
+  main/                      the real game, same shape
+```
+
+A biome folder is a level folder ([[level-tool#Level folders]]) with a
+`biome.json` in it, so the editor and `theseus-level` work on the levels
+unchanged. A level is in the game only if its `biome.json` lists it.
+
+Maps are **hand-authored data**, not generated on the fly (decided
+2026-11-28). Test campaigns get small hand-made maps too.
+
+### `campaign.json`: the Crete map
+
+| Field | Meaning |
+|---|---|
+| `title` | display title |
+| `start` | the first biome (the tutorial) |
+| `biomes[]` | folder name, marker position on the Crete map, **wreaths required** to open it (white and gold both count, unless the data says gold only) |
+| `map` | the Crete map's own glue data (terrain, paths between markers, decor) |
+
+### `biome.json`: one biome map
+
+| Field | Meaning |
+|---|---|
+| `id`, `name` | biome id and display name |
+| `style` | a `BiomeCatalog` id (`"forest"`): the look of its levels and map |
+| `levels[]` | level ids **in difficulty order**, each with its position on the map |
+| `window` | the unlock look-ahead (default 2; 0 = linear, for the tutorial) |
+| `wreath` | the share of levels to solve to earn the biome's white wreath |
+| `map` | glue data between the levels: terrain, paths, decor |
+
+### The biome map is a composition
+
+The biome map and the level screen are **one scene at two zooms**: the
+biome map is the biome's glue data plus every level's board placed at its
+slot. Zooming into a level is the camera moving in, not a scene change
+(this is what makes the [[zoom-overworld]] zoom seamless). The Crete map
+is built the same way from `campaign.json`.
+
+### Level boards fill any screen
+
+A level's saved voxel board carries enough scenery to fill the whole
+screen around it on **any device**, in either orientation: iPhone and iPad
+(portrait only) and Apple TV (landscape). Rather than margins tuned for
+tall phones, the board meshes a **square** of ground around the level,
+large enough for the tallest portrait framing and the widest landscape
+framing (decided 2026-11-28). The camera crops it per device. See
+[[voxel-board#Full-screen framing (2026-11-27)]].
+
+### Biome maps: images plus live motion
+
+At map zoom each level is a **captured image** of its static board (as
+[[zoom-overworld#Implementation notes]] planned); the live board replaces
+it as the camera zooms in. Motion stays on top of the images:
+
+- **Ambient effects keep playing.** Birds, drifting clouds, bobbing boats,
+  spinning gears and future particles (leaves, embers, wind gusts) are
+  separate pieces and animators, not part of the static volume, so they
+  run live over the images. The map's glue data can add its own.
+- **Shader motion** (water ripple, foliage sway, flicker, lava churn) is
+  baked into an image and would freeze. Proposal: capture a second, tiny
+  mask image of each voxel's motion channel alongside, and let the map
+  shader shift those pixels a little (ripple, shimmer) over the image. If
+  that isn't enough, liquids can stay live meshes (they're flat and cheap).
+
+### Validation
+
+A check (in `theseus-level` and the test suite): every listed level exists
+and is solved, ids are unique across the campaign, start and gates name
+real biomes, every biome can be reached with the wreaths available before
+it, and slot positions don't overlap.
+
+## Progress rules (decided 2026-11-28)
+
+- **Within a biome: a sliding window.** Levels unlock in difficulty
+  order; level *k* (from 0) is open when `solved ≥ k − window`.
+- **Stars per level:** a **white star** for solving it, a **gold star**
+  for solving it in the optimal move count. Stars are worked out from the
+  stored best and the level's current optimum (`solverSummary`), so
+  re-tuning a level later doesn't break saves.
+- **Wreaths open biomes.** Each biome awards two wreaths:
+  - a **white wreath** when the set share of its levels is solved;
+  - a **gold wreath** when every level in it has a gold star.
+
+  Each biome on the Crete map requires a number of wreaths to open.
+
+## Save data
+
+### Slots
+
+Three slots **per campaign** (saves of the test campaign never mix with
+the main one).
+
+A slot is a **flexible dictionary** (a JSON object), so keys can be added
+later without a migration. Readers ignore keys they don't know and keep
+them when writing the slot back. Starting keys:
+
+```
+{
+  "version": 1,
+  "created": "...", "lastPlayed": "...",
+  "location": {                       // where the player is
+    "tier": "level",                  // "crete" | "biome" | "level"
+    "biome": "stone", "level": "stone-04",
+    "history": ["E", "E", "W", "N"]   // the level's actions, replayed on resume
+  },
+  "levels": { "stone-01": { "best": 14 }, ... }   // solved = present
+}
+```
+
+Replaying the action list through the engine rebuilds the exact level
+state, undo stack included. Anything derivable (stars, wreaths, which
+levels are open) is computed, not stored.
+
+### Merging
+
+Two copies of a slot (two devices, or offline play) merge **progress** as
+a union: a level solved on either copy is solved, `best` is the smaller.
+**`location` is taken from the copy played most recently**, and it
+overrides the other. Unknown keys: the more recent copy wins.
+
+### Per device
+
+Not in the slot: settings, the last-played slot (per campaign), and when
+the last session ended (for the 48-hour rule).
+
+### iCloud
+
+- **`NSUbiquitousKeyValueStore`** (iCloud key-value storage). It runs on
+  iOS and tvOS, needs no CloudKit schema, and announces the other device's
+  changes. Its 1 MB / 1024-key limit is far more than three small slots
+  per campaign need.
+- One key per slot: `<campaign slug>.slot.<1–3>`, a JSON blob merged as
+  above on every external change.
+- The iPhone and Apple TV apps share the store when both entitlements name
+  the same key-value store identifier.
+- A local copy in Application Support is always kept (tvOS may purge
+  caches; offline play needs it).
+- **iCloud off or unavailable:** the game plays locally and shows a
+  warning that progress won't sync; it merges when iCloud comes back.
+
+CloudKit is the fallback if saves ever outgrow key-value storage.
+
+## Code shape (proposal)
+
+| Module | Kind | What |
+|---|---|---|
+| `Campaign` | Engine (pure Swift) | `campaign.json` / `biome.json` models, loading, validation, and the progress rules (open levels, stars, wreaths, open biomes, next level after a win) as pure functions of campaign + slot |
+| `SaveSlots` | Engine (pure Swift) | the slot dictionary, typed accessors, merge |
+| `SaveStoreManager` | Manager | slots on disk and in iCloud, external-change merges, per-device state |
+| `TitleUI` | UI | title menu, slot picker, settings, debug campaign picker |
+| `OverworldUI` | UI | the Crete and biome maps, composing level boards with map glue |
+
+`LevelPlayUI` stays the level screen; it gains resume-from-history,
+handedness, the tvOS action menu, and reports results to the slot.
+
+## Open follow-ups
+
+- The board-size cost of square margins (file size, load time) once
+  measured.
+- Whether the motion-mask trick looks good enough on biome maps.
+
+Related: [[zoom-overworld]] · [[progression-and-overworld]] · [[biomes]] · [[level-tool]] · [[game-app]] · [[ui-and-input]] · [[open-questions]]

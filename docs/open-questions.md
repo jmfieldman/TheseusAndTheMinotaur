@@ -40,6 +40,16 @@ date and reasoning.
 | 2026-11-28 | **Level subfolders**: `Levels/` may be organised into subfolders (biomes or anything else), shown in the editor's sidebar as collapsible sections. Ids stay unique across folders; `.voxels` boards sit beside their levels | [[level-tool#Level folders]] |
 | 2026-11-28 | **A command-line level tool** (`bin/theseus-level`) for agent-driven level creation and curation, rather than an MCP server or flags on the Catalyst editor | [[level-tool]] |
 | 2026-11-28 | **Manual turnstile: Theseus walks through.** Pushing a turnstile wall turns it 90° and Theseus moves himself one tile in the push direction, into the quarter the wall swept (revises "walls only, Theseus stays" from 2026-11-27). A wall sweeping in behind him doesn't block the push | [[manual-turnstile]] |
+| 2026-11-28 | **Title menu: Continue, New Game, Settings.** New Game opens three slots (empty = new game, used = continue; Delete with confirmation). Continue resumes this device's last slot, or opens the picker if there is none. iOS skips the menu and resumes if the last session ended under 48 h ago; tvOS always starts at the menu | [[game-structure#Title menu]] |
+| 2026-11-28 | **Resume exactly where the player quit**: Crete map, biome map, or mid-level at the same turn (the slot stores the level's action history) | [[game-structure#Resuming]] |
+| 2026-11-28 | **Save slots are flexible JSON dictionaries**, three per campaign slug, in iCloud key-value storage with a local copy. Progress merges as a union; `location` comes from the most recent copy. Offline play warns, then merges | [[game-structure#Save data]] |
+| 2026-11-28 | **Campaigns are raw data folders** (`Campaigns/<slug>/`: `campaign.json`, biome folders with `biome.json` and levels). All are bundled; Debug builds pick one in a debug menu. Crete and biome maps are hand-authored data rendered by the voxel engine; a biome map is its glue data plus the level boards, so zooming into a level is one scene | [[game-structure#Campaign data]] |
+| 2026-11-28 | **Progress: sliding window per biome; white star = solved, gold star = optimal; biomes open with wreaths**, earned by solving a set share of a biome's levels | [[game-structure#Progress rules (decided 2026-11-28)]] |
+| 2026-11-28 | **Settings per device**: music volume, SFX volume, handedness (iOS swaps D-pad and buttons). **tvOS has no pause menu**: Play/Pause opens Undo/Reset/Wait (stays open after Undo); Menu/Back zooms out | [[game-structure#Settings]] |
+| 2026-11-28 | **Two wreaths per biome**: white for solving a set share of its levels, gold for a gold star on every level | [[game-structure#Progress rules (decided 2026-11-28)]] |
+| 2026-11-28 | **Level boards mesh a square of scenery** big enough to fill any screen around the level: portrait iPhone and iPad, landscape Apple TV. The camera crops per device | [[game-structure#Level boards fill any screen]] |
+| 2026-11-28 | **Biome maps show captured images of levels**, with live motion on top (ambient pieces, particles; a motion-mask trick for water and foliage) | [[game-structure#Biome maps: images plus live motion]] |
+| 2026-11-28 | **tvOS action menu by controller**: on the Siri Remote, Play/Pause opens Undo/Reset/Wait, which stays open after Undo and Wait and closes after Reset; gamepads get dedicated Undo and Wait buttons | [[game-structure#Controls outside the board]] |
 | 2026-11-27 | **Doors are flat**: entrance and exit corridors at floor height running off screen, no stairs. The entrance **portcullis rises behind Theseus** once he is on the board | [[voxel-art-study#Decisions from the rounds]] |
 | 2026-11-27 | **The finish line is outside the exit door**: a subtle checkerboard on the tile-sized patch of corridor Theseus steps out onto (he wins by leaving the board), plus gold lanterns on the gateposts; the exit tile itself is plain floor (revised the same day from a checkerboard on the exit tile). Theseus steps out, then scoots off | [[voxel-art-study]] |
 | 2026-11-27 | **Blocked tiles become biome scenery**; neighbors merge and edge tiles open the boundary into the biome. Prefer pits cut into the floor over mounds | [[voxel-art-study]] |
@@ -72,7 +82,8 @@ date and reasoning.
 
 ## Open: content & progression
 
-- [ ] Unlock window size W and biome gate thresholds K ([[zoom-overworld#Unlocks & fog of war]]).
+
+- [x] ~~Unlock window and biome gates~~: sliding window per biome, biomes opened by wreaths (decided 2026-11-28, [[game-structure#Progress rules (decided 2026-11-28)]]).
 - [ ] Reuse the 191 theseustv levels? **Check the IP of the 100 "Original"
   levels**: they may derive from Abbott/Nelson mazes ([[origins]],
   [[level-formats]]).
@@ -86,7 +97,7 @@ date and reasoning.
 
 - [x] ~~Pure voxel (16 voxels per tile) vs the watercolor build~~: pure voxel (decided 2026-11-27, [[voxel-board]]).
 - [ ] An explicit "inaccessible tile" mark in levels (today a tile walled on all four sides counts as blocked).
-- [ ] Which biome each level uses (all Stone Labyrinth until the overworld assigns them).
+- [x] ~~Which biome each level uses~~: the `style` in its biome folder's `biome.json` (decided 2026-11-28, [[game-structure]]).
 - [x] ~~Watercolor vs voxel biome vs a blend~~: both. Cubic, block-built art rendered as watercolor with dark edges (decided 2026-11-27).
 - [ ] Camera pitch: the Nov 2026 references are 70–90° (near top-down); the SDL docs said 30–40° and the SDL code 65°. The game uses the voxel study's 66°.
 

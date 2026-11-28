@@ -50,6 +50,7 @@ work starts from known ground.
 - [[biomes]]: themed worlds and their features
 - [[zoom-overworld]]: **current overworld direction**, a seamless orthographic zoom from the live level to a map of level snapshots
 - [[progression-and-overworld]]: stars, overworld graph, tutorial, saves
+- [[game-structure]]: **draft** title menu, three iCloud save slots, and the data-driven campaign (Crete map, biome maps, level order, unlocks)
 - [[ui-and-input]]: semantic actions, platform bindings, HUD, audio
 
 ## Ideas

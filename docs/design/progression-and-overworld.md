@@ -58,6 +58,8 @@ down the gangplank to Crete (Stone Labyrinth).
 
 ## Save system (SDL design)
 
+> **Decided 2026-11-28:** three iCloud-synced slots per campaign. See [[game-structure#Save data]].
+
 - 3 save slots, autosave. Settings live in a separate global file.
 - YAML on desktop. On Apple platforms, consider `Codable` + iCloud key-value
   or CloudKit. See [[apple-native-port]].
@@ -70,4 +72,4 @@ down the gangplank to Crete (Stone Labyrinth).
 
 Tracked in [[open-questions]].
 
-Related: [[biomes]] · [[ui-and-input]] · [[visual-style]]
+Related: [[game-structure]] · [[biomes]] · [[ui-and-input]] · [[visual-style]]
