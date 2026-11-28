@@ -13,6 +13,7 @@ let package = Package(
         .library(name: "AppEnvironment", targets: ["AppEnvironment"]),
         .library(name: "BoardDisplay", targets: ["BoardDisplay"]),
         .library(name: "BoardScene", targets: ["BoardScene"]),
+        .library(name: "Campaign", targets: ["Campaign"]),
         .library(name: "DesignSystem", targets: ["DesignSystem"]),
         .library(name: "EditorSceneDelegation", targets: ["EditorSceneDelegation"]),
         .library(name: "GameInput", targets: ["GameInput"]),
@@ -35,6 +36,7 @@ let package = Package(
         .library(name: "LevelSolver", targets: ["LevelSolver"]),
         .library(name: "LevelTool", targets: ["LevelTool"]),
         .library(name: "Logging", targets: ["Logging"]),
+        .library(name: "SaveSlots", targets: ["SaveSlots"]),
         .library(name: "VoxelBoard", targets: ["VoxelBoard"]),
     ],
     dependencies: [
@@ -84,6 +86,32 @@ let package = Package(
                 "LevelModelTestHelpers",
             ],
             path: "UI/BoardScene/BoardSceneTests",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "Campaign",
+            dependencies: [
+                "GameRules",
+                "LevelModel",
+                "SaveSlots",
+            ],
+            path: "Engine/Campaign/Campaign",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .testTarget(
+            name: "CampaignTests",
+            dependencies: [
+                "Campaign",
+                "GameRules",
+                "LevelModel",
+                "LevelModelTestHelpers",
+                "SaveSlots",
+            ],
+            path: "Engine/Campaign/CampaignTests",
             exclude: [
             ],
             swiftSettings: [.treatAllWarnings(as: .error)],
@@ -508,6 +536,25 @@ let package = Package(
             dependencies: [
             ],
             path: "Foundation/Logging",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .target(
+            name: "SaveSlots",
+            dependencies: [
+            ],
+            path: "Engine/SaveSlots/SaveSlots",
+            exclude: [
+            ],
+            swiftSettings: [.treatAllWarnings(as: .error)],
+        ),
+        .testTarget(
+            name: "SaveSlotsTests",
+            dependencies: [
+                "SaveSlots",
+            ],
+            path: "Engine/SaveSlots/SaveSlotsTests",
             exclude: [
             ],
             swiftSettings: [.treatAllWarnings(as: .error)],

@@ -108,18 +108,18 @@ Maps are **hand-authored data**, not generated on the fly (decided
 |---|---|
 | `title` | display title |
 | `start` | the first biome (the tutorial) |
-| `biomes[]` | folder name, marker position on the Crete map, **wreaths required** to open it (white and gold both count, unless the data says gold only) |
+| `biomes[]` | `folder` (also the biome's id), `position` of its marker on the Crete map, `requires`: `{ "wreaths": n, "gold": m }`, wreaths of either color plus how many of them must be gold (both default 0) |
 | `map` | the Crete map's own glue data (terrain, paths between markers, decor) |
 
 ### `biome.json`: one biome map
 
 | Field | Meaning |
 |---|---|
-| `id`, `name` | biome id and display name |
+| `name` | display name (the id is the folder name) |
 | `style` | a `BiomeCatalog` id (`"forest"`): the look of its levels and map |
-| `levels[]` | level ids **in difficulty order**, each with its position on the map |
+| `levels[]` | `{ "id", "position" }` **in difficulty order**; the position is the level's north-west corner on the map, in tiles. Each level is `<folder>/<id>.json` |
 | `window` | the unlock look-ahead (default 2; 0 = linear, for the tutorial) |
-| `wreath` | the share of levels to solve to earn the biome's white wreath |
+| `wreath` | the share of levels to solve to earn the biome's white wreath (default 0.6) |
 | `map` | glue data between the levels: terrain, paths, decor |
 
 ### The biome map is a composition
@@ -195,7 +195,8 @@ them when writing the slot back. Starting keys:
   "location": {                       // where the player is
     "tier": "level",                  // "crete" | "biome" | "level"
     "biome": "stone", "level": "stone-04",
-    "history": ["E", "E", "W", "N"]   // the level's actions, replayed on resume
+    "history": "EEW.N",              // every turn (N E S W, . = wait), redoable ones too
+    "cursor": 4                       // turns currently applied (the undo cursor)
   },
   "levels": { "stone-01": { "best": 14 }, ... }   // solved = present
 }
@@ -234,12 +235,23 @@ the last session ended (for the 48-hour rule).
 
 CloudKit is the fallback if saves ever outgrow key-value storage.
 
-## Code shape (proposal)
+## Code
+
+Built 2026-11-28 (engine, with tests):
+
+| Module | What |
+|---|---|
+| `SaveSlots` (Engine) | `JSONValue`; `SaveSlot` (the open dictionary: `campaign`, `created`, `lastPlayed`, `location`, `levels`, `best`, `recordSolve`, encode/decode); `SlotLocation`; `SaveSlot.merged`; `SaveSlotKey` |
+| `Campaign` (Engine) | `CampaignManifest` / `BiomeManifest` (the files); `Campaign` (loaded, `load(from:)`, `slugs(in:)`, lookups, `newGameLocation`); `validate()` → `[CampaignIssue]`; `CampaignProgress` (stars, wreaths, open levels and biomes, `nextLevel(after:)`); `SessionHistory` (a `GameSession` to and from the history string) |
+
+Loading throws only when `campaign.json` is unreadable; missing biome or
+level files become `loadIssues` and are left out, so a half-built campaign
+still opens in Debug.
+
+Still to build:
 
 | Module | Kind | What |
 |---|---|---|
-| `Campaign` | Engine (pure Swift) | `campaign.json` / `biome.json` models, loading, validation, and the progress rules (open levels, stars, wreaths, open biomes, next level after a win) as pure functions of campaign + slot |
-| `SaveSlots` | Engine (pure Swift) | the slot dictionary, typed accessors, merge |
 | `SaveStoreManager` | Manager | slots on disk and in iCloud, external-change merges, per-device state |
 | `TitleUI` | UI | title menu, slot picker, settings, debug campaign picker |
 | `OverworldUI` | UI | the Crete and biome maps, composing level boards with map glue |
