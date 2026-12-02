@@ -83,6 +83,12 @@ public struct VoxelMap: Sendable, Equatable {
     public var atmosphere: Atmosphere
     public var levels: [MapLevel]
     public var chunks: [VoxelBoard]
+    /// Each level's moving pieces (spikes, plates, plate bars, the
+    /// portcullis), by level id: a ``VoxelBoard`` with an empty volume whose
+    /// ``VoxelBoard/boardOrigin`` is the level's north-west corner in map
+    /// voxels. The game poses them at rest on the map and animates them
+    /// when the level is played.
+    public var levelPieces: [String: VoxelBoard] = [:]
 }
 
 /// Builds a ``VoxelMap``: the biome's terrain over the whole map (with each
@@ -91,7 +97,7 @@ public struct VoxelMap: Sendable, Equatable {
 /// Deterministic for a layout and biome.
 public struct MapBoardBuilder: Sendable {
     /// Bumped when the map output for the same layout changes.
-    public static let version = 1
+    public static let version = 2
     /// How far door corridors run out on a map, voxels.
     public static let corridorLength = 28
     /// Chunk height, tiles.
@@ -120,19 +126,53 @@ public struct MapBoardBuilder: Sendable {
         biome.terrain(ctx)
         drawPaths(ctx, layout: layout)
 
+        // Which pieces each level's passes made.
+        var pieceRanges: [String: Range<Int>] = [:]
         for (entry, plan) in zip(layout.entries, plans) {
             ctx.focus(on: plan, x: entry.x, z: entry.y)
             ctx.applyBlockers(keepWalls: false)
+            let first = ctx.pieces.count
             for pass in levelPasses {
                 pass.run(ctx)
             }
+            pieceRanges[entry.level.id] = first ..< ctx.pieces.count
         }
         let (pieces, effects) = settlePieces(ctx)
 
         let levels = layout.entries.map { MapLevel(id: $0.level.id, x: $0.x, y: $0.y, width: $0.level.width, height: $0.level.height) }
         let fingerprint = Self.contentHash(layout, biome: biome)
         let chunks = Self.chunk(ctx.vol, pieces: pieces, effects: effects, lights: ctx.lights, id: layout.id, width: layout.width, height: layout.height, biomeID: biome.id, atmosphere: biome.atmosphere, seed: seed, fingerprint: fingerprint, version: Self.combinedVersion)
-        return VoxelMap(id: layout.id, fingerprint: fingerprint, generatorVersion: Self.combinedVersion, biomeID: biome.id, width: layout.width, height: layout.height, atmosphere: biome.atmosphere, levels: levels, chunks: chunks)
+        var levelPieces: [String: VoxelBoard] = [:]
+        for entry in layout.entries {
+            let range = pieceRanges[entry.level.id] ?? 0 ..< 0
+            let mechanisms = ctx.pieces[range].filter {
+                if case .ambient = $0.role {
+                    false
+                } else {
+                    true
+                }
+            }
+            let x0 = Float(entry.x * t), z0 = Float(entry.y * t)
+            let x1 = Float((entry.x + entry.level.width) * t), z1 = Float((entry.y + entry.level.height) * t)
+            let near = ctx.lights.filter { $0.position.x > x0 - 48 && $0.position.x < x1 + 48 && $0.position.z > z0 - 48 && $0.position.z < z1 + 48 }
+            let lights = near.enumerated().sorted { ($0.element.intensity, -$0.offset) > ($1.element.intensity, -$1.offset) }.prefix(10).map(\.element)
+            levelPieces[entry.level.id] = VoxelBoard(
+                levelID: entry.level.id,
+                levelFingerprint: VoxelBoardBuilder.contentHash(entry.level),
+                generatorVersion: Self.combinedVersion,
+                biomeID: biome.id,
+                seed: seed,
+                width: entry.level.width,
+                height: entry.level.height,
+                boardOrigin: SIMD2(entry.x * t, entry.y * t),
+                atmosphere: biome.atmosphere,
+                volume: VoxelVolume(1, 1, 1),
+                pieces: mechanisms,
+                lights: lights,
+                effects: [],
+            )
+        }
+        return VoxelMap(id: layout.id, fingerprint: fingerprint, generatorVersion: Self.combinedVersion, biomeID: biome.id, width: layout.width, height: layout.height, atmosphere: biome.atmosphere, levels: levels, chunks: chunks, levelPieces: levelPieces)
     }
 
     /// The map builder's version together with the level builder's.
@@ -207,8 +247,8 @@ public struct MapBoardBuilder: Sendable {
 
     // MARK: Pieces
 
-    /// Mechanism pieces are stamped into the ground at rest (spikes down, the
-    /// entrance gate open); ambient pieces stay pieces so they keep moving.
+    /// Ambient pieces go to the chunks so they keep moving; mechanism pieces
+    /// are kept per level (``VoxelMap/levelPieces``).
     private func settlePieces(_ ctx: BuildContext) -> ([VoxelPiece], [AmbientEffect]) {
         var kept: [VoxelPiece] = []
         var remap: [Int: Int] = [:]
@@ -218,13 +258,7 @@ public struct MapBoardBuilder: Sendable {
                 remap[index] = kept.count
                 kept.append(piece)
 
-            case .spikes:
-                stamp(piece.volume, into: &ctx.vol, dy: -5)
-
-            case .plate, .linkedEdge:
-                stamp(piece.volume, into: &ctx.vol, dy: 0)
-
-            case .entranceGate:
+            case .spikes, .plate, .linkedEdge, .entranceGate:
                 break
             }
         }
@@ -241,22 +275,6 @@ public struct MapBoardBuilder: Sendable {
         }
         // Ambient roles are renumbered per chunk (`chunk`).
         return (kept, effects)
-    }
-
-    private func stamp(_ piece: VoxelVolume, into volume: inout VoxelVolume, dy: Int) {
-        for y in 0 ..< piece.sizeY {
-            for z in 0 ..< piece.sizeZ {
-                for x in 0 ..< piece.sizeX {
-                    let cell = piece.cells[piece.localIndex(x, y, z)]
-                    let wx = x + piece.origin.x, wy = y + piece.origin.y + dy, wz = z + piece.origin.z
-                    guard cell != 0, volume.contains(wx, wy, wz), volume.cells[volume.index(wx, wy, wz)] == 0 else {
-                        continue
-                    }
-
-                    volume.cells[volume.index(wx, wy, wz)] = cell
-                }
-            }
-        }
     }
 
     // MARK: Chunks

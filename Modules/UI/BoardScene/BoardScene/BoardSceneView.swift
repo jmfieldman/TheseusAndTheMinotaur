@@ -45,8 +45,6 @@ public struct BoardSceneView: View {
     let boardSource: (@Sendable (Level) -> VoxelBoard)?
     let insets: BoardInsets
     let onFinished: (Int) -> Void
-    let onReady: () -> Void
-    let onFraming: (BoardFraming) -> Void
 
     @State private var controller = BoardSceneController()
     @State private var loadedStage: BoardStage?
@@ -59,16 +57,13 @@ public struct BoardSceneView: View {
     ///   - showsPost: glow and vignette (off shows the raw render).
     ///   - boardSource: where level boards come from (default: built on the spot).
     ///   - insets: the HUD and controls laid over the view.
-    ///   - onReady: called once a loaded board has been drawn.
-    public init(cue: BoardCue?, speed: Double, showsPost: Bool = true, boardSource: (@Sendable (Level) -> VoxelBoard)? = nil, insets: BoardInsets = BoardInsets(), onReady: @escaping () -> Void = {}, onFraming: @escaping (BoardFraming) -> Void = { _ in }, onFinished: @escaping (Int) -> Void) {
+    public init(cue: BoardCue?, speed: Double, showsPost: Bool = true, boardSource: (@Sendable (Level) -> VoxelBoard)? = nil, insets: BoardInsets = BoardInsets(), onFinished: @escaping (Int) -> Void) {
         self.cue = cue
         self.speed = speed
         self.showsPost = showsPost
         self.boardSource = boardSource
         self.insets = insets
         self.onFinished = onFinished
-        self.onReady = onReady
-        self.onFraming = onFraming
     }
 
     private var topShare: Float {
@@ -90,7 +85,6 @@ public struct BoardSceneView: View {
     }
 
     private func applyViewport() {
-        controller.onFraming = onFraming
         controller.setViewport(aspect: Float(size.width / max(size.height, 1)), top: topShare, bottom: bottomShare)
         applyPost()
     }
@@ -121,9 +115,6 @@ public struct BoardSceneView: View {
         }
         .onChange(of: cue?.token, initial: true) {
             controller.onFinished = onFinished
-            controller.onReady = onReady
-            controller.onFraming = onFraming
-            controller.drawnColor = { [postControl] in postControl.probe }
             controller.onAtmosphere = { atmosphere = $0 }
             if let boardSource {
                 controller.boardSource = boardSource

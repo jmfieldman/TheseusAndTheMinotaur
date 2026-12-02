@@ -531,6 +531,7 @@ let package = Package(
             dependencies: [
                 "BoardScene",
                 .product(name: "Inject", package: "Inject"),
+                .product(name: "SwiftAsyncEx", package: "SwiftAsyncEx"),
             ],
             path: "UI/LevelPlayUI/LevelPlayUI",
             exclude: [
@@ -621,6 +622,7 @@ let package = Package(
                 "Campaign",
                 "CampaignManager",
                 "DesignSystem",
+                "LevelModel",
                 "LevelPlayUI",
                 "Logging",
                 "OverworldUI",

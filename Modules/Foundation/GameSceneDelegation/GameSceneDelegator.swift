@@ -134,6 +134,7 @@ public final class GameSceneDelegator {
         BuilderManager.unsafeRegister(CreteMapScreenBuilder.self) { CreteMapScreenImpl(builder: $0 as! CreteMapScreenBuilder) }
         BuilderManager.unsafeRegister(BiomeMapScreenBuilder.self) { BiomeMapScreenImpl(builder: $0 as! BiomeMapScreenBuilder) }
         BuilderManager.unsafeRegister(LevelPlayScreenBuilder.self) { LevelPlayScreenImpl(builder: $0 as! LevelPlayScreenBuilder) }
+        BuilderManager.unsafeRegister(LevelPlayerBuilder.self) { LevelPlayScreenModel(levelID: ($0 as! LevelPlayerBuilder).levelID, canGoBack: true) }
     }
 
     /// Levels ship read-only inside the app bundle (the repo's `Levels/`

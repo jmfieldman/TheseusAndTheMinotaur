@@ -17,6 +17,7 @@ import Logging
 import SaveSlots
 import SettingsManager
 import SwiftAsyncEx
+import SwiftUI
 import SwiftUIEx
 import UIKit
 import VoxelBoard
@@ -38,7 +39,7 @@ public final class LevelPlayScreenImpl: HostingScreen<LevelPlayScreenModel, Leve
 /// the cue the board plays. Rules results become choreographies here; the
 /// board only replays them.
 @MainActor
-public final class LevelPlayScreenModel: HostingScreenModel {
+public final class LevelPlayScreenModel: HostingScreenModel, LevelPlayer {
     public weak var viewController: UIViewController?
 
     private let library: LevelLibraryManager = Inject()
@@ -49,8 +50,8 @@ public final class LevelPlayScreenModel: HostingScreenModel {
 
     // MARK: State
 
-    private let cue = MutableProperty<BoardCue?>(nil)
-    private let playbackSpeed = MutableProperty(1.0)
+    private let cueState = MutableProperty<BoardCue?>(nil)
+    private let speedState = MutableProperty(1.0)
     private let hud = MutableProperty(PlayHUD.empty)
     private let loadError = MutableProperty<String?>(nil)
     private var stage: BoardStage?
@@ -95,8 +96,8 @@ public final class LevelPlayScreenModel: HostingScreenModel {
     static let fastForward = 2.0
 
     public private(set) lazy var viewModel = LevelPlayViewModel(
-        cue: Property(mirroring: cue),
-        playbackSpeed: Property(mirroring: playbackSpeed),
+        cue: Property(mirroring: cueState),
+        playbackSpeed: Property(mirroring: speedState),
         hud: Property(mirroring: hud),
         loadError: Property(mirroring: loadError),
         boardSource: { [places = boardPlaces] level in
@@ -108,14 +109,8 @@ public final class LevelPlayScreenModel: HostingScreenModel {
         actionTask: .weak(self) { `self`, action in self.submit(action) },
         nextTask: .weak(self) { `self`, _ in self.playNext() },
         backTask: .weak(self) { `self`, _ in self.goBack() },
-        readyTask: .weak(self) { `self`, _ in self.boardReady() },
-        framingTask: .weak(self) { `self`, framing in
-            if let id = self.stage?.level.id {
-                self.host?.levelFraming(id, framing)
-            }
-        },
         background: campaignBiome.map { BiomeCatalog.biome(id: $0.style)?.atmosphere.background ?? BiomeCatalog.fallback.atmosphere.background },
-        cueFinishedTask: .weak(self) { `self`, token in self.cueFinished(token) },
+        cueFinishedTask: .weak(self) { `self`, token in self.finishCue(token) },
     )
 
     /// Whether the screen offers a way back (the game pushes it).
@@ -208,16 +203,8 @@ public final class LevelPlayScreenModel: HostingScreenModel {
         start(level)
     }
 
-    /// The biome map this screen is embedded in, if any.
-    private var host: LevelHost? {
-        viewController?.parent as? LevelHost
-    }
-
-    private func boardReady() {
-        if let stage {
-            host?.levelIsReady(stage.level.id)
-        }
-    }
+    /// The biome map playing this level in its scene, if any.
+    public weak var host: LevelHost?
 
     private func goBack() {
         if let host, let id = stage?.level.id {
@@ -248,7 +235,7 @@ public final class LevelPlayScreenModel: HostingScreenModel {
         case let .perform(action):
             perform(action)
         case .buffered:
-            playbackSpeed.value = Self.fastForward
+            speedState.value = Self.fastForward
         }
     }
 
@@ -312,15 +299,37 @@ public final class LevelPlayScreenModel: HostingScreenModel {
 
         token += 1
         buffer.begin()
-        cue.value = BoardCue(token: token, stage: stage, choreography: choreography)
+        cueState.value = BoardCue(token: token, stage: stage, choreography: choreography)
     }
 
-    private func cueFinished(_ finished: Int) {
+    // MARK: LevelPlayer
+
+    public var levelID: String? {
+        stage?.level.id
+    }
+
+    public var cue: Property<BoardCue?> {
+        viewModel.cue
+    }
+
+    public var playbackSpeed: Property<Double> {
+        viewModel.playbackSpeed
+    }
+
+    public func cueFinished(_ token: Int) {
+        finishCue(token)
+    }
+
+    public func makeOverlay(onInsets: @escaping (BoardInsets) -> Void) -> AnyView {
+        AnyView(LevelPlayOverlay(viewModel: viewModel, onInsets: onInsets))
+    }
+
+    private func finishCue(_ finished: Int) {
         guard finished == token else {
             return
         }
 
-        playbackSpeed.value = 1
+        speedState.value = 1
         refreshHUD(revealOutcome: true)
         if let next = buffer.finish() {
             perform(next)

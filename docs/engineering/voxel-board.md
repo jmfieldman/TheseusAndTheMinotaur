@@ -137,7 +137,15 @@ Later: a sparse scatter of props on the far ground, gentle parallax.
 over the map (distance measured to the nearest level's plinth, through a
 map mode in `BuildContext`), paths, then each level in place
 (`BuildContext.focus(on:x:z:)`). The result is saved in 12-tile chunks
-(`VoxelMapFile`). Details: [[game-structure#How maps are built (2026-11-28)]].
+(`VoxelMapFile`). Each level's moving pieces are kept apart from the
+ground (`VoxelMap.levelPieces`, saved as `level-<id>.voxels`), so the game
+can animate them on the map. Details:
+[[game-structure#How maps are built (2026-11-28)]].
+
+In the game, `LevelLayer` (BoardScene) is one level's live layer with no
+camera: pieces, actors, effects and playback. `BoardSceneController`
+wraps one with a camera and the whole board for a level on its own;
+`MapSceneController` places one per level on a biome map.
 
 ## Motion (making levels feel alive)
 

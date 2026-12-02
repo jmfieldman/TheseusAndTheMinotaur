@@ -52,6 +52,15 @@ public enum VoxelMapFile {
         biomeFolder.appendingPathComponent(folderName, isDirectory: true)
     }
 
+    static func levelPiecesURL(_ level: String, in folder: URL) -> URL {
+        folder.appendingPathComponent("level-\(level).\(VoxelBoardFile.fileExtension)")
+    }
+
+    /// A level's moving pieces (``VoxelMap/levelPieces``).
+    public static func readLevelPieces(_ level: String, in folder: URL) throws -> VoxelBoard {
+        try VoxelBoardFile.decode(Data(contentsOf: levelPiecesURL(level, in: folder)))
+    }
+
     static func chunkURL(_ index: Int, in folder: URL) -> URL {
         folder.appendingPathComponent(String(format: "chunk-%02d.%@", index, VoxelBoardFile.fileExtension))
     }
@@ -65,6 +74,9 @@ public enum VoxelMapFile {
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         for (index, chunk) in map.chunks.enumerated() {
             try VoxelBoardFile.encode(chunk).write(to: chunkURL(index, in: folder), options: .atomic)
+        }
+        for (level, pieces) in map.levelPieces {
+            try VoxelBoardFile.encode(pieces).write(to: levelPiecesURL(level, in: folder), options: .atomic)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -83,6 +95,10 @@ public enum VoxelMapFile {
     public static func read(in folder: URL) throws -> VoxelMap {
         let header = try readHeader(in: folder)
         let chunks = try (0 ..< header.chunkCount).map { try readChunk($0, in: folder) }
+        var levelPieces: [String: VoxelBoard] = [:]
+        for level in header.levels {
+            levelPieces[level.id] = try? readLevelPieces(level.id, in: folder)
+        }
         return VoxelMap(
             id: header.id,
             fingerprint: UInt64(header.fingerprint, radix: 16) ?? 0,
@@ -93,6 +109,7 @@ public enum VoxelMapFile {
             atmosphere: header.atmosphere,
             levels: header.levels,
             chunks: chunks,
+            levelPieces: levelPieces,
         )
     }
 }

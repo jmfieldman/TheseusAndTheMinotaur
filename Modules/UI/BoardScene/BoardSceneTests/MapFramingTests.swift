@@ -10,6 +10,15 @@ import Testing
 struct MapFramingTests {
     private let framing = MapFraming(viewWidth: 400, viewHeight: 800, mapWidth: 10, mapHeight: 60, topInset: 100)
 
+    @Test func playFramingCentersTheBoardBetweenHUDAndControls() {
+        let f = BoardFraming.play(width: 8, height: 8, aspect: 402.0 / 874, top: 0.13, bottom: 0.3)
+        #expect(f.x == 4)
+        // A tile beside the board at least.
+        #expect(f.halfWidth >= 5)
+        // The board sits above the middle, so the camera looks south of its center.
+        #expect(f.z > 4)
+    }
+
     @Test func theMapFillsTheWidth() {
         #expect(framing.pointsPerTile == 40)
         #expect(abs(framing.rowPoints - 40 * sin(MapFraming.pitch)) < 1E-9)

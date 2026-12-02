@@ -222,32 +222,26 @@ it as the camera zooms in. Motion stays on top of the images:
 - **Navigation**: title → Crete → biome map → level, rebuilt from the
   saved location on Continue and on the iOS 48-hour resume. Each screen
   saves its location as it appears.
-- **Zooms** (2026-11-28, reworked the same day): the biome map *hosts*
-  its levels. Tapping a level embeds its screen over the map, invisible,
-  so it loads and meshes while the map camera zooms down to the level
-  screen's own framing (board fills the width with a tile beside it, its
-  center 44% from the top; once the level screen lays out it reports its
-  exact camera, `BoardFraming`, and the zoom aims there). The level fades
-  in only once both the zoom has finished and its board is really on
-  screen: the post-process samples the board's center pixel each frame
-  (`VoxelPostControl.probe`) and the board counts as drawn after six
-  frames in a row that are neither black nor the sky (RealityKit can show
-  frames before a new board's materials are ready). While loading, the
-  level sits over the map at 2% opacity, because RealityKit doesn't draw
-  a fully transparent view. Back fades the level out
-  while the map zooms out under it. **Next level** fades the level out,
-  pans at play zoom to the next level (widening mid-flight on long
-  moves) while it loads, and fades it in. Both views stay live the whole
-  time: no navigation transitions, no snapshots, no black frames. The
-  level screen reports to its host (`LevelHost`: ready, leave, next);
-  without one it pops and loads the next level in place. Resuming into a
-  level opens the map already at that level (`MapCommand.snap`) with the
-  level fading in over it. After a biome's last level the win card offers
-  Back, which zooms out over the finished biome. Markers hide and
-  scrolling stops during camera moves. Maps keep 6 tiles of ground above
-  the first level and 8 below the last (`MapLayout.topRoom`,
-  `bottomRoom`), so at play zoom the map shows ground where the level
-  screen does, not sky.
+- **One scene** (2026-12-01, replacing the earlier two-view hand-off):
+  the biome map and the level being played are a single RealityView with
+  one camera and one post-process (`MapSceneController`). Every level on
+  the map is a `LevelLayer` at its place, its moving pieces (spikes,
+  plates, plate bars, the portcullis) posed at rest. Tapping a level
+  zooms the camera down to the level screen's framing
+  (`BoardFraming.play`: board fills the width with a tile beside it,
+  centered between the HUD and the controls), then the level's game logic
+  (a `LevelPlayer`, the level screen's model without its view) starts and
+  its HUD fades in over the scene; the level's layer gets the actors and
+  plays the intro right there. A level's surroundings while playing are
+  the real biome map. **Back** fades the HUD and zooms out; the layer
+  returns to rest. **Next level** fades the HUD, pans at play zoom to the
+  next level (widening mid-flight on long moves) and starts it. Resuming
+  opens the map already at the level (`MapCommand.snap`). There are no
+  fades between views, no snapshots and no second renderer. Map files keep
+  each level's moving pieces apart from the ground
+  (`<biome>/map/level-<id>.voxels`); the static board is the map's own
+  geometry. A level outside a campaign (or `THESEUS_OPEN=solo:<id>` in
+  Debug) still uses the standalone level screen with its own board file.
 - **Chunks** mesh as they come on screen (one either side ahead) and are
   dropped once they're more than two chunks off screen. Markers (and
   scrolling) appear once the chunks on screen are drawn.

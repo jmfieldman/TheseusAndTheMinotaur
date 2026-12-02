@@ -21,16 +21,7 @@ import SwiftUIEx
 public struct LevelPlayView: HostedView {
     let viewModel: LevelPlayViewModel
 
-    @State private var hardware = HardwareInputMonitor()
-    /// Debug: long-press the level name to turn glow and vignette off.
-    @State private var showsPost = ProcessInfo.processInfo.environment["THESEUS_POST"] != "0"
-    /// Bottom of the HUD and top of the controls, in the screen's coordinates.
-    @State private var headerBottom: CGFloat = 0
-    @State private var controlsTop: CGFloat = 0
-    @State private var screenHeight: CGFloat = 0
-    /// tvOS: the Play/Pause action menu is open (Debug: `THESEUS_ACTIONS=1`
-    /// opens it at start, for checks without a remote).
-    @State private var showsActions = ProcessInfo.processInfo.environment["THESEUS_ACTIONS"] == "1"
+    @State private var insets = BoardInsets()
 
     public init(viewModel: LevelPlayViewModel) {
         self.viewModel = viewModel
@@ -39,22 +30,68 @@ public struct LevelPlayView: HostedView {
     public var body: some View {
         ZStack {
             (viewModel.background.map { Color(uiColor: UIColor(display: $0)) } ?? GameStyle.background).ignoresSafeArea()
+            if viewModel.loadError.value == nil {
+                BoardSceneView(cue: viewModel.cue.value, speed: viewModel.playbackSpeed.value, showsPost: ProcessInfo.processInfo.environment["THESEUS_POST"] != "0", boardSource: viewModel.boardSource, insets: insets) { token in
+                    viewModel.cueFinishedTask.fire(token)
+                }
+                .ignoresSafeArea()
+            }
+            LevelPlayOverlay(viewModel: viewModel) { insets = $0 }
+        }
+    }
+}
+
+/// Everything over the board: the HUD, the controls, the note, the outcome
+/// card, the Apple TV action menu, swipes and hardware input. Used by the
+/// level screen and, over a biome map's scene, by the map screen. Reports
+/// how much of the screen the HUD and controls cover, so the camera keeps
+/// the board clear of them.
+public struct LevelPlayOverlay: View {
+    let viewModel: LevelPlayViewModel
+    let onInsets: (BoardInsets) -> Void
+
+    @State private var hardware = HardwareInputMonitor()
+    /// Bottom of the HUD and top of the controls, in the screen's coordinates.
+    @State private var headerBottom: CGFloat = 0
+    @State private var controlsTop: CGFloat = 0
+    @State private var screenHeight: CGFloat = 0
+    /// tvOS: the Play/Pause action menu is open (Debug: `THESEUS_ACTIONS=1`
+    /// opens it at start, for checks without a remote).
+    @State private var showsActions = ProcessInfo.processInfo.environment["THESEUS_ACTIONS"] == "1"
+
+    public init(viewModel: LevelPlayViewModel, onInsets: @escaping (BoardInsets) -> Void) {
+        self.viewModel = viewModel
+        self.onInsets = onInsets
+    }
+
+    private func reportInsets() {
+        onInsets(BoardInsets(top: headerBottom + 10, bottom: max(0, screenHeight - controlsTop) + 10))
+    }
+
+    public var body: some View {
+        ZStack {
             if let error = viewModel.loadError.value {
                 Text(error)
                     .foregroundStyle(GameStyle.text)
                     .padding()
             } else {
-                board
+                swipeLayer
                     .ignoresSafeArea()
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).height } action: { screenHeight = $0 }
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).height } action: { screenHeight = $0
+                        reportInsets()
+                    }
                 VStack(spacing: 0) {
                     header
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { headerBottom = $0 }
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { headerBottom = $0
+                            reportInsets()
+                        }
                     Spacer(minLength: 0)
                     note
                         .padding(.bottom, 10)
                     controls
-                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { controlsTop = $0 }
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { controlsTop = $0
+                            reportInsets()
+                        }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
@@ -123,11 +160,6 @@ public struct LevelPlayView: HostedView {
             Text(hud.levelName)
                 .font(.system(.title3, design: .serif, weight: .semibold))
                 .foregroundStyle(GameStyle.text)
-                #if DEBUG
-                .onLongPressGesture {
-                    showsPost.toggle()
-                }
-                #endif
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {
                 Text(hud.moveCount == 1 ? "1 move" : "\(hud.moveCount) moves")
@@ -147,24 +179,22 @@ public struct LevelPlayView: HostedView {
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    // MARK: Board
+    // MARK: Swipes
 
-    private var board: some View {
-        let insets = BoardInsets(top: headerBottom + 10, bottom: max(0, screenHeight - controlsTop) + 10)
-        return BoardSceneView(cue: viewModel.cue.value, speed: viewModel.playbackSpeed.value, showsPost: showsPost, boardSource: viewModel.boardSource, insets: insets, onReady: { viewModel.readyTask.fire() }, onFraming: { viewModel.framingTask.fire($0) }) { token in
-            viewModel.cueFinishedTask.fire(token)
-        }
-        #if os(iOS)
-        .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 16)
-                .onEnded { drag in
-                    if let direction = SwipeClassifier.direction(of: drag.translation) {
-                        viewModel.actionTask.fire(.move(direction))
-                    }
-                },
-        )
-        #endif
+    /// The whole screen under the HUD: swipes anywhere move.
+    private var swipeLayer: some View {
+        Color.clear
+            #if os(iOS)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 16)
+                    .onEnded { drag in
+                        if let direction = SwipeClassifier.direction(of: drag.translation) {
+                            viewModel.actionTask.fire(.move(direction))
+                        }
+                    },
+            )
+            #endif
     }
 
     /// iPhone has the on-screen D-pad, buttons and back button; Apple TV uses

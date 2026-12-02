@@ -51,6 +51,24 @@ struct MapBoardTests {
         }
     }
 
+    @Test func eachLevelKeepsItsMovingPiecesSeparately() throws {
+        let map = MapBoardBuilder().build(layout, biome: biome)
+        #expect(Set(map.levelPieces.keys) == ["a", "b"])
+        let pieces = try #require(map.levelPieces["b"])
+        #expect(pieces.boardOrigin == SIMD2(5 * VoxelScale.tile, 12 * VoxelScale.tile))
+        #expect(pieces.pieces.contains { $0.role == .entranceGate })
+        // Mechanisms aren't in the ground, only ambient props are chunk pieces.
+        for chunk in map.chunks {
+            #expect(chunk.pieces.allSatisfy {
+                if case .ambient = $0.role {
+                    true
+                } else {
+                    false
+                }
+            })
+        }
+    }
+
     @Test func isDeterministicAndRoundTrips() throws {
         let map = MapBoardBuilder().build(layout, biome: biome)
         #expect(MapBoardBuilder().build(layout, biome: biome) == map)

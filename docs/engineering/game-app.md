@@ -46,7 +46,7 @@ See [[open-questions]] for the table.
 |---|---|---|
 | `GameInput` | `{}` (+ tests) | `GameAction` (move, wait, undo, reset), `InputBuffer` (last press wins, fast-forward), `SwipeClassifier`, `HardwareInputMonitor` (keyboard via `GCKeyboard`; extended gamepads; the Siri Remote as a micro gamepad) |
 | `VoxelBoard` | `{}` (+ tests), Engine | pure Swift: level → `VoxelBoard` (plan, build passes, biomes, props), `.voxels` files, the light-baking mesher, voxel actors ([[voxel-board]]) |
-| `BoardScene` | `{}` (+ tests) | `BoardGeometry` (tile → world), `Choreography` / `Choreographer` (pure timelines from `TurnRecord`s), `BoardSceneController` (RealityKit entities, per-frame posing), voxel rendering (`VoxelRender`, `VoxelActorBody`, `VoxelPostEffect`, `AmbientAnimators`), `BoardSceneView` (the `RealityView`) |
+| `BoardScene` | `{}` (+ tests) | `BoardGeometry` (tile → world), `Choreography` / `Choreographer` (pure timelines from `TurnRecord`s), `LevelLayer` (one level's pieces, actors, effects and playback, with no camera), `BoardSceneController` + `BoardSceneView` (a level on its own), `MapSceneController` + `MapSceneView` (a biome map and the level being played, one scene), voxel rendering (`VoxelRender`, `VoxelActorBody`, `VoxelPostEffect`, `AmbientAnimators`) |
 | `LevelPlayUI` | `{}`: API, Impl, Tests | `LevelPlayScreen`: the screen model owns the `GameSession` and the input buffer; the view is the HUD, board and controls |
 | `TitleUI` | `{}`: API, Impl, Tests | `TitleScreen`: title menu, slot picker, settings ([[game-structure#Title menu]]) |
 | `SettingsManager`, `CampaignManager`, `SaveStoreManager` | `{}`: API, Impl, Tests | settings; current campaign and active slot; iCloud saves ([[game-structure#Code]]) |
