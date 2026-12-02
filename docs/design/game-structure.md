@@ -229,10 +229,12 @@ it as the camera zooms in. Motion stays on top of the images:
   plates, plate bars, the portcullis) posed at rest. Tapping a level
   zooms the camera down to the level screen's framing
   (`BoardFraming.play`: board fills the width with a tile beside it,
-  centered between the HUD and the controls), then the level's game logic
-  (a `LevelPlayer`, the level screen's model without its view) starts and
-  its HUD fades in over the scene; the level's layer gets the actors and
-  plays the intro right there. A level's surroundings while playing are
+  centered between the HUD and the controls). The level's game logic (a
+  `LevelPlayer`, the level screen's model without its view) starts at the
+  tap, with its HUD laid out but hidden, so the zoom aims at the exact
+  final framing; when the camera arrives the HUD fades in and the level's
+  layer gets the actors and plays the intro right there. Any later change
+  in the framing eases rather than snapping. A level's surroundings while playing are
   the real biome map. **Back** fades the HUD and zooms out; the layer
   returns to rest. **Next level** fades the HUD, pans at play zoom to the
   next level (widening mid-flight on long moves) and starts it. Resuming

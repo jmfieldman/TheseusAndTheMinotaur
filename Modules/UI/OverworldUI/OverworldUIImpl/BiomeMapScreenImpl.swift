@@ -77,6 +77,10 @@ public final class BiomeMapScreenModel: HostingScreenModel, LevelHost {
     private let command = MutableProperty<MapCommand?>(nil)
     /// The level being played, if any.
     private let player = MutableProperty<LevelPlayer?>(nil)
+    /// Whether the camera has arrived at that level: until then its HUD is
+    /// laid out but hidden (so the zoom aims at the real framing) and its
+    /// intro waits.
+    private let arrived = MutableProperty(false)
     /// What to do when each camera move ends, by token.
     private var afterCommand: [Int: @MainActor () -> Void] = [:]
     private var commandToken = 0
@@ -90,6 +94,7 @@ public final class BiomeMapScreenModel: HostingScreenModel, LevelHost {
         command: Property(mirroring: command),
         levels: Self.levels(campaigns: campaigns, biomeID: biomeID),
         player: Property(mirroring: player),
+        arrived: Property(mirroring: arrived),
         openTask: .weak(self) { `self`, id in self.open(id) },
         backTask: .weak(self) { `self`, _ in self.back() },
         commandFinishedTask: .weak(self) { `self`, token in self.afterCommand.removeValue(forKey: token)?() },
@@ -108,8 +113,9 @@ public final class BiomeMapScreenModel: HostingScreenModel, LevelHost {
     func appeared() {
         if let id = openLevel {
             openLevel = nil
+            start(id)
             issue(.snap(id)) { [weak self] in
-                self?.start(id)
+                self?.arrive()
             }
         } else if player.value == nil {
             campaigns.updateLocation(SlotLocation(tier: .biome, biome: biomeID))
@@ -118,19 +124,27 @@ public final class BiomeMapScreenModel: HostingScreenModel, LevelHost {
 
     // MARK: Playing a level
 
-    /// Starts a level's game logic; the map's scene plays its cues.
+    /// Starts a level's game logic before the camera gets there: its HUD
+    /// lays out (hidden), so the camera's move aims at the real framing.
     private func start(_ id: String) {
         let level = LevelPlayerBuilder(levelID: id).build()
         level.host = self
+        arrived.value = false
+        player.value = level
+    }
+
+    /// The camera is at the level: show its HUD and play its intro.
+    private func arrive() {
         withAnimation(.easeOut(duration: 0.25)) {
-            player.value = level
+            arrived.value = true
         }
     }
 
     private func stop() {
         withAnimation(.easeIn(duration: 0.2)) {
-            player.value = nil
+            arrived.value = false
         }
+        player.value = nil
     }
 
     /// Back from a level: the HUD fades and the map zooms out.
@@ -143,8 +157,9 @@ public final class BiomeMapScreenModel: HostingScreenModel, LevelHost {
     /// After a win: pan at play zoom to `next`, then play it.
     public func playNext(after level: String, next: String) {
         stop()
+        start(next)
         issue(.travel(from: level, to: next)) { [weak self] in
-            self?.start(next)
+            self?.arrive()
         }
     }
 
@@ -218,8 +233,9 @@ public final class BiomeMapScreenModel: HostingScreenModel, LevelHost {
         }
 
         // Zoom down to the level, then play it there.
+        start(id)
         issue(.zoomIn(id)) { [weak self] in
-            self?.start(id)
+            self?.arrive()
         }
     }
 
@@ -241,6 +257,8 @@ public final class BiomeMapViewModel {
     public let levels: [String: Level]
     /// The level being played, if any.
     public let player: Property<LevelPlayer?>
+    /// The camera has arrived at it (its HUD shows, its intro plays).
+    public let arrived: Property<Bool>
     public let openTask: SerialTask<String, Void>
     public let backTask: SerialTask<Void, Void>
     public let commandFinishedTask: SerialTask<Int, Void>
@@ -252,6 +270,7 @@ public final class BiomeMapViewModel {
         command: Property<MapCommand?> = .constant(nil),
         levels: [String: Level] = [:],
         player: Property<LevelPlayer?> = .constant(nil),
+        arrived: Property<Bool> = .constant(false),
         openTask: SerialTask<String, Void> = SerialTask { _ in },
         backTask: SerialTask<Void, Void> = SerialTask { _ in },
         commandFinishedTask: SerialTask<Int, Void> = SerialTask { _ in },
@@ -262,6 +281,7 @@ public final class BiomeMapViewModel {
         self.command = command
         self.levels = levels
         self.player = player
+        self.arrived = arrived
         self.openTask = openTask
         self.backTask = backTask
         self.commandFinishedTask = commandFinishedTask
@@ -312,12 +332,17 @@ public struct BiomeMapView: HostedView {
                     .frame(maxHeight: .infinity)
             }
             if let player = viewModel.player.value {
+                // Laid out from the start (its size aims the camera), shown
+                // once the camera arrives.
                 player.makeOverlay { levelInsets = $0 }
                     .id(ObjectIdentifier(player))
-                    .transition(.opacity)
-            } else {
+                    .opacity(viewModel.arrived.value ? 1 : 0)
+                    .allowsHitTesting(viewModel.arrived.value)
+            }
+            if !viewModel.arrived.value {
                 header
-                    .transition(.opacity)
+                    .opacity(viewModel.player.value == nil ? 1 : 0)
+                    .animation(.easeOut(duration: 0.2), value: viewModel.player.value == nil)
             }
         }
         .environment(\.colorScheme, .dark)
@@ -332,7 +357,7 @@ public struct BiomeMapView: HostedView {
 
         return MapPlay(
             levelID: id,
-            cue: player.cue.value,
+            cue: viewModel.arrived.value ? player.cue.value : nil,
             speed: player.playbackSpeed.value,
             top: Double(levelInsets.top) / screenHeight,
             bottom: Double(levelInsets.bottom) / screenHeight,

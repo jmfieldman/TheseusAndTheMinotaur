@@ -217,9 +217,22 @@ public final class MapSceneController {
     /// Called with a cue's token when its choreography finishes.
     public var onCueFinished: ((Int) -> Void)?
 
-    // Camera.
+    /// Camera.
     /// Held at a level (play zoom) instead of following the scroll.
-    private var heldLevel: String?
+    private var heldLevel: String? {
+        didSet {
+            if heldLevel == nil {
+                heldCamera = nil
+            }
+        }
+    }
+
+    /// The camera while held, eased toward the level's framing so a late
+    /// change (the HUD laying out) glides instead of snapping.
+    private var heldCamera: MapCamera?
+    /// The HUD and controls' shares of the screen from the last level
+    /// played: the best guess for the next zoom.
+    private var lastInsets: (top: Double, bottom: Double)?
     private var move: (from: MapCamera, to: MapCamera?, toLevel: String?, lift: Double, elapsed: Double, duration: Double, done: @MainActor () -> Void)?
 
     public init() {
@@ -322,6 +335,9 @@ public final class MapSceneController {
     public func setPlay(_ play: MapPlay?) {
         let previous = self.play
         self.play = play
+        if let play, play.top > 0 || play.bottom > 0 {
+            lastInsets = (play.top, play.bottom)
+        }
         if let previous, previous.levelID != play?.levelID {
             layers[previous.levelID]?.removeActors()
             playedToken = nil
@@ -338,8 +354,13 @@ public final class MapSceneController {
         }
 
         layer.speed = play.speed
+        // The actors arrive with the first cue (the level's intro).
+        guard let cue = play.cue else {
+            return
+        }
+
         layer.addActors()
-        if let cue = play.cue, cue.token != playedToken {
+        if cue.token != playedToken {
             playedToken = cue.token
             layer.play(cue.choreography, token: cue.token)
         }
@@ -360,12 +381,23 @@ public final class MapSceneController {
             move.elapsed += deltaTime
             self.move = move
             if move.elapsed >= move.duration {
+                let end = shown
                 self.move = nil
                 heldLevel = move.toLevel
+                heldCamera = heldLevel == nil ? nil : end
                 refresh()
                 move.done()
                 return
             }
+        } else if let heldLevel, let target = playCamera(heldLevel) {
+            // Ease onto the framing (critically damped, ~0.15 s).
+            let current = heldCamera ?? target
+            let k = 1 - exp(-deltaTime * 14)
+            heldCamera = MapCamera(
+                x: current.x + (target.x - current.x) * k,
+                z: current.z + (target.z - current.z) * k,
+                halfWidth: current.halfWidth + (target.halfWidth - current.halfWidth) * k,
+            )
         }
         refresh()
     }
@@ -384,10 +416,16 @@ public final class MapSceneController {
             return nil
         }
 
-        // Until the HUD has laid out, typical shares for it.
-        let known = (play?.top ?? 0) > 0 || (play?.bottom ?? 0) > 0
-        let top = known ? play?.top ?? 0 : 0.13
-        let bottom = known ? play?.bottom ?? 0 : (framing.viewWidth > framing.viewHeight ? 0.12 : 0.3)
+        // Until the HUD has laid out: what it covered last time, else its
+        // usual shares (iPhone portrait: header ~16%, controls ~30%).
+        let top: Double, bottom: Double
+        if let play, play.top > 0 || play.bottom > 0 {
+            (top, bottom) = (play.top, play.bottom)
+        } else if let lastInsets {
+            (top, bottom) = lastInsets
+        } else {
+            (top, bottom) = framing.viewWidth > framing.viewHeight ? (0.12, 0.12) : (0.16, 0.30)
+        }
         let f = BoardFraming.play(width: level.width, height: level.height, aspect: framing.viewWidth / framing.viewHeight, top: top, bottom: bottom)
         return MapCamera(x: Double(level.x) + f.x, z: Double(level.y) + f.z, halfWidth: f.halfWidth)
     }
@@ -399,7 +437,7 @@ public final class MapSceneController {
             return target.map { MapCamera.between(move.from, $0, t, lift: move.lift) }
         }
         if let heldLevel {
-            return playCamera(heldLevel)
+            return heldCamera ?? playCamera(heldLevel)
         }
         return scrollCamera
     }
@@ -440,6 +478,7 @@ public final class MapSceneController {
 
         case let .snap(id):
             heldLevel = id
+            heldCamera = playCamera(id)
             refresh()
             return done()
         }
