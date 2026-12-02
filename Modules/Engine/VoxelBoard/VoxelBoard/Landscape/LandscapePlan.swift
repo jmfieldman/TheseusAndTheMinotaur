@@ -19,7 +19,8 @@ public final class LandscapePlan {
         case board
         /// A path tile (``PathTiles``), planned before the landscape.
         case path
-        /// Rows a neighboring zone blends or saves: terrain only.
+        /// Not this landscape's: rows the zone above saves, or band tiles
+        /// the other biome owns (``MapLayout/blendOwns(_:_:)``).
         case band
 
         /// Cells that belong to the landscape: open ground, and the path
@@ -34,6 +35,9 @@ public final class LandscapePlan {
     public private(set) var use: [Use]
     /// Nothing tall here: it would hide a board from the camera.
     public private(set) var low: [Bool]
+    /// Where this frame meets a neighbor's (``MapLayout/isSeam(_:)``): plain
+    /// ground, no structure, so the two landscapes join.
+    public private(set) var seam: [Bool]
     /// A path cell's arms (north 1, east 2, south 4, west 8), else 0.
     public private(set) var arms: [UInt8]
     /// Region per cell (free and path cells), else -1.
@@ -41,7 +45,14 @@ public final class LandscapePlan {
     /// Each region's cells.
     public private(set) var regions: [[Int]] = []
 
-    init(_ ctx: BuildContext, layout: MapLayout) {
+    /// Which biome's landscape a plan is for: the map's own, or the zone
+    /// below's in the band (``MapLayout/Blend``).
+    enum Part {
+        case main
+        case blend
+    }
+
+    init(_ ctx: BuildContext, layout: MapLayout, part: Part) {
         let c = Self.cell, t = VoxelScale.tile
         self.columns = (ctx.sizeX + c - 1) / c
         self.rows = (ctx.sizeZ + c - 1) / c
@@ -49,20 +60,20 @@ public final class LandscapePlan {
         self.use = [Use](repeating: .free, count: count)
         self.low = [Bool](repeating: false, count: count)
         self.arms = [UInt8](repeating: 0, count: count)
+        self.seam = [Bool](repeating: false, count: count)
         self.region = [Int](repeating: -1, count: count)
 
-        // Rows a neighbor blends (bottom band) or saves (cropped top),
-        // with a cell to spare.
-        let bandTop = (layout.cropTop * t) / c + 1
-        let bandBottom = rows - ((layout.blend?.rows ?? 0) * t) / c - 1
+        precondition(c == t, "plan cells are tiles")
         for r in 0 ..< rows {
             for col in 0 ..< columns {
                 let i = r * columns + col
                 let x0 = col * c, z0 = r * c
-                if r < bandTop || r >= bandBottom {
+                // Rows the zone above saves; band tiles the other part owns.
+                if r < layout.cropTop || layout.blendOwns(col, r) != (part == .blend) {
                     use[i] = .band
                     continue
                 }
+                seam[i] = layout.isSeam(r)
                 // The board's own tiles (the plinth's lip spills 4 voxels
                 // into the next cell, which the board's passes cover).
                 if ctx.mapPlinths.contains(where: { $0.contains(x0 + c / 2, z0 + c / 2) }) {

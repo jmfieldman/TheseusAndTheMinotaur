@@ -83,10 +83,15 @@ navigation.
 Between two zones the ground blends across a **transition band** (default
 6 tiles tall):
 
-- **Terrain:** for each ground column in the band, a smooth noise value
-  against the column's height in the band decides which zone's terrain
-  builds it, so stone creeps into sand irregularly rather than at a line.
-  The lower zone's look fades out going up.
+- **Landscape (2026-12-02):** each tile of the band (and three rows
+  above it) belongs to one zone's biome, by a seeded field that ramps from
+  the upper zone to the lower one, in blobs a few tiles across; each
+  biome's landscape builds its own tiles, and each strews its ground cover
+  onto the other's near the boundary. See
+  [[landscape-generator#Blending]].
+- **Terrain:** underneath, for each ground column in the band, a smooth
+  noise value against the column's height in the band decides which
+  zone's terrain builds it.
 - **Props:** a prop belongs to whichever zone owns its column, so trees
   thin out as rocks begin.
 - **Sky and light:** the sky color, fog and post-process tints follow the

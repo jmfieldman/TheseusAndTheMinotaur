@@ -59,7 +59,7 @@ extension StoneLabyrinth {
                 }
             if kinds[k] == .chasm {
                 chasms += 1
-                if chasms > 1 || plan.regions[k].count > 8 {
+                if chasms > 1 || plan.regions[k].count > 8 || plan.regions[k].count < 4 {
                     kinds[k] = .hall
                 }
             }
@@ -73,7 +73,8 @@ extension StoneLabyrinth {
             return nil
         }
 
-        return kinds[plan.region[cell]]
+        // Where frames meet: plain paving.
+        return plan.seam[cell] ? .court : kinds[plan.region[cell]]
     }
 
     /// Free ground of `kind` at a cell: room for structure.
@@ -102,7 +103,7 @@ extension StoneLabyrinth {
                 chasm[z * sx + x] = kind(plan, kinds, plan.cellAt(x + jx, z + jz)) == .chasm && open(plan, kinds, plan.cellAt(x, z))
             }
         }
-        let depth = distances(chasm, sx, sz)
+        let depth = LandscapeKit.distances(chasm, sx, sz)
 
         for z in 0 ..< sz {
             for x in 0 ..< sx {
@@ -128,49 +129,6 @@ extension StoneLabyrinth {
             let c = cells[cells.count / 2], cell = LandscapePlan.cell
             ctx.addLight(x: Double((c % plan.columns) * cell + cell / 2), y: 3, z: Double((c / plan.columns) * cell + cell / 2), color: 0x3FC9C9, intensity: 16, distance: 90)
         }
-    }
-
-    /// Voxel distance (chamfer, 1 and 1.4) from each true cell to the
-    /// nearest false one.
-    static func distances(_ mask: [Bool], _ sx: Int, _ sz: Int) -> [Float] {
-        var d = mask.map { $0 ? Float(1E6) : 0 }
-        for z in 0 ..< sz {
-            for x in 0 ..< sx where mask[z * sx + x] {
-                var v = d[z * sx + x]
-                if x > 0 {
-                    v = min(v, d[z * sx + x - 1] + 1)
-                }
-                if z > 0 {
-                    v = min(v, d[(z - 1) * sx + x] + 1)
-                }
-                if x > 0, z > 0 {
-                    v = min(v, d[(z - 1) * sx + x - 1] + 1.4)
-                }
-                if x < sx - 1, z > 0 {
-                    v = min(v, d[(z - 1) * sx + x + 1] + 1.4)
-                }
-                d[z * sx + x] = v
-            }
-        }
-        for z in stride(from: sz - 1, through: 0, by: -1) {
-            for x in stride(from: sx - 1, through: 0, by: -1) where mask[z * sx + x] {
-                var v = d[z * sx + x]
-                if x < sx - 1 {
-                    v = min(v, d[z * sx + x + 1] + 1)
-                }
-                if z < sz - 1 {
-                    v = min(v, d[(z + 1) * sx + x] + 1)
-                }
-                if x < sx - 1, z < sz - 1 {
-                    v = min(v, d[(z + 1) * sx + x + 1] + 1.4)
-                }
-                if x > 0, z < sz - 1 {
-                    v = min(v, d[(z + 1) * sx + x - 1] + 1.4)
-                }
-                d[z * sx + x] = v
-            }
-        }
-        return d
     }
 
     /// Cut stone: courses every 3 voxels, joints staggered every 6.
@@ -437,34 +395,6 @@ extension StoneLabyrinth {
 
     // MARK: Set pieces
 
-    /// The cells of a `w` × `d` rectangle of region `k` nearest its middle,
-    /// all free and unoccupied (and not low when `tall`).
-    static func spot(_ plan: LandscapePlan, region k: Int, w: Int, d: Int, tall: Bool, occupied: Set<Int>) -> (col: Int, row: Int)? {
-        let cells = plan.regions[k]
-        let cx = Double(cells.reduce(0) { $0 + $1 % plan.columns }) / Double(cells.count)
-        let cz = Double(cells.reduce(0) { $0 + $1 / plan.columns }) / Double(cells.count)
-        var best: (Double, Int, Int)?
-        for start in cells {
-            let col = start % plan.columns, row = start / plan.columns
-            var fits = true
-            for r in row ..< row + d where fits {
-                for c in col ..< col + w {
-                    guard let i = plan.index(c, r), plan.region[i] == k, plan.use[i] == .free, !occupied.contains(i), !(tall && plan.low[i]) else {
-                        fits = false
-                        break
-                    }
-                }
-            }
-            if fits {
-                let score = abs(Double(col) + Double(w) / 2 - cx) + abs(Double(row) + Double(d) / 2 - cz)
-                if best == nil || score < best!.0 {
-                    best = (score, col, row)
-                }
-            }
-        }
-        return best.map { ($0.1, $0.2) }
-    }
-
     static func setPieces(_ ctx: BuildContext, plan: LandscapePlan, kinds: [Ground], occupied: inout Set<Int>) {
         let courts = plan.regions.indices.filter { kinds[$0] == .court }.sorted { plan.regions[$0].count > plan.regions[$1].count }
         let cell = LandscapePlan.cell
@@ -487,7 +417,7 @@ extension StoneLabyrinth {
         var used = Set<Int>()
         for k in courts {
             for (n, wish) in wishes.enumerated() where !used.contains(n) {
-                if let at = spot(plan, region: k, w: wish.w, d: wish.d, tall: wish.tall, occupied: occupied) {
+                if let at = LandscapeKit.spot(plan, region: k, w: wish.w, d: wish.d, tall: wish.tall, occupied: occupied) {
                     wish.build(ctx, at.col * cell, at.row * cell, ctx.seed &+ k)
                     take(at.col, at.row, wish.w, wish.d)
                     used.insert(n)
@@ -652,7 +582,7 @@ extension StoneLabyrinth {
         var placed = 0
         for i in plan.regions[k] where placed < 5 {
             let col = i % plan.columns, row = i / plan.columns
-            guard plan.use[i] == .free, !occupied.contains(i), !plan.low[i],
+            guard plan.use[i] == .free, !plan.seam[i], !occupied.contains(i), !plan.low[i],
                   let north = plan.index(col, row - 1), plan.region[north] != k
             else {
                 continue

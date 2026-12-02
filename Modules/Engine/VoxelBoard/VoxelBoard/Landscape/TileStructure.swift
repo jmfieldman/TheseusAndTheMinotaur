@@ -52,7 +52,7 @@ public enum TileStructure {
             let c = cell % plan.columns, r = cell / plan.columns
             for side in 0 ..< 4 {
                 let step = PathRouter.steps[side]
-                guard let n = plan.index(c + step.x, r + step.y), inside(n), canWall(cell, side) else {
+                guard let n = plan.index(c + step.x, r + step.y), inside(n), !plan.seam[cell], !plan.seam[n], canWall(cell, side) else {
                     continue
                 }
 

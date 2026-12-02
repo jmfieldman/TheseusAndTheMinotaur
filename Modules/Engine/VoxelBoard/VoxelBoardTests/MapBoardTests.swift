@@ -168,3 +168,33 @@ struct WaveCollapseTests {
         }
     }
 }
+
+struct BlendTests {
+    private let layout = MapLayout(
+        id: "upper", width: 20, height: 30, entries: [],
+        blend: MapLayout.Blend(biome: StoneLabyrinth(), below: MapLayout(id: "lower", width: 20, height: 12, entries: []), rows: 6),
+    )
+
+    @Test func rampsFromThisBiomeToTheOneBelow() {
+        let rows = layout.blendRows
+        #expect(rows == 21 ..< 30)
+        for col in 0 ..< 20 {
+            // The last row meets the zone below: always its biome.
+            #expect(layout.blendOwns(col, 29))
+            // Above the blend: always this biome.
+            #expect(!layout.blendOwns(col, 20))
+        }
+        // More of the biome below further down.
+        func share(_ row: Int) -> Int {
+            (0 ..< 20).count { layout.blendOwns($0, row) }
+        }
+        #expect(share(22) < share(28))
+        #expect(layout.isSeam(29))
+    }
+
+    @Test func noBlendNoBand() {
+        let plain = MapLayout(id: "plain", width: 20, height: 30, entries: [])
+        #expect(plain.blendRows.isEmpty)
+        #expect(!(0 ..< 30).contains { plain.blendOwns(3, $0) })
+    }
+}

@@ -124,7 +124,7 @@ public struct VoxelMap: Sendable, Equatable {
 /// Deterministic for a layout and biome.
 public struct MapBoardBuilder: Sendable {
     /// Bumped when the map output for the same layout changes.
-    public static let version = 7
+    public static let version = 11
     /// How far door corridors run out on a map, voxels.
     public static let corridorLength = 28
     /// Chunk height, tiles.
@@ -164,7 +164,14 @@ public struct MapBoardBuilder: Sendable {
             Self.blendBand(into: ctx, rows: blend.rows, below: Self.terrainContext(below, biome: blend.biome))
         }
         drawPaths(ctx, layout: layout)
-        biome.landscape(ctx, plan: LandscapePlan(ctx, layout: layout))
+        biome.landscape(ctx, plan: LandscapePlan(ctx, layout: layout, part: .main))
+        if let blend = layout.blend {
+            // The band: the zone below's biome builds the tiles it owns.
+            ctx.with(biome: blend.biome) {
+                blend.biome.landscape(ctx, plan: LandscapePlan(ctx, layout: layout, part: .blend))
+            }
+            Self.spillAcross(ctx, layout: layout, below: blend.biome)
+        }
 
         // Which pieces each level's passes made.
         var pieceRanges: [String: Range<Int>] = [:]
@@ -296,7 +303,54 @@ public struct MapBoardBuilder: Sendable {
 
         ctx.mapPaths = paths
         for (tile, arms) in paths.arms.sorted(by: { ($0.key.y, $0.key.x) < ($1.key.y, $1.key.x) }) where tile.x >= 0 && tile.x < layout.width && tile.y >= 0 && tile.y < layout.height {
-            ctx.biome.pathTile(ctx, x0: tile.x * t, z0: tile.y * t, arms: arms)
+            // In the band, the tile's own biome draws it.
+            let owner = layout.blendOwns(tile.x, tile.y) ? layout.blend!.biome : ctx.biome
+            ctx.with(biome: owner) {
+                owner.pathTile(ctx, x0: tile.x * t, z0: tile.y * t, arms: arms)
+            }
+        }
+    }
+
+    /// Where the band's two biomes meet, each strews its ground cover (its
+    /// ``Biome/spill(_:x:z:distance:)``: sand, grass, moss) a little way
+    /// onto the other's ground.
+    static func spillAcross(_ ctx: BuildContext, layout: MapLayout, below: any Biome) {
+        let t = VoxelScale.tile, reach = 20
+        let rows = layout.blendRows
+        guard !rows.isEmpty else {
+            return
+        }
+
+        for z in max(0, rows.lowerBound * t - reach) ..< min(ctx.sizeZ, rows.upperBound * t) {
+            for x in 0 ..< ctx.sizeX where !ctx.reserved.contains(z * ctx.sizeX + x) {
+                let col = x / t, row = z / t
+                // The last row meets the zone below's frame: keep it plain.
+                guard !layout.isSeam(row) else {
+                    continue
+                }
+
+                let mine = layout.blendOwns(col, row)
+                // Voxels to the nearest tile owned by the other biome.
+                var d = Int.max
+                for dr in -2 ... 2 {
+                    for dc in -2 ... 2 where (dr != 0 || dc != 0) && layout.blendOwns(col + dc, row + dr) != mine && col + dc >= 0 && col + dc < layout.width {
+                        let x0 = (col + dc) * t, z0 = (row + dr) * t
+                        let dx = max(x0 - x, x - (x0 + t - 1), 0), dz = max(z0 - z, z - (z0 + t - 1), 0)
+                        d = min(d, max(dx, dz))
+                    }
+                }
+                guard d < reach else {
+                    continue
+                }
+
+                let other = mine ? ctx.biome : below
+                let top = ctx.vol.top(x, z)
+                guard top >= 0, top < VoxelScale.floorY, let spill = other.spill(ctx, x: x, z: z, distance: d / 2) else {
+                    continue
+                }
+
+                ctx.vol.set(x, top, z, spill.color, spill.glow)
+            }
         }
     }
 
@@ -542,5 +596,45 @@ public struct MapBoardBuilder: Sendable {
             h = h &* 0x100_0000_01B3
         }
         return h
+    }
+}
+
+// MARK: - Blended bands
+
+public extension MapLayout {
+    /// Rows the blend (``Blend``) spreads over: its band and three rows
+    /// above, where the zone below's biome reaches in.
+    var blendRows: Range<Int> {
+        guard let blend else {
+            return height ..< height
+        }
+
+        return max(0, height - blend.rows - 3) ..< height
+    }
+
+    /// Whether tile (`col`, `row`) of this frame belongs to the zone below's
+    /// biome: a seeded field that ramps from this biome at the top of
+    /// ``blendRows`` to the one below at the bottom, in blobs a few tiles
+    /// across, so the two interlock (`docs/design/landscape-generator.md#Blending`).
+    /// The last row is always the biome below's: it meets that zone's frame.
+    func blendOwns(_ col: Int, _ row: Int) -> Bool {
+        let rows = blendRows
+        guard rows.contains(row) else {
+            return false
+        }
+
+        if row == height - 1 {
+            return true
+        }
+        let s = (Double(row - rows.lowerBound) + 0.5) / Double(rows.count)
+        let n = VoxelNoise.vnoise(Double(col), Double(row), 2, VoxelBoardBuilder.seed(for: "blend:\(id)") &+ seed)
+        return s + (n - 0.5) * 1.4 > 0.5
+    }
+
+    /// Rows where this frame meets a neighbor's: the first saved row (below
+    /// the rows the zone above saves) and, with a blend, the last row. They
+    /// get plain ground, so the two frames' landscapes join.
+    func isSeam(_ row: Int) -> Bool {
+        (cropTop > 0 && row == cropTop) || (blend != nil && row == height - 1)
     }
 }

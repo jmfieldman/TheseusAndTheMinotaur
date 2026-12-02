@@ -58,7 +58,9 @@ public struct DoorFrame: Sendable {
 public final class BuildContext {
     public var vol: VoxelVolume
     public private(set) var plan: BoardPlan
-    public let biome: any Biome
+    /// The biome building now: the map's own, or for the blended band at
+    /// its bottom, briefly the zone below's (``with(biome:_:)``).
+    public private(set) var biome: any Biome
     public let seed: Int
     public var rnd: VoxelRandom
     /// Board size in tiles (on a map: the level in focus).
@@ -331,6 +333,14 @@ public final class BuildContext {
     }
 
     /// Every margin column outside the plinth: `body(x, z, distance, isSouth)`.
+    /// Runs `body` with `other` as the biome (its palette, its hooks).
+    func with(biome other: any Biome, _ body: () -> Void) {
+        let own = biome
+        biome = other
+        body()
+        biome = own
+    }
+
     public func forMargin(_ body: (Int, Int, Int, Bool) -> Void) {
         for z in 0 ..< sizeZ {
             for x in 0 ..< sizeX where !inPlinth(x, z) {

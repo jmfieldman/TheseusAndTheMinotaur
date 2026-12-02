@@ -5,8 +5,9 @@ tags: [design, voxel, climb, generator]
 
 # Landscape generator
 
-Status: **prototype** for the Stone Labyrinth (2026-12-02). The other
-biomes still use their old terrain and props.
+Status: **prototype** (2026-12-02) for the Stone Labyrinth, Shipwreck Shore
+and Dark Forest, with blended bands between zones. The other biomes still
+use their old terrain and props (and the default path tile).
 
 ## Why
 
@@ -71,6 +72,52 @@ landscape (boards, bands) are wildcards. The biome says which edges may
 hold a wall and how likely each tile is; the result is a wall mask per
 cell, drawn on the tile lines.
 
+## Blending
+
+Decided 2026-12-02. Between two zones of the climb, the upper zone's
+frame builds the band (its bottom rows; the lower zone builds the same
+rows but doesn't save them).
+
+- **Ownership by tile** (`MapLayout.blendOwns`): every tile of the band
+  and three rows above it belongs to one biome. A seeded value-noise field
+  (blobs about two tiles across) is added to a ramp from the top of those
+  rows to the bottom, so the lower biome reaches up in fingers and islands
+  and the upper one reaches down. The last row is always the lower
+  biome's.
+- **Each biome builds its own tiles**: `MapBoardBuilder.build` runs the
+  zone's landscape on a plan where the other biome's tiles are wildcards
+  (`LandscapePlan.Part.main`), then the lower biome's landscape on the
+  band's other tiles (`.blend`, with `BuildContext.with(biome:)` so its
+  palette and hooks apply). Path tiles in the band are drawn by their
+  tile's biome. Structure never crosses: an edge between two biomes is
+  always open.
+- **Spill** (`MapBoardBuilder.spillAcross`): near the boundary (20
+  voxels), each biome's `spill` hook (sand, grass, gravel) strews its
+  ground cover onto the other's floor, thinning with distance.
+- **Seams**: where two frames meet (the band's last row, and the lower
+  zone's first saved row) cells are flagged `seam`: plain ground (beach,
+  glade, court), no walls, no set pieces, no spill, so the two frames'
+  landscapes join without a visible line.
+
+## Shore and Forest kits (2026-12-02)
+
+Code: `Biomes/ShoreLandscape.swift`, `Biomes/ForestLandscape.swift`;
+shared helpers in `Landscape/LandscapeKit.swift`.
+
+- **Shore**: beach (wind ripples, shells, wet sand and foam by water),
+  dunes (raised, marram grass, palms), shallows (whole tiles of water
+  shelving down, foam at the edge, rocks), wreck decks (planks, tarred
+  hull sides, a few holes). Structure: ship's rails round decks, dune
+  fences along dunes. Set pieces: a wreck (hull ribs, mast, cargo,
+  lantern), a beached rowboat with nets, a driftwood bonfire; a mast in
+  the biggest shallows. Path tile: a boardwalk, planks across the way.
+- **Forest**: glades (grass, tufts, flowers), groves (one tree to a tile,
+  bushes on low tiles), ruins (the old checker floor, mossy), ponds (dark
+  water, lilies, reeds). Structure: clipped hedges, low mossy walls
+  round ruins. Set pieces: a great oak, a standing-stone ring round a
+  glowing mushroom, a well. Glowing mushrooms light it (up to ten).
+  Path tile: a dirt lane with stepping stones.
+
 ## Layers
 
 The generator runs on a map frame after terrain and paths and before the
@@ -132,10 +179,10 @@ Code: `Landscape/LandscapePlan.swift`, `Landscape/WaveCollapse.swift`,
   back wall with a statue alcove, banners, braziers on a dais with steps),
   fountain (2 × 2 tiles: square basin, tiered spout, braziers), medallion
   (2 × 2 tiles: a compass rose in the paving). Courts also get a colonnade on their north edge.
-- Known gaps: the band rows between zones still show the old dark
-  terrain (bands blend terrain only); courts beyond the first three get
-  no set piece; no stairs between heights yet.
-- Rebaking images after changing generator code needs `FORCE=1` (the
+- Known gaps: courts beyond the first three get no set piece; no stairs
+  between heights yet.
+- Rebaking images after changing generator code needs `FORCE=1`, and
+  `theseus-level maps --force` (or a `MapBoardBuilder.version` bump) (the
   fingerprint covers inputs, not code; bump `MapBoardBuilder.version`
   instead to mark everything stale). A forced rebake used to bake empty
   strips (the baker showed the old images instead of meshing); fixed.
@@ -144,6 +191,6 @@ Code: `Landscape/LandscapePlan.swift`, `Landscape/WaveCollapse.swift`,
 
 - Iterate the stone prototype against the mockups (user's review).
 - Import MagicaVoxel `.vox` set pieces, so an artist can model them.
-- One landscape kit per biome.
+- Landscape kits for the remaining biomes (Stone, Shore and Forest have one).
 
 Related: [[the-climb]], [[voxel-art-study]], [[biomes]].
