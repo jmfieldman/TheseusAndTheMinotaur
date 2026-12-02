@@ -79,6 +79,33 @@ void voxelSurface(realitykit::surface_parameters params) {
 
 // MARK: - The climb's baked strips
 
+/// RealityKit tone-maps a custom material's output; an unlit material can
+/// opt out, a custom one can't. The strips are pictures of the already
+/// tone-mapped scene, so tone-mapping them again darkened them (the board's
+/// median luminance 0.375 → 0.307, highlights gone). This undoes that curve:
+/// for the linear value the screen should show, the value to emit. Measured
+/// (`docs/design/look-scorecard.md`) from pixel-aligned screenshots of the
+/// strips shown both ways; past the last knot it carries on along the
+/// shoulder.
+static float untone(float d) {
+    constexpr float shown[15] = {0.0, 0.0018, 0.0052, 0.0086, 0.0168, 0.0284, 0.0497, 0.0782, 0.1119, 0.1441, 0.1981, 0.2582, 0.3231, 0.3916, 0.4397};
+    constexpr float wanted[15] = {0.0, 0.0052, 0.0144, 0.0212, 0.0296, 0.0513, 0.0802, 0.1170, 0.1620, 0.2159, 0.2789, 0.3515, 0.4342, 0.5776, 0.6867};
+    if (d >= shown[14]) {
+        return wanted[14] + (d - shown[14]) * 3.0;
+    }
+    for (int i = 1; i < 15; i++) {
+        if (d < shown[i]) {
+            float t = (d - shown[i - 1]) / (shown[i] - shown[i - 1]);
+            return mix(wanted[i - 1], wanted[i], t);
+        }
+    }
+    return d;
+}
+
+static float3 untone(float3 c) {
+    return float3(untone(c.r), untone(c.g), untone(c.b));
+}
+
 /// The motion mask (baked beside each climb strip): which animation a pixel
 /// shows, as flat colors that survive filtering and compression.
 ///   ripple (1,0,0)  sway (0,1,0)  flicker (0,0,1)  churn (1,0,1)
@@ -197,5 +224,5 @@ void climbStrip(realitykit::surface_parameters params) {
         float streak = smoothstep(0.8, 0.96, valueNoise(w)) * smoothstep(0.35, 0.75, valueNoise(w * float2(0.6, 1.0) + 9.0));
         rgb = mix(rgb, float3(1.0), 0.16 * weather.y * gustWindow * streak);
     }
-    params.surface().set_emissive_color(half3(rgb));
+    params.surface().set_emissive_color(half3(untone(rgb)));
 }

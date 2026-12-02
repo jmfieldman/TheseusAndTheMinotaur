@@ -160,36 +160,50 @@ that line up) and poor at composition: on its own it makes an even,
 repetitive texture. So regions and set pieces decide the composition and
 WFC only fills structure inside them.
 
-## Stone prototype (2026-12-02)
+## Stone: rooms (2026-12-02, tuned with the scorecard)
 
-Code: `Landscape/LandscapePlan.swift`, `Landscape/WaveCollapse.swift`,
-`Biomes/StoneLandscape.swift` (VoxelBoard); hooked in
-`MapBoardBuilder.build` after `drawPaths`.
+Code: `Biomes/StoneLandscape.swift`; `LandscapePlan.partitionRooms`.
+Tuned against the artist mockups with `make look` ([[look-scorecard]]).
 
-- Regions of about 10 tiles; the biggest is a court, the second a hall,
-  the rest mostly halls (50%), courts (25%), rubble (17%); at most one
-  region of 8 tiles or fewer becomes a chasm.
-- Halls sit 3 voxels above the base ground, floored with the levels'
-  checker a shade darker. Walls run on the tile lines: 4 voxels thick,
-  posts 6 × 6 where walls end, turn or meet, 7–12 tall with crumbling tops, in the
-  levels' brick (2-high courses, 4-wide bricks) weathered darker; some
-  moss and ivy, arches, torches on south faces.
-- Set pieces per court, the first that fits, each once per map: shrine
-  (3 × 2 tiles:
-  back wall with a statue alcove, banners, braziers on a dais with steps),
-  fountain (2 × 2 tiles: square basin, tiered spout, braziers), medallion
-  (2 × 2 tiles: a compass rose in the paving). Courts also get a colonnade on their north edge.
-- Known gaps: courts beyond the first three get no set piece; no stairs
-  between heights yet.
-- Rebaking images after changing generator code needs `FORCE=1`, and
-  `theseus-level maps --force` (or a `MapBoardBuilder.version` bump) (the
-  fingerprint covers inputs, not code; bump `MapBoardBuilder.version`
-  instead to mark everything stale). A forced rebake used to bake empty
-  strips (the baker showed the old images instead of meshing); fixed.
+The first stone pass grew blob regions and let the collapse put a wall on
+almost any edge, weighted at random: a mess of short walls with no large
+shapes. The rules changed:
+
+- **Rooms, not blobs**: the frame is cut into rectangles, again and
+  again, until no side is longer than 6 tiles (no cut nearer than 3 to an
+  edge); each rectangle's free cells, split where paths and boards cut
+  them, are a room.
+- **One theme per room, chosen deliberately**: the biggest rooms first
+  get a shrine and a court (at most two of each per zone), then halls
+  (35%), ruins (25%), stores (15%) and open yards (25%); tiny rooms are
+  yards.
+- **Walls only on room boundaries**: the collapse may put a wall only on
+  an edge between a walled room (hall, shrine, store, ruin) and something
+  else, never inside a room; each wall edge triples a tile's weight, so
+  boundaries close up and the gaps it leaves read as doorways and
+  breaches.
+- **Look**: dark flagstones (6 × 4, running bond, dark mortar), court
+  paving (8 × 8, lighter), walls 8 voxels thick and 13–16 tall in 3-high
+  brick courses with mortar, mid-grey tops with bright rims, piers where
+  walls end or turn. Moss only in clumps at wall feet.
+- **Set pieces centered in their rooms**: the statue shrine; a fountain or
+  a mosaic with braziers and a colonnade in courts; in every other hall a
+  lit arched alcove in its north wall, banners either side; else a
+  brazier in the middle and torches on the north wall's face.
+- **Light**: warm, strong (intensity 90–100, reach 120 voxels), so fire
+  makes pools on dark stone.
+
+Known gaps against the mockups (the scorecard can't see them): no stairs
+or height changes, set pieces still small at browsing zoom, halls' floors
+mostly empty, no chasm-and-bridge variant.
+
+Rebaking after changing generator code needs `theseus-level maps --force`
+(or a `MapBoardBuilder.version` bump) and `make climb-images FORCE=1`.
 
 ## Next
 
-- Iterate the stone prototype against the mockups (user's review).
+- Keep tuning against the mockups with `make look`; then stairs, bigger set
+  pieces, a chasm-and-bridge variant.
 - Import MagicaVoxel `.vox` set pieces, so an artist can model them.
 - Landscape kits for the remaining biomes (Stone, Shore and Forest have one).
 

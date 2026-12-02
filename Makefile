@@ -118,6 +118,27 @@ climb-images:
 		-only-testing:OverworldUITests/ClimbImageExport \
 		CODE_SIGNING_ALLOWED=NO
 
+# Score the climb's look against the artist mockups (docs/design/look-scorecard.md):
+# image statistics of baked browsing strips, checked against bands measured on
+# research/look-score/reference. STRIPS picks the zone's strips (default: the
+# test campaign's stone zone). Run after `make climb-images`. SIM=<simulator id>
+# scores a screenshot of the running app instead (what the player sees).
+CAMPAIGN ?= test
+STRIPS ?= 005 006 007 008
+LOOK_TMP := $(CURDIR)/.build/look
+look:
+	@mkdir -p "$(LOOK_TMP)"
+	@swiftc -O research/look-score/look.swift -o "$(LOOK_TMP)/look"
+	@if [ -n "$(SIM)" ]; then \
+		xcrun simctl io "$(SIM)" screenshot "$(LOOK_TMP)/screen.png" > /dev/null 2>&1; \
+		"$(LOOK_TMP)/look" --tile 60 --targets "$(LOOK_TMP)/screen.png@0,420,1206,2560"; \
+	else \
+		files=""; for i in $(STRIPS); do \
+			sips -s format png "Campaigns/$(CAMPAIGN)/climb/strip-$$i.heic" --out "$(LOOK_TMP)/strip-$$i.png" > /dev/null; \
+			files="$$files $(LOOK_TMP)/strip-$$i.png"; \
+		done; "$(LOOK_TMP)/look" --tile 64 --targets $$files; \
+	fi
+
 bench:
 	@cd Modules && xcodebuild test -quiet \
 		-scheme Modules-Package \
@@ -126,7 +147,7 @@ bench:
 		-only-testing:LevelGeneratorTests/EngineBenchmarkTests \
 		CODE_SIGNING_ALLOWED=NO
 
-.PHONY: project xcodegen format formatAll modules package imports injection voxels maps \
+.PHONY: project xcodegen format formatAll modules package imports injection voxels maps look \
 		resources test bench climb-images pulldeps dynamic bootstrap
 
 xcodeproj_file := "Theseus.xcodeproj"

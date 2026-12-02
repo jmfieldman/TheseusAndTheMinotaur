@@ -44,6 +44,8 @@ public final class LandscapePlan {
     public private(set) var region: [Int]
     /// Each region's cells.
     public private(set) var regions: [[Int]] = []
+    /// Each region's bounding rectangle in cells (``partitionRooms(maxSide:minSide:seed:)``).
+    public private(set) var rects: [(col: Int, row: Int, w: Int, d: Int)] = []
 
     /// Which biome's landscape a plan is for: the map's own, or the zone
     /// below's in the band (``MapLayout/Blend``).
@@ -189,6 +191,65 @@ public final class LandscapePlan {
         }
         for i in region.indices where region[i] >= 0 {
             region[i] = renumber[region[i]] ?? -1
+        }
+    }
+
+    /// Splits the free cells into rectangular rooms on the tile grid: the
+    /// frame is cut in two, again and again (each cut at a random tile, at
+    /// least `minSide` from either end), until no side is longer than
+    /// `maxSide`; each piece's free cells, split where paths and boards cut
+    /// them, become regions. Path cells belong to no room.
+    public func partitionRooms(maxSide: Int, minSide: Int, seed: Int) {
+        var random = VoxelRandom(seed: seed &* 17 &+ 3)
+        var pending = [(col: 0, row: 0, w: columns, d: rows)]
+        var pieces: [(col: Int, row: Int, w: Int, d: Int)] = []
+        while let r = pending.popLast() {
+            let splitW = r.w > maxSide && (r.w >= r.d || r.d <= maxSide)
+            let splitD = !splitW && r.d > maxSide
+            if splitW {
+                let cut = minSide + Int(random.next() * Double(r.w - 2 * minSide + 1))
+                pending += [(r.col, r.row, cut, r.d), (r.col + cut, r.row, r.w - cut, r.d)]
+            } else if splitD {
+                let cut = minSide + Int(random.next() * Double(r.d - 2 * minSide + 1))
+                pending += [(r.col, r.row, r.w, cut), (r.col, r.row + cut, r.w, r.d - cut)]
+            } else {
+                pieces.append(r)
+            }
+        }
+        region = [Int](repeating: -1, count: use.count)
+        regions = []
+        rects = []
+        for piece in pieces.sorted(by: { ($0.row, $0.col) < ($1.row, $1.col) }) {
+            for r in piece.row ..< piece.row + piece.d {
+                for c in piece.col ..< piece.col + piece.w {
+                    guard let start = index(c, r), use[start] == .free, region[start] < 0 else {
+                        continue
+                    }
+
+                    // Flood the piece's free cells joined to this one.
+                    let k = regions.count
+                    var cells: [Int] = [], stack = [start]
+                    region[start] = k
+                    while let i = stack.popLast() {
+                        cells.append(i)
+                        let ic = i % columns, ir = i / columns
+                        for (dc, dr) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                            let nc = ic + dc, nr = ir + dr
+                            guard nc >= piece.col, nc < piece.col + piece.w, nr >= piece.row, nr < piece.row + piece.d,
+                                  let n = index(nc, nr), use[n] == .free, region[n] < 0
+                            else {
+                                continue
+                            }
+
+                            region[n] = k
+                            stack.append(n)
+                        }
+                    }
+                    let cs = cells.map { $0 % columns }, rs = cells.map { $0 / columns }
+                    regions.append(cells.sorted())
+                    rects.append((cs.min()!, rs.min()!, cs.max()! - cs.min()! + 1, rs.max()! - rs.min()! + 1))
+                }
+            }
         }
     }
 }
