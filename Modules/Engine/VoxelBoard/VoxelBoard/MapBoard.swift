@@ -33,16 +33,43 @@ public struct MapLayout: Sendable {
     /// Decorative paths as tile points; empty means one path from each
     /// level's exit to the next level's entrance.
     public var paths: [[SIMD2<Int>]]
+    /// Extra exit-to-entrance paths to levels off this map (the zone above
+    /// or below on the climb), in this map's tiles; drawn as far as the map
+    /// reaches, so the neighbor drawing the same path continues it.
+    public var links: [(from: Entry, to: Entry)] = []
     /// Varies the ground; change it to reroll a map.
     public var seed: Int
+    /// A transition band at the bottom of the map, blending into the zone
+    /// below (`docs/design/the-climb.md#Blended transitions`).
+    public var blend: Blend?
+    /// Rows at the top that are built (so terrain continues across a band
+    /// above) but not saved: the zone above saves them, blended.
+    public var cropTop: Int
 
-    public init(id: String, width: Int, height: Int, entries: [Entry], paths: [[SIMD2<Int>]] = [], seed: Int = 0) {
+    /// The band at the bottom of a climb segment: its last `rows` rows mix
+    /// this map's terrain with the terrain of `below`'s top `rows` rows.
+    public struct Blend: Sendable {
+        public var biome: any Biome
+        /// The zone below's own map frame (its band rows at the top).
+        public var below: [MapLayout]
+        public var rows: Int
+
+        public init(biome: any Biome, below: MapLayout, rows: Int) {
+            self.biome = biome
+            self.below = [below]
+            self.rows = rows
+        }
+    }
+
+    public init(id: String, width: Int, height: Int, entries: [Entry], paths: [[SIMD2<Int>]] = [], seed: Int = 0, blend: Blend? = nil, cropTop: Int = 0) {
         self.id = id
         self.width = width
         self.height = height
         self.entries = entries
         self.paths = paths
         self.seed = seed
+        self.blend = blend
+        self.cropTop = cropTop
     }
 
     /// Ground to leave above the first level and below the last, tiles:
@@ -97,7 +124,7 @@ public struct VoxelMap: Sendable, Equatable {
 /// Deterministic for a layout and biome.
 public struct MapBoardBuilder: Sendable {
     /// Bumped when the map output for the same layout changes.
-    public static let version = 2
+    public static let version = 3
     /// How far door corridors run out on a map, voxels.
     public static let corridorLength = 28
     /// Chunk height, tiles.
@@ -110,20 +137,32 @@ public struct MapBoardBuilder: Sendable {
 
     public init() {}
 
-    public func build(_ layout: MapLayout, biome: any Biome) -> VoxelMap {
-        let t = VoxelScale.tile
-        let seed = VoxelBoardBuilder.seed(for: "map:\(layout.id)") &+ layout.seed
-        guard !layout.entries.isEmpty else {
-            return VoxelMap(id: layout.id, fingerprint: Self.contentHash(layout, biome: biome), generatorVersion: Self.combinedVersion, biomeID: biome.id, width: layout.width, height: layout.height, atmosphere: biome.atmosphere, levels: [], chunks: [])
-        }
+    /// The seed a map's ground uses (also when a zone above rebuilds this
+    /// map's top rows for its band).
+    static func seed(for layout: MapLayout) -> Int {
+        VoxelBoardBuilder.seed(for: "map:\(layout.id)") &+ layout.seed
+    }
 
-        let plans = layout.entries.map { BoardPlan(level: $0.level) }
+    /// A context holding a map frame's terrain only.
+    static func terrainContext(_ layout: MapLayout, biome: any Biome) -> BuildContext {
+        let t = VoxelScale.tile
         let ctx = BuildContext(
             map: layout.width * t, layout.height * t,
             plinths: layout.entries.map { ($0.x, $0.y, $0.level.width, $0.level.height) },
-            firstPlan: plans[0], biome: biome, seed: seed,
+            firstPlan: BoardPlan(level: layout.entries.first?.level ?? Self.placeholder), biome: biome, seed: seed(for: layout),
         )
         biome.terrain(ctx)
+        return ctx
+    }
+
+    public func build(_ layout: MapLayout, biome: any Biome) -> VoxelMap {
+        let t = VoxelScale.tile
+        let seed = Self.seed(for: layout)
+        let plans = layout.entries.map { BoardPlan(level: $0.level) }
+        let ctx = Self.terrainContext(layout, biome: biome)
+        if let blend = layout.blend, let below = blend.below.first {
+            Self.blendBand(into: ctx, rows: blend.rows, below: Self.terrainContext(below, biome: blend.biome))
+        }
         drawPaths(ctx, layout: layout)
 
         // Which pieces each level's passes made.
@@ -139,22 +178,32 @@ public struct MapBoardBuilder: Sendable {
         }
         let (pieces, effects) = settlePieces(ctx)
 
-        let levels = layout.entries.map { MapLevel(id: $0.level.id, x: $0.x, y: $0.y, width: $0.level.width, height: $0.level.height) }
+        // Drop the rows above that the zone above saves.
+        let dz = layout.cropTop * t
+        let volume = Self.cropped(ctx.vol, from: dz)
+        let (shiftedPieces, shiftedEffects) = Self.cropped(pieces: pieces, effects: effects, dz: dz)
+        let shiftedLights = ctx.lights.map { Self.shifted($0, dz: dz) }
+        let height = layout.height - layout.cropTop
+
+        let levels = layout.entries.map { MapLevel(id: $0.level.id, x: $0.x, y: $0.y - layout.cropTop, width: $0.level.width, height: $0.level.height) }
         let fingerprint = Self.contentHash(layout, biome: biome)
-        let chunks = Self.chunk(ctx.vol, pieces: pieces, effects: effects, lights: ctx.lights, id: layout.id, width: layout.width, height: layout.height, biomeID: biome.id, atmosphere: biome.atmosphere, seed: seed, fingerprint: fingerprint, version: Self.combinedVersion)
+        let chunks = Self.chunk(volume, pieces: shiftedPieces, effects: shiftedEffects, lights: shiftedLights, id: layout.id, width: layout.width, height: height, biomeID: biome.id, atmosphere: biome.atmosphere, seed: seed, fingerprint: fingerprint, version: Self.combinedVersion)
         var levelPieces: [String: VoxelBoard] = [:]
         for entry in layout.entries {
             let range = pieceRanges[entry.level.id] ?? 0 ..< 0
-            let mechanisms = ctx.pieces[range].filter {
-                if case .ambient = $0.role {
-                    false
-                } else {
-                    true
+            let mechanisms = ctx.pieces[range]
+                .filter {
+                    if case .ambient = $0.role {
+                        false
+                    } else {
+                        true
+                    }
                 }
-            }
-            let x0 = Float(entry.x * t), z0 = Float(entry.y * t)
-            let x1 = Float((entry.x + entry.level.width) * t), z1 = Float((entry.y + entry.level.height) * t)
-            let near = ctx.lights.filter { $0.position.x > x0 - 48 && $0.position.x < x1 + 48 && $0.position.z > z0 - 48 && $0.position.z < z1 + 48 }
+                .map { Self.shifted($0, dz: dz) }
+            let y = entry.y - layout.cropTop
+            let x0 = Float(entry.x * t), z0 = Float(y * t)
+            let x1 = Float((entry.x + entry.level.width) * t), z1 = Float((y + entry.level.height) * t)
+            let near = shiftedLights.filter { $0.position.x > x0 - 48 && $0.position.x < x1 + 48 && $0.position.z > z0 - 48 && $0.position.z < z1 + 48 }
             let lights = near.enumerated().sorted { ($0.element.intensity, -$0.offset) > ($1.element.intensity, -$1.offset) }.prefix(10).map(\.element)
             levelPieces[entry.level.id] = VoxelBoard(
                 levelID: entry.level.id,
@@ -164,7 +213,7 @@ public struct MapBoardBuilder: Sendable {
                 seed: seed,
                 width: entry.level.width,
                 height: entry.level.height,
-                boardOrigin: SIMD2(entry.x * t, entry.y * t),
+                boardOrigin: SIMD2(entry.x * t, y * t),
                 atmosphere: biome.atmosphere,
                 volume: VoxelVolume(1, 1, 1),
                 pieces: mechanisms,
@@ -172,7 +221,7 @@ public struct MapBoardBuilder: Sendable {
                 effects: [],
             )
         }
-        return VoxelMap(id: layout.id, fingerprint: fingerprint, generatorVersion: Self.combinedVersion, biomeID: biome.id, width: layout.width, height: layout.height, atmosphere: biome.atmosphere, levels: levels, chunks: chunks, levelPieces: levelPieces)
+        return VoxelMap(id: layout.id, fingerprint: fingerprint, generatorVersion: Self.combinedVersion, biomeID: biome.id, width: layout.width, height: height, atmosphere: biome.atmosphere, levels: levels, chunks: chunks, levelPieces: levelPieces)
     }
 
     /// The map builder's version together with the level builder's.
@@ -186,16 +235,24 @@ public struct MapBoardBuilder: Sendable {
     private func drawPaths(_ ctx: BuildContext, layout: MapLayout) {
         let t = VoxelScale.tile
         var polylines: [[SIMD2<Int>]] = layout.paths.map { $0.map { $0 &* t &+ t / 2 } }
+        var pairs: [(from: MapLayout.Entry, to: MapLayout.Entry)] = layout.links
         if polylines.isEmpty {
-            for (a, b) in zip(layout.entries, layout.entries.dropFirst()) {
-                let start = Self.doorEnd(a, door: a.level.exit)
-                let end = Self.doorEnd(b, door: b.level.entrance)
-                // Through the gap between the two levels: down (or up) from
-                // the exit, across, then on to the entrance.
-                let gapTop = (a.y + a.level.height) * t, gapBottom = b.y * t
-                let middle = gapBottom > gapTop ? (gapTop + gapBottom) / 2 : (start.y + end.y) / 2
-                polylines.append([start, SIMD2(start.x, middle), SIMD2(end.x, middle), end])
-            }
+            pairs += zip(layout.entries, layout.entries.dropFirst()).map { ($0, $1) }
+        }
+        for (a, b) in pairs {
+            let start = Self.doorEnd(a, door: a.level.exit)
+            let end = Self.doorEnd(b, door: b.level.entrance)
+            // Through the gap between the two levels: up or down from the
+            // exit, across, then on to the entrance.
+            let middle =
+                if b.y >= a.y + a.level.height {
+                    ((a.y + a.level.height) * t + b.y * t) / 2
+                } else if a.y >= b.y + b.level.height {
+                    ((b.y + b.level.height) * t + a.y * t) / 2
+                } else {
+                    (start.y + end.y) / 2
+                }
+            polylines.append([start, SIMD2(start.x, middle), SIMD2(end.x, middle), end])
         }
 
         let palette = ctx.palette
@@ -249,6 +306,118 @@ public struct MapBoardBuilder: Sendable {
 
     /// Ambient pieces go to the chunks so they keep moving; mechanism pieces
     /// are kept per level (``VoxelMap/levelPieces``).
+    // MARK: Climb segments
+
+    /// A 2×2 level, only so a context with no levels has a plan.
+    static let placeholder = Level(
+        id: "map-placeholder", width: 2, height: 2,
+        entrance: Door(tile: Tile(x: 0, y: 0), side: .west), exit: Door(tile: Tile(x: 1, y: 1), side: .east),
+        minotaurStart: Tile(x: 1, y: 0),
+    )
+
+    /// Mixes the bottom `rows` rows of `ctx` with the top `rows` rows of
+    /// `below` (the zone below, built in its own frame): column by column,
+    /// a noisy threshold that runs from all-this at the band's top to
+    /// all-below at its bottom, so the band's last row meets the segment
+    /// below without a seam.
+    static func blendBand(into ctx: BuildContext, rows: Int, below: BuildContext) {
+        let t = VoxelScale.tile
+        let depth = min(rows * t, ctx.sizeZ, below.sizeZ)
+        guard depth > 0, ctx.sizeY == below.sizeY else {
+            return
+        }
+
+        let top = ctx.sizeZ - depth
+        let width = min(ctx.sizeX, below.sizeX)
+        let seed = ctx.seed &* 31 &+ 17
+        for z in 0 ..< depth {
+            // 0 at the band's top, 1 at its bottom; the ends are pinned.
+            let w = (Double(z) + 0.5) / Double(depth)
+            for x in 0 ..< width {
+                // Value noise bunches around 0.5: stretch it so the
+                // boundary wanders over the whole band, with a little grain.
+                let blob = 0.5 + (VoxelNoise.fbm(x, top + z, 26, seed) - 0.5) * 2.8
+                let n = min(1, max(0, blob + (VoxelNoise.hash(x, 0, top + z, seed) - 0.5) * 0.12))
+                let edge = z < t / 2 ? 1.0 : (z >= depth - t / 2 ? 0.0 : n)
+                guard w > edge else {
+                    continue
+                }
+
+                for y in 0 ..< ctx.sizeY {
+                    ctx.vol.cells[ctx.vol.localIndex(x, y, top + z)] = below.vol.cells[below.vol.localIndex(x, y, z)]
+                }
+            }
+        }
+    }
+
+    /// Drops ambient pieces (and their effects) whose pivot lies in the
+    /// first `dz` voxel rows, and moves the rest up by `dz`.
+    static func cropped(pieces: [VoxelPiece], effects: [AmbientEffect], dz: Int) -> ([VoxelPiece], [AmbientEffect]) {
+        guard dz > 0 else {
+            return (pieces, effects)
+        }
+
+        var kept: [VoxelPiece] = []
+        var remap: [Int: Int] = [:]
+        for (index, piece) in pieces.enumerated() where piece.pivot.z >= Float(dz) {
+            remap[index] = kept.count
+            kept.append(shifted(piece, dz: dz))
+        }
+        let keptEffects = effects.compactMap { effect -> AmbientEffect? in
+            var effect = effect
+            if let piece = effect.piece {
+                guard let mapped = remap[piece] else {
+                    return nil
+                }
+
+                effect.piece = mapped
+            } else if effect.position.z < Float(dz) {
+                return nil
+            }
+            effect.position.z -= Float(dz)
+            return effect
+        }
+        return (kept, keptEffects)
+    }
+
+    /// The volume without its first `dz` voxel rows.
+    static func cropped(_ volume: VoxelVolume, from dz: Int) -> VoxelVolume {
+        guard dz > 0 else {
+            return volume
+        }
+
+        let depth = max(0, volume.sizeZ - dz)
+        var out = VoxelVolume(volume.sizeX, volume.sizeY, depth, origin: volume.origin)
+        for y in 0 ..< volume.sizeY {
+            for z in 0 ..< depth {
+                let from = volume.localIndex(0, y, z + dz), to = out.localIndex(0, y, z)
+                for x in 0 ..< volume.sizeX {
+                    out.cells[to + x] = volume.cells[from + x]
+                }
+            }
+        }
+        return out
+    }
+
+    static func shifted(_ piece: VoxelPiece, dz: Int) -> VoxelPiece {
+        guard dz != 0 else {
+            return piece
+        }
+
+        let v = piece.volume
+        var moved = piece
+        moved.volume = VoxelVolume(v.sizeX, v.sizeY, v.sizeZ, origin: v.origin &- SIMD3(0, 0, dz), cells: v.cells)
+        moved.volume.paintChannel = v.paintChannel
+        moved.pivot.z -= Float(dz)
+        return moved
+    }
+
+    static func shifted(_ light: VoxelLight, dz: Int) -> VoxelLight {
+        var light = light
+        light.position.z -= Float(dz)
+        return light
+    }
+
     private func settlePieces(_ ctx: BuildContext) -> ([VoxelPiece], [AmbientEffect]) {
         var kept: [VoxelPiece] = []
         var remap: [Int: Int] = [:]
@@ -343,9 +512,17 @@ public struct MapBoardBuilder: Sendable {
 
     /// FNV-1a over everything a map is built from.
     public static func contentHash(_ layout: MapLayout, biome: any Biome) -> UInt64 {
-        var text = "\(layout.id)|\(layout.width)x\(layout.height)|\(layout.seed)|\(biome.id)|\(combinedVersion)"
+        var text = "\(layout.id)|\(layout.width)x\(layout.height)|\(layout.seed)|\(biome.id)|\(combinedVersion)|crop\(layout.cropTop)"
+        if let blend = layout.blend, let below = blend.below.first {
+            var frame = below
+            frame.blend = nil
+            text += "|blend\(blend.rows):\(contentHash(frame, biome: blend.biome))"
+        }
         for entry in layout.entries {
             text += "|\(entry.level.id)@\(entry.x),\(entry.y):\(VoxelBoardBuilder.contentHash(entry.level))"
+        }
+        for link in layout.links {
+            text += "|link:\(link.from.level.id)@\(link.from.x),\(link.from.y)>\(link.to.level.id)@\(link.to.x),\(link.to.y)"
         }
         for path in layout.paths {
             text += "|" + path.map { "\($0.x),\($0.y)" }.joined(separator: ";")

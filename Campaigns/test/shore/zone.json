@@ -2,32 +2,27 @@
   "name": "Shipwreck Shore",
   "style": "shore",
   "window": 0,
-  "wreath": 1,
   "levels": [
     {
       "id": "shore-01",
       "position": {
-        "x": 2,
-        "y": 6
+        "x": 3,
+        "y": 18
       }
     },
     {
       "id": "shore-02",
       "position": {
-        "x": 7,
-        "y": 15
+        "x": 12,
+        "y": 9
       }
     },
     {
       "id": "shore-03",
       "position": {
-        "x": 2,
-        "y": 24
+        "x": 3,
+        "y": 0
       }
     }
-  ],
-  "map": {
-    "width": 14,
-    "seed": 1
-  }
+  ]
 }

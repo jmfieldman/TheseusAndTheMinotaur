@@ -60,15 +60,15 @@ public final class LevelPlayScreenModel: HostingScreenModel, LevelPlayer {
     private var token = 0
 
     /// Where each level's voxel board is, and the biome it should be in: the
-    /// campaign's levels (in their biome's style), the library's, and the
+    /// campaign's levels (in their zone's style), the library's, and the
     /// library root under `""`. Both are read-only, so a snapshot is enough.
     private var boardPlaces: [String: BoardPlace] {
         var places = [String: BoardPlace](uniqueKeysWithValues: library.levels.value.map { ($0.id, BoardPlace(folder: library.directory(ofFolder: $0.folder), style: nil)) })
         places[""] = BoardPlace(folder: library.directory, style: nil)
         if let campaigns, let campaign = campaigns.campaign.value {
-            for biome in campaign.biomes {
-                for level in biome.levels {
-                    places[level.id] = BoardPlace(folder: campaigns.folder(ofLevel: level.id), style: biome.style)
+            for zone in campaign.zones {
+                for level in zone.levels {
+                    places[level.id] = BoardPlace(folder: campaigns.folder(ofLevel: level.id), style: zone.style)
                 }
             }
         }
@@ -109,7 +109,7 @@ public final class LevelPlayScreenModel: HostingScreenModel, LevelPlayer {
         actionTask: .weak(self) { `self`, action in self.submit(action) },
         nextTask: .weak(self) { `self`, _ in self.playNext() },
         backTask: .weak(self) { `self`, _ in self.goBack() },
-        background: campaignBiome.map { BiomeCatalog.biome(id: $0.style)?.atmosphere.background ?? BiomeCatalog.fallback.atmosphere.background },
+        background: campaignZone.map { BiomeCatalog.biome(id: $0.style)?.atmosphere.background ?? BiomeCatalog.fallback.atmosphere.background },
         cueFinishedTask: .weak(self) { `self`, token in self.finishCue(token) },
     )
 
@@ -137,9 +137,9 @@ public final class LevelPlayScreenModel: HostingScreenModel, LevelPlayer {
         }
     }
 
-    /// The campaign biome a level belongs to, if it's a campaign level.
-    private var campaignBiome: CampaignBiome? {
-        stage.flatMap { campaigns?.campaign.value?.biome(containing: $0.level.id) }
+    /// The campaign zone a level belongs to, if it's a campaign level.
+    private var campaignZone: CampaignZone? {
+        stage.flatMap { campaigns?.campaign.value?.zone(containing: $0.level.id) }
     }
 
     private func start(_ level: Level, resuming location: SlotLocation? = nil) {
@@ -170,18 +170,18 @@ public final class LevelPlayScreenModel: HostingScreenModel, LevelPlayer {
 
     /// Saves where the player is (the exact turn) and records a win.
     private func saveProgress() {
-        guard let campaigns, let stage, let session, let biome = campaignBiome else {
+        guard let campaigns, let stage, let session, let zone = campaignZone else {
             return
         }
 
-        campaigns.updateLocation(SessionHistory.location(session, biome: biome.id, level: stage.level.id))
+        campaigns.updateLocation(SessionHistory.location(session, zone: zone.id, level: stage.level.id))
         if session.status == .escaped {
             campaigns.recordSolve(level: stage.level.id, moves: session.moveCount)
         }
     }
 
     private var nextLevelID: String? {
-        guard let stage, campaignBiome != nil else {
+        guard let stage, campaignZone != nil else {
             return nil
         }
 
@@ -203,7 +203,7 @@ public final class LevelPlayScreenModel: HostingScreenModel, LevelPlayer {
         start(level)
     }
 
-    /// The biome map playing this level in its scene, if any.
+    /// The climb playing this level in its scene, if any.
     public weak var host: LevelHost?
 
     private func goBack() {

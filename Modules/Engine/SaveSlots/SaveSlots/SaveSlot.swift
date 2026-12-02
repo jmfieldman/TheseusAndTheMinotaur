@@ -115,17 +115,17 @@ public struct SaveSlot: Hashable, Sendable {
     }
 }
 
-/// Where a slot's player is: on the Crete map, a biome map, or inside a level
-/// with its exact history.
+/// Where a slot's player is: on the climb (the map of every level), or
+/// inside a level with its exact history (`docs/design/the-climb.md`).
 public struct SlotLocation: Hashable, Sendable {
     public enum Tier: String, Sendable {
-        case crete
-        case biome
+        case climb
         case level
     }
 
     public var tier: Tier
-    public var biome: String?
+    /// The zone of the level (informational; the level id decides).
+    public var zone: String?
     public var level: String?
     /// Every turn of the level's session as action letters (`N E S W .`),
     /// including turns undone but still redoable.
@@ -133,22 +133,28 @@ public struct SlotLocation: Hashable, Sendable {
     /// How many of those turns are current (the undo cursor).
     public var cursor: Int
 
-    public init(tier: Tier, biome: String? = nil, level: String? = nil, history: String = "", cursor: Int = 0) {
+    public init(tier: Tier, zone: String? = nil, level: String? = nil, history: String = "", cursor: Int = 0) {
         self.tier = tier
-        self.biome = biome
+        self.zone = zone
         self.level = level
         self.history = history
         self.cursor = cursor
     }
 
     public init?(json: JSONValue) {
-        guard let tier = json["tier"]?.string.flatMap(Tier.init(rawValue:)) else {
+        guard let name = json["tier"]?.string else {
+            return nil
+        }
+
+        // Saves from before the climb were on the Crete or a biome map.
+        let tier = Tier(rawValue: name) ?? (["crete", "biome"].contains(name) ? .climb : nil)
+        guard let tier else {
             return nil
         }
 
         self.init(
             tier: tier,
-            biome: json["biome"]?.string,
+            zone: json["zone"]?.string ?? json["biome"]?.string,
             level: json["level"]?.string,
             history: json["history"]?.string ?? "",
             cursor: json["cursor"]?.int ?? 0,
@@ -157,7 +163,7 @@ public struct SlotLocation: Hashable, Sendable {
 
     public var json: JSONValue {
         var object: [String: JSONValue] = ["tier": .string(tier.rawValue)]
-        object["biome"] = biome.map(JSONValue.string)
+        object["zone"] = zone.map(JSONValue.string)
         object["level"] = level.map(JSONValue.string)
         if tier == .level {
             object["history"] = .string(history)

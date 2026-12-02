@@ -130,7 +130,7 @@ public final class CampaignManagerImpl: CampaignManager {
     @discardableResult
     public func open(slot number: Int) -> SlotLocation {
         guard let campaign = campaign.value else {
-            return SlotLocation(tier: .crete)
+            return SlotLocation(tier: .climb)
         }
 
         var slot = store.slot(campaign: campaign.slug, number: number) ?? SaveSlot(campaign: campaign.slug, date: now())
@@ -205,15 +205,14 @@ public final class CampaignManagerImpl: CampaignManager {
 
     static func summary(of slot: SaveSlot, number: Int, in campaign: Campaign) -> SlotSummary {
         let progress = CampaignProgress(campaign: campaign, slot: slot)
-        let levels = campaign.biomes.flatMap(\.levels)
-        let biomeID = slot.location?.biome ?? campaign.start
+        let levels = campaign.orderedLevels
+        let level = slot.location?.level ?? progress.currentLevel
         return SlotSummary(
             number: number,
-            biomeName: campaign.biome(biomeID)?.name,
-            solved: levels.count { slot.isSolved($0.id) },
+            zoneName: level.flatMap { campaign.zone(containing: $0) }?.name ?? slot.location?.zone.flatMap { campaign.zone($0) }?.name,
+            solved: progress.solvedCount,
             total: levels.count,
             goldStars: levels.count { progress.stars($0.id) == .gold },
-            wreaths: progress.wreathCount,
             lastPlayed: slot.lastPlayed,
         )
     }
@@ -221,11 +220,11 @@ public final class CampaignManagerImpl: CampaignManager {
     // MARK: Files
 
     public func folder(ofLevel id: String) -> URL? {
-        guard let directory, let campaign = campaign.value, let biome = campaign.biome(containing: id) else {
+        guard let directory, let campaign = campaign.value, let zone = campaign.zone(containing: id) else {
             return nil
         }
 
-        return directory.appendingPathComponent(campaign.slug).appendingPathComponent(biome.id)
+        return directory.appendingPathComponent(campaign.slug).appendingPathComponent(zone.id)
     }
 
     // MARK: Sessions

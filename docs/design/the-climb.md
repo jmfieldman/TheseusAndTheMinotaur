@@ -161,7 +161,9 @@ Campaigns/
 | Test content | `Campaigns/test` becomes one climb: shore (linear), stone, forest; its levels reused, positions laid out upward |
 | Docs | [[game-structure]], [[zoom-overworld]], [[progression-and-overworld]], [[biomes]] point here |
 
-## Build order (proposal)
+## Build order
+
+All five steps were built on 2026-12-01:
 
 1. Data model and progress: zones, the global window, slot locations,
    validation, tests. Convert the test campaign.
@@ -171,6 +173,24 @@ Campaigns/
    current level, Next level upward, jump to current, sky interpolation.
 4. Remove the Crete map and wreaths; title → climb; Apple TV focus.
 5. Docs and Simulator checks on iPhone and Apple TV.
+
+**How it's built** (2026-12-01):
+
+- Engine: `Campaign` (`zones`, `orderedLevels`, `position(of:)`),
+  `CampaignProgress` (`isOpen(level:)`, `nextLevel(after:)`,
+  `currentLevel`), `ClimbLayout` and the blend in `MapBoardBuilder`
+  ([[voxel-board#The climb's segments (2026-12-01)]]), `CampaignMaps`
+  (per-zone segments).
+- Game: `ClimbScreen` (OverworldUI) shows `MapSource` segments stacked in
+  one `MapSceneView`. The sky color and post-process follow the row in the
+  middle of the screen, mixed across each band (`MapSource.atmosphere(at:)`).
+  Each zone's name sits in the left margin at the zone's foot. A
+  jump-to-current button (iPhone) scrolls back to the next level.
+- Test content: `Campaigns/test` is shore (window 0), stone, forest, 20
+  tiles wide, about 123 tiles tall.
+- Not done yet: the zone-complete flourish; baked light that follows the
+  band (a faint lighting step shows where a band meets the segment
+  below).
 
 ## Open questions
 

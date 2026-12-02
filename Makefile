@@ -27,7 +27,7 @@ xcodegen:
 
 format:
 	@echo "🔧 Formatting Swift files..."
-	@git status -s --porcelain '*.swift' | grep -v '^.D ' | sed s/^...// | sed 's/.* -> //' | grep -v -E '^(SDL|research|local)/' | tr '\n' '\0' | xargs -0 -r mint run swiftformat --quiet --config .swiftformat
+	@git status -s --porcelain '*.swift' | grep -v -E '^(D.|.D) ' | sed s/^...// | sed 's/.* -> //' | grep -v -E '^(SDL|research|local)/' | tr '\n' '\0' | xargs -0 -r mint run swiftformat --quiet --config .swiftformat
 
 formatAll:
 	@echo "🔧 Formatting all Swift files..."
@@ -101,7 +101,7 @@ voxels:
 			CODE_SIGNING_ALLOWED=NO) || exit 1; \
 	done
 
-# Build the campaigns' biome maps that are missing or stale (Campaigns/<slug>/<biome>/map/).
+# Build the climb's map segments that are missing or stale (Campaigns/<slug>/<zone>/map/).
 # Force a rebuild with: bin/theseus-level maps Campaigns/<slug> --force [--preview DIR]
 maps:
 	@for dir in "$(CURDIR)"/Campaigns/*/; do \

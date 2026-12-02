@@ -80,7 +80,7 @@ struct SaveStoreManagerImplTests {
         // The TV reads the phone's game, plays on, and saves.
         var onTV = tv.store.slot(campaign: "test", number: 1) ?? game(solves: [:])
         onTV.recordSolve("b", moves: 7)
-        onTV.location = SlotLocation(tier: .biome, biome: "stone")
+        onTV.location = SlotLocation(tier: .climb, zone: "stone")
         clock.advance()
         tv.store.save(onTV, campaign: "test", number: 1)
 
@@ -88,7 +88,7 @@ struct SaveStoreManagerImplTests {
         var onPhone = phone.store.slot(campaign: "test", number: 1) ?? game(solves: [:])
         #expect(onPhone.solvedLevels == ["a"])
         onPhone.recordSolve("c", moves: 2)
-        onPhone.location = SlotLocation(tier: .crete)
+        onPhone.location = SlotLocation(tier: .climb)
         clock.advance()
         phone.store.save(onPhone, campaign: "test", number: 1)
 
@@ -98,7 +98,7 @@ struct SaveStoreManagerImplTests {
         for store in [phone.store, tv.store] {
             let slot = store.slot(campaign: "test", number: 1)
             #expect(slot?.solvedLevels == ["a", "b", "c"])
-            #expect(slot?.location == SlotLocation(tier: .crete))
+            #expect(slot?.location == SlotLocation(tier: .climb))
         }
     }
 

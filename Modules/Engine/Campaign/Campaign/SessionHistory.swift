@@ -40,9 +40,9 @@ public enum SessionHistory {
     }
 
     /// The location of a session in progress.
-    public static func location(_ session: GameSession, biome: String, level: String) -> SlotLocation {
+    public static func location(_ session: GameSession, zone: String, level: String) -> SlotLocation {
         let (history, cursor) = encode(session)
-        return SlotLocation(tier: .level, biome: biome, level: level, history: history, cursor: cursor)
+        return SlotLocation(tier: .level, zone: zone, level: level, history: history, cursor: cursor)
     }
 
     /// Replays a saved history. Stops at the first letter that isn't an

@@ -43,7 +43,7 @@ public struct LevelPlayView: HostedView {
 
 /// Everything over the board: the HUD, the controls, the note, the outcome
 /// card, the Apple TV action menu, swipes and hardware input. Used by the
-/// level screen and, over a biome map's scene, by the map screen. Reports
+/// level screen and, over the climb's scene, by the climb screen. Reports
 /// how much of the screen the HUD and controls cover, so the camera keeps
 /// the board clear of them.
 public struct LevelPlayOverlay: View {

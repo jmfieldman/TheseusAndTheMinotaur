@@ -10,42 +10,139 @@ import RealityKit
 import SwiftUI
 import VoxelBoard
 
-/// A biome map to show: its size and levels, and where its chunks come
-/// from (a saved map folder, or a map built in memory).
+/// A map to show: the climb's zone segments stacked top to bottom (or a
+/// single map), their levels, and where their chunks come from (saved map
+/// folders, or maps built in memory).
 public struct MapSource: Sendable {
+    /// One saved map, placed `top` rows down the whole map.
+    public struct Segment: Sendable {
+        public var id: String
+        /// Tiles from the whole map's top.
+        public var top: Int
+        public var height: Int
+        public var atmosphere: Atmosphere
+        /// Rows at the segment's bottom that blend into the segment below.
+        public var band: Int
+        /// Levels, rows within the segment.
+        public var levels: [MapLevel]
+        public var chunkCount: Int
+        public var chunkTiles: Int
+        public var chunk: @Sendable (Int) -> VoxelBoard?
+        public var levelPieces: @Sendable (String) -> VoxelBoard?
+
+        public init(header: VoxelMapHeader, folder: URL, top: Int = 0, band: Int = 0) {
+            self.id = header.id
+            self.top = top
+            self.height = header.height
+            self.atmosphere = header.atmosphere
+            self.band = band
+            self.levels = header.levels
+            self.chunkCount = header.chunkCount
+            self.chunkTiles = header.chunkTiles
+            self.chunk = { try? VoxelMapFile.readChunk($0, in: folder) }
+            self.levelPieces = { try? VoxelMapFile.readLevelPieces($0, in: folder) }
+        }
+
+        public init(map: VoxelMap, top: Int = 0, band: Int = 0) {
+            self.id = map.id
+            self.top = top
+            self.height = map.height
+            self.atmosphere = map.atmosphere
+            self.band = band
+            self.levels = map.levels
+            self.chunkCount = map.chunks.count
+            self.chunkTiles = MapBoardBuilder.chunkTiles
+            let chunks = map.chunks
+            self.chunk = { chunks.indices.contains($0) ? chunks[$0] : nil }
+            let pieces = map.levelPieces
+            self.levelPieces = { pieces[$0] }
+        }
+    }
+
+    /// A chunk of the whole map: its segment, its index there, and the rows
+    /// it covers.
+    struct Chunk: Sendable {
+        var segment: Int
+        var index: Int
+        var rows: Range<Int>
+    }
+
     public var id: String
     /// Tiles.
     public var width: Int
     public var height: Int
-    public var atmosphere: Atmosphere
+    public var segments: [Segment]
+    /// Every level, rows in the whole map.
     public var levels: [MapLevel]
-    public var chunkCount: Int
-    public var chunk: @Sendable (Int) -> VoxelBoard?
-    /// A level's moving pieces (``VoxelMap/levelPieces``).
-    public var levelPieces: @Sendable (String) -> VoxelBoard?
+    let chunks: [Chunk]
+    private let levelSegment: [String: Int]
+
+    public init(id: String, width: Int, segments: [Segment]) {
+        self.id = id
+        self.width = width
+        self.segments = segments
+        self.height = segments.map { $0.top + $0.height }.max() ?? 0
+        var levels: [MapLevel] = []
+        var levelSegment: [String: Int] = [:]
+        var chunks: [Chunk] = []
+        for (s, segment) in segments.enumerated() {
+            for level in segment.levels {
+                var moved = level
+                moved.y += segment.top
+                levels.append(moved)
+                levelSegment[level.id] = s
+            }
+            for index in 0 ..< segment.chunkCount {
+                let first = segment.top + index * segment.chunkTiles
+                chunks.append(Chunk(segment: s, index: index, rows: first ..< min(segment.top + segment.height, first + segment.chunkTiles)))
+            }
+        }
+        self.levels = levels
+        self.levelSegment = levelSegment
+        self.chunks = chunks
+    }
 
     public init(header: VoxelMapHeader, folder: URL) {
-        self.id = header.id
-        self.width = header.width
-        self.height = header.height
-        self.atmosphere = header.atmosphere
-        self.levels = header.levels
-        self.chunkCount = header.chunkCount
-        self.chunk = { try? VoxelMapFile.readChunk($0, in: folder) }
-        self.levelPieces = { try? VoxelMapFile.readLevelPieces($0, in: folder) }
+        self.init(id: header.id, width: header.width, segments: [Segment(header: header, folder: folder)])
     }
 
     public init(map: VoxelMap) {
-        self.id = map.id
-        self.width = map.width
-        self.height = map.height
-        self.atmosphere = map.atmosphere
-        self.levels = map.levels
-        self.chunkCount = map.chunks.count
-        let chunks = map.chunks
-        self.chunk = { chunks.indices.contains($0) ? chunks[$0] : nil }
-        let pieces = map.levelPieces
-        self.levelPieces = { pieces[$0] }
+        self.init(id: map.id, width: map.width, segments: [Segment(map: map)])
+    }
+
+    /// The first segment's atmosphere.
+    public var atmosphere: Atmosphere {
+        segments.first?.atmosphere ?? BiomeCatalog.fallback.atmosphere
+    }
+
+    /// A level's moving pieces (``VoxelMap/levelPieces``).
+    public func levelPieces(_ id: String) -> VoxelBoard? {
+        levelSegment[id].flatMap { segments[$0].levelPieces(id) }
+    }
+
+    /// A chunk's voxels (`index` into ``chunks``).
+    func chunk(_ index: Int) -> VoxelBoard? {
+        let chunk = chunks[index]
+        return segments[chunk.segment].chunk(chunk.index)
+    }
+
+    /// The sky and light at row `z`: a segment's own, mixed toward the
+    /// segment below across its transition band.
+    public func atmosphere(at z: Double) -> Atmosphere {
+        guard let s = segments.firstIndex(where: { z >= Double($0.top) && z < Double($0.top + $0.height) })
+            ?? (z < 0 ? segments.indices.min { segments[$0].top < segments[$1].top } : segments.indices.max { segments[$0].top < segments[$1].top })
+        else {
+            return atmosphere
+        }
+
+        let segment = segments[s]
+        let bandTop = Double(segment.top + segment.height - segment.band)
+        guard segment.band > 0, z > bandTop, let below = segments.first(where: { $0.top == segment.top + segment.height }) else {
+            return segment.atmosphere
+        }
+
+        let f = (z - bandTop) / Double(segment.band)
+        return Atmosphere.mixed(segment.atmosphere, below.atmosphere, Float(f * f * (3 - 2 * f)))
     }
 }
 
@@ -136,6 +233,8 @@ public struct MapCommand: Equatable, Sendable {
         case travel(from: String, to: String)
         /// Straight to a level at play zoom, no animation (resuming into it).
         case snap(String)
+        /// Scroll (browsing) so map row `z` is in the middle of the screen.
+        case reveal(Double)
     }
 
     public let token: Int
@@ -198,10 +297,22 @@ public final class MapSceneController {
     private var framing: MapFraming?
     private var offset: Double = 0
     private var requested = Set<Int>()
+    /// The sky and light last applied (they follow the camera's row).
+    private var shownAtmosphere: Atmosphere?
+    /// The post-process (its colors follow the camera's row) and its fades.
+    public var postControl: VoxelPostControl?
+    public var postFades: (top: Float, bottom: Float) = (0.12, 0.06) {
+        didSet {
+            if let shownAtmosphere {
+                postControl?.style = VoxelPostStyle(atmosphere: shownAtmosphere, fadeTop: postFades.top, fadeBottom: postFades.bottom)
+            }
+        }
+    }
+
     /// Installed chunks: their entities (under one root) and animators.
     private var chunks: [Int: (root: Entity, ambient: [any AmbientAnimator])] = [:]
     /// The chunks the current view needs.
-    private var wanted: ClosedRange<Int>?
+    private var wanted: Set<Int>?
     /// Called once per map when every chunk on screen is drawn.
     public var onReady: (() -> Void)?
     private var isReady = false
@@ -263,9 +374,7 @@ public final class MapSceneController {
         requested = []
         chunks = [:]
         isReady = false
-        var material = UnlitMaterial(applyPostProcessToneMap: false)
-        material.color = .init(tint: UIColor(display: source.atmosphere.background))
-        backdrop.model?.materials = [material]
+        shownAtmosphere = nil
         backdrop.position = SIMD3(Float(source.width) / 2, -3, Float(source.height) / 2)
         loadLayers()
         refresh()
@@ -303,11 +412,10 @@ public final class MapSceneController {
 
             loadingLayers.insert(level.id)
             let generation = generation
-            let piecesSource = source.levelPieces
             let id = level.id
             let stage = BoardStage(level: data)
             Task { [weak self] in
-                let prepared = await Task.detached(priority: .userInitiated) { piecesSource(id).map(PreparedBoard.init) }.value
+                let prepared = await Task.detached(priority: .userInitiated) { source.levelPieces(id).map(PreparedBoard.init) }.value
                 guard let self, generation == self.generation else {
                     return
                 }
@@ -481,6 +589,10 @@ public final class MapSceneController {
             heldCamera = playCamera(id)
             refresh()
             return done()
+
+        case .reveal:
+            // The view scrolls; the camera follows.
+            return done()
         }
         refresh()
     }
@@ -510,34 +622,40 @@ public final class MapSceneController {
         let eye = target + SIMD3(0, sin(pitch), cos(pitch)) * 120
         camera.look(at: target, from: eye, relativeTo: nil)
 
-        // Mesh the chunks on screen (and one either side).
+        applyAtmosphere(source.atmosphere(at: shot.z))
+
+        // Mesh the chunks on screen (and about one either side).
         let rowPoints = framing.viewWidth / (2 * shot.halfWidth) * sin(MapFraming.pitch)
         let half = framing.viewHeight / 2 / rowPoints
-        let rows = (shot.z - half - 2) ... (shot.z + half + 4)
         let chunkTiles = Double(MapBoardBuilder.chunkTiles)
-        let first = max(0, Int((rows.lowerBound / chunkTiles).rounded(.down)) - 1)
-        let last = min(source.chunkCount - 1, Int((rows.upperBound / chunkTiles).rounded(.down)) + 1)
-        guard first <= last else {
+        let rows = (shot.z - half - 2 - chunkTiles) ... (shot.z + half + 4 + chunkTiles)
+        func overlaps(_ index: Int, _ range: ClosedRange<Double>) -> Bool {
+            let r = source.chunks[index].rows
+            return Double(r.upperBound) > range.lowerBound && Double(r.lowerBound) < range.upperBound
+        }
+        let needed = Set(source.chunks.indices.filter { overlaps($0, rows) })
+        guard !needed.isEmpty else {
             return
         }
 
-        wanted = first ... last
+        wanted = needed
         // Drop chunks well off screen; they mesh again if they come back.
-        for index in Array(chunks.keys) where index < first - 2 || index > last + 2 {
+        let keep = (rows.lowerBound - 2 * chunkTiles) ... (rows.upperBound + 2 * chunkTiles)
+        for index in Array(chunks.keys) where !overlaps(index, keep) {
             chunks.removeValue(forKey: index)?.root.removeFromParent()
             requested.remove(index)
         }
-        for index in first ... last where !requested.contains(index) {
+        for index in needed.sorted() where !requested.contains(index) {
             requested.insert(index)
             let generation = generation
-            let chunk = source.chunk
+            let top = source.segments[source.chunks[index].segment].top
             Task {
-                let prepared = await Task.detached(priority: .userInitiated) { chunk(index).map(PreparedBoard.init) }.value
+                let prepared = await Task.detached(priority: .userInitiated) { source.chunk(index).map(PreparedBoard.init) }.value
                 guard generation == self.generation, self.requested.contains(index), let prepared else {
                     return
                 }
 
-                self.install(prepared, index: index)
+                self.install(prepared, index: index, top: top)
             }
         }
         checkReady()
@@ -555,9 +673,25 @@ public final class MapSceneController {
         }
     }
 
-    private func install(_ prepared: PreparedBoard, index: Int) {
+    /// The sky behind the map and the post-process colors for the row in
+    /// the middle of the screen.
+    private func applyAtmosphere(_ atmosphere: Atmosphere) {
+        guard atmosphere != shownAtmosphere else {
+            return
+        }
+
+        shownAtmosphere = atmosphere
+        var material = UnlitMaterial(applyPostProcessToneMap: false)
+        material.color = .init(tint: UIColor(display: atmosphere.background))
+        backdrop.model?.materials = [material]
+        postControl?.style = VoxelPostStyle(atmosphere: atmosphere, fadeTop: postFades.top, fadeBottom: postFades.bottom)
+    }
+
+    /// `top`: the chunk's segment's first row on the whole map.
+    private func install(_ prepared: PreparedBoard, index: Int, top: Int) {
         let board = prepared.board
         let chunkRoot = Entity()
+        chunkRoot.position = SIMD3(0, 0, Float(top * VoxelScale.tile))
         mapRoot.addChild(chunkRoot)
         var ambient: [any AmbientAnimator] = []
         defer {
@@ -646,12 +780,13 @@ public struct MapSceneView<Overlay: View>: View {
     }
 
     private func applyPost() {
+        controller.postControl = postControl
         if let play {
             // The level screen's fades: under most of the HUD and a little
             // over half of the controls.
-            postControl.style = VoxelPostStyle(atmosphere: source.atmosphere, fadeTop: Float(play.top) * 0.85, fadeBottom: Float(play.bottom) * 0.6)
+            controller.postFades = (Float(play.top) * 0.85, Float(play.bottom) * 0.6)
         } else {
-            postControl.style = VoxelPostStyle(atmosphere: source.atmosphere, fadeTop: 0.12, fadeBottom: 0.06)
+            controller.postFades = (0.12, 0.06)
         }
     }
 
@@ -673,6 +808,13 @@ public struct MapSceneView<Overlay: View>: View {
 
         ranToken = command.token
         controller.load(source)
+        if case let .reveal(row) = command.kind {
+            withAnimation(.easeInOut(duration: 0.6)) {
+                position.scrollTo(y: framing.offset(centering: row))
+            }
+            onCommandFinished(command.token)
+            return
+        }
         if case let .zoomOut(id) = command.kind, let level = source.levels.first(where: { $0.id == id }) {
             // Land the zoom with the level in the middle of the scroll view.
             let target = framing.offset(centering: Double(level.y) + Double(level.height) / 2)

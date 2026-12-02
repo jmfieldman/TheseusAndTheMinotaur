@@ -27,18 +27,21 @@ private func level(_ id: String, optimal: Int? = 3) -> Level {
     return level
 }
 
-private func biome(_ id: String, levels count: Int, window: Int = 2, wreath: Double = 0.5, requires: BiomeGate = BiomeGate()) -> CampaignBiome {
-    let levels = (1 ... max(count, 1)).prefix(count).map { CampaignLevel(level: level("\(id)-\($0)"), position: MapPoint(x: Double($0 * 4), y: 0)) }
-    return CampaignBiome(id: id, name: id.capitalized, style: "stone", position: MapPoint(x: 0, y: 0), requires: requires, window: window, wreathShare: wreath, levels: levels)
+/// A zone of `count` levels stacked upward (the first is the lowest).
+private func zone(_ id: String, levels count: Int, window: Int? = nil) -> CampaignZone {
+    let levels = (0 ..< count).map { i in
+        CampaignLevel(level: level("\(id)-\(i + 1)"), position: MapPoint(x: Double(i % 2 * 6), y: Double((count - 1 - i) * 4)))
+    }
+    return CampaignZone(id: id, name: id.capitalized, style: "stone", window: window, levels: levels)
 }
 
-/// Shore (tutorial, linear, 2 levels) → stone (4 levels, needs 1 wreath) →
-/// forest (2 levels, needs 3 wreaths, 1 gold).
-private let campaign = Campaign(slug: "test", title: "Test", start: "shore", biomes: [
-    biome("shore", levels: 2, window: 0, wreath: 1),
-    biome("stone", levels: 4, requires: BiomeGate(wreaths: 1)),
-    biome("forest", levels: 2, requires: BiomeGate(wreaths: 3, gold: 1)),
-])
+/// Shore (tutorial, in order, 2 levels) → stone (4 levels) → forest (2),
+/// with a window of 2.
+private let campaign = Campaign(slug: "test", title: "Test", zones: [
+    zone("shore", levels: 2, window: 0),
+    zone("stone", levels: 4),
+    zone("forest", levels: 2),
+], window: 2)
 
 private func slot(_ solves: [String: Int]) -> SaveSlot {
     var slot = SaveSlot(campaign: "test", date: Date(timeIntervalSince1970: 0))
@@ -50,13 +53,12 @@ private func slot(_ solves: [String: Int]) -> SaveSlot {
 
 struct CampaignProgressTests {
     @Test func aNewGameStartsOnTheFirstTutorialLevel() {
-        #expect(campaign.newGameLocation == SlotLocation(tier: .level, biome: "shore", level: "shore-1"))
+        #expect(campaign.newGameLocation == SlotLocation(tier: .level, zone: "shore", level: "shore-1"))
         let progress = CampaignProgress(campaign: campaign, slot: slot([:]))
-        #expect(progress.isOpen(biome: "shore"))
-        #expect(!progress.isOpen(biome: "stone"))
         #expect(progress.isOpen(level: "shore-1"))
         #expect(!progress.isOpen(level: "shore-2"))
         #expect(!progress.isOpen(level: "stone-1"))
+        #expect(progress.currentLevel == "shore-1")
     }
 
     @Test func starsAreWhiteForASolveAndGoldForOptimal() {
@@ -64,40 +66,38 @@ struct CampaignProgressTests {
         #expect(progress.stars("shore-1") == .gold)
         #expect(progress.stars("shore-2") == .white)
         #expect(progress.stars("stone-1") == LevelStars.unearned)
-        #expect(progress.starCount(in: campaign.biomes[0]) == 3)
+        #expect(progress.starCount(in: campaign.zones[0]) == 3)
+        #expect(progress.solvedCount(in: campaign.zones[0]) == 2)
     }
 
-    @Test func theWindowOpensLevelsPastTheSolvedCount() {
+    @Test func oneWindowRunsOverTheWholeClimb() {
+        // Order: shore-1 0, shore-2 1, stone-1 2 … stone-4 5, forest-1 6.
         var progress = CampaignProgress(campaign: campaign, slot: slot(["shore-1": 3, "shore-2": 5]))
-        #expect(progress.isOpen(biome: "stone"))
         #expect((1 ... 4).map { progress.isOpen(level: "stone-\($0)") } == [true, true, true, false])
 
+        // A solve far ahead widens the window for everything below it.
         progress = CampaignProgress(campaign: campaign, slot: slot(["shore-1": 3, "shore-2": 3, "stone-3": 9]))
         #expect((1 ... 4).map { progress.isOpen(level: "stone-\($0)") } == [true, true, true, true])
+        #expect(progress.isOpen(level: "forest-1") == false)
     }
 
-    @Test func wreathsAndGates() {
-        // Shore: both solved, both gold → white and gold wreaths (2).
-        // Stone: 2 of 4 solved (share 0.5) → white (1). Total 3, gold 1.
-        let progress = CampaignProgress(campaign: campaign, slot: slot(["shore-1": 3, "shore-2": 3, "stone-1": 3, "stone-2": 7]))
-        #expect(progress.wreaths(of: campaign.biomes[0]) == BiomeWreaths(white: true, gold: true))
-        #expect(progress.wreaths(of: campaign.biomes[1]) == BiomeWreaths(white: true, gold: false))
-        #expect(progress.wreathCount == 3)
-        #expect(progress.goldWreathCount == 1)
-        #expect(progress.isOpen(biome: "forest"))
-
-        let short = CampaignProgress(campaign: campaign, slot: slot(["shore-1": 3, "shore-2": 4, "stone-1": 3, "stone-2": 7]))
-        #expect(short.wreathCount == 2)
-        #expect(!short.isOpen(biome: "forest"))
+    @Test func theTutorialGatesEverythingAbove() {
+        // shore-2 unsolved: nothing above the shore opens, whatever is solved.
+        let progress = CampaignProgress(campaign: campaign, slot: slot(["shore-1": 3, "stone-1": 3]))
+        #expect(progress.isOpen(level: "shore-2"))
+        #expect(progress.isOpen(level: "stone-1"))
+        #expect(!progress.isOpen(level: "stone-2"))
     }
 
-    @Test func theNextLevelIsTheNextOpenUnsolvedOne() {
+    @Test func theNextLevelIsTheNextOpenUnsolvedOneAbove() {
         let progress = CampaignProgress(campaign: campaign, slot: slot(["shore-1": 3, "shore-2": 3, "stone-2": 4]))
         #expect(progress.nextLevel(after: "stone-2") == "stone-3")
         let wrapped = CampaignProgress(campaign: campaign, slot: slot(["shore-1": 3, "shore-2": 3, "stone-1": 4, "stone-3": 4, "stone-4": 4]))
-        #expect(wrapped.nextLevel(after: "stone-4") == "stone-2")
-        let done = CampaignProgress(campaign: campaign, slot: slot(["shore-1": 3, "shore-2": 3]))
-        #expect(done.nextLevel(after: "shore-2") == nil)
+        #expect(wrapped.nextLevel(after: "stone-4") == "forest-1")
+        #expect(wrapped.nextLevel(after: "forest-1") == "forest-2")
+        #expect(wrapped.nextLevel(after: "forest-2") == "stone-2")
+        let all = Dictionary(uniqueKeysWithValues: campaign.orderedLevels.map { ($0.id, 3) })
+        #expect(CampaignProgress(campaign: campaign, slot: slot(all)).nextLevel(after: "forest-2") == nil)
     }
 }
 
@@ -107,25 +107,23 @@ struct CampaignValidationTests {
     }
 
     @Test func findsStructuralProblems() {
-        var overlapping = biome("stone", levels: 2, requires: BiomeGate(wreaths: 9))
-        overlapping = CampaignBiome(id: "stone", name: "Stone", style: "stone", position: MapPoint(x: 0, y: 0), requires: overlapping.requires, window: -1, wreathShare: 0, levels: [
+        let overlapping = CampaignZone(id: "stone", name: "Stone", style: "stone", window: -1, levels: [
             CampaignLevel(level: level("a"), position: MapPoint(x: 0, y: 0)),
             CampaignLevel(level: level("b", optimal: nil), position: MapPoint(x: 2, y: 1)),
             CampaignLevel(level: level("a"), position: MapPoint(x: 10, y: 0)),
+            CampaignLevel(level: level("c"), position: MapPoint(x: 18, y: 8)),
         ])
-        let broken = Campaign(slug: "broken", title: "Broken", start: "shore", biomes: [biome("shore", levels: 1), overlapping, biome("empty", levels: 0)])
+        let broken = Campaign(slug: "broken", title: "Broken", zones: [zone("shore", levels: 1), overlapping, zone("empty", levels: 0), zone("shore", levels: 0)])
         let issues = Set(broken.validate())
         #expect(issues.contains(.duplicateLevel("a")))
         #expect(issues.contains(.unsolvedLevel("b")))
-        #expect(issues.contains(.overlappingLevels(biome: "stone", "a", "b")))
-        #expect(issues.contains(.badWindow(biome: "stone", window: -1)))
-        #expect(issues.contains(.badWreathShare(biome: "stone", share: 0)))
-        #expect(issues.contains(.emptyBiome("empty")))
-        #expect(issues.contains(.unreachableBiome("stone")))
-        #expect(!issues.contains(.unreachableBiome("empty")))
+        #expect(issues.contains(.overlappingLevels(zone: "stone", "a", "b")))
+        #expect(issues.contains(.badWindow(zone: "stone", window: -1)))
+        #expect(issues.contains(.levelOutsideWidth(zone: "stone", level: "c")))
+        #expect(issues.contains(.emptyZone("empty")))
+        #expect(issues.contains(.duplicateZone("shore")))
 
-        let noStart = Campaign(slug: "x", title: "X", start: "nowhere", biomes: [biome("shore", levels: 1)])
-        #expect(noStart.validate() == [.unknownStart("nowhere")])
+        #expect(Campaign(slug: "x", title: "X", zones: []).validate() == [.noZones])
     }
 }
 
@@ -137,14 +135,10 @@ struct CampaignLoadingTests {
         try FileManager.default.createDirectory(at: folder.appendingPathComponent("shore"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: root.appendingPathComponent("_scratch"), withIntermediateDirectories: true)
 
-        let encoder = JSONEncoder()
-        try encoder.encode(CampaignManifest(title: "Demo", start: "shore", biomes: [
-            .init(folder: "shore", position: MapPoint(x: 1, y: 2)),
-            .init(folder: "stone", position: MapPoint(x: 5, y: 2), requires: BiomeGate(wreaths: 1)),
-        ]))
-        .write(to: folder.appendingPathComponent(Campaign.manifestName))
-        try Data(#"{"name": "Shore", "style": "shore", "levels": [{"id": "s1", "position": {"x": 0, "y": 0}}, {"id": "s2", "position": {"x": 4, "y": 0}}]}"#.utf8)
-            .write(to: folder.appendingPathComponent("shore/biome.json"))
+        try Data(#"{"title": "Demo", "zones": ["shore", "stone"], "window": 4}"#.utf8)
+            .write(to: folder.appendingPathComponent(Campaign.manifestName))
+        try Data(#"{"name": "Shore", "style": "shore", "window": 0, "levels": [{"id": "s1", "position": {"x": 0, "y": 4}}, {"id": "s2", "position": {"x": 4, "y": 0}}]}"#.utf8)
+            .write(to: folder.appendingPathComponent("shore/zone.json"))
         try LevelCoding.encode(level("s1")).write(to: folder.appendingPathComponent("shore/s1.json"))
 
         #expect(Campaign.slugs(in: root) == ["demo"])
@@ -152,11 +146,14 @@ struct CampaignLoadingTests {
         let loaded = try Campaign.load(from: folder)
         #expect(loaded.slug == "demo")
         #expect(loaded.title == "Demo")
-        #expect(loaded.biomes.map(\.id) == ["shore"])
-        #expect(loaded.biomes[0].window == BiomeManifest.defaultWindow)
-        #expect(loaded.biomes[0].levels.map(\.id) == ["s1"])
+        #expect(loaded.width == CampaignManifest.defaultWidth)
+        #expect(loaded.window == 4)
+        #expect(loaded.zones.map(\.id) == ["shore"])
+        #expect(loaded.zones[0].window == 0)
+        #expect(loaded.zones[0].levels.map(\.id) == ["s1"])
+        #expect(loaded.zones[0].levels[0].position == MapPoint(x: 0, y: 4))
         #expect(loaded.loadIssues.contains(.unreadable(path: "shore/s2.json", reason: "missing")))
-        #expect(loaded.loadIssues.contains(.unreadable(path: "stone/biome.json", reason: "missing")))
+        #expect(loaded.loadIssues.contains(.unreadable(path: "stone/zone.json", reason: "missing")))
 
         #expect(throws: CampaignError.self) {
             try Campaign.load(from: root.appendingPathComponent("_scratch"))
@@ -189,18 +186,32 @@ struct SessionHistoryTests {
     }
 }
 
-struct CampaignMapLayoutTests {
-    @Test func readsTheMapBlock() {
-        let base = biome("stone", levels: 2)
-        let levels = base.levels.enumerated().map { CampaignLevel(level: $1.level, position: MapPoint(x: 1, y: Double($0 * 8))) }
-        let mapped = CampaignBiome(id: "stone", name: "Stone", style: "stone", position: base.position, map: ["width": 12, "seed": 4, "paths": [[[1, 2], [3, 4]]]], levels: levels)
-        let layout = mapped.mapLayout
-        #expect(layout.id == "stone")
-        #expect(layout.width == 12)
-        #expect(layout.height == 8 + 2 + MapLayout.bottomRoom)
-        #expect(layout.seed == 4)
-        #expect(layout.paths == [[SIMD2(1, 2), SIMD2(3, 4)]])
-        #expect(layout.entries.map(\.y) == [0, 8])
-        #expect(mapped.voxelBiome.id == "stone")
+struct ClimbLayoutTests {
+    @Test func zonesStackIntoSegmentsWithNoGaps() {
+        let (segments, height) = campaign.climb
+        #expect(segments.map(\.id) == ["shore", "stone", "forest"])
+        #expect(segments.map(\.height).reduce(0, +) == height)
+        // Bottom zone at the bottom; each segment ends where the one below starts.
+        #expect(segments[0].top + segments[0].height == height)
+        for (lower, upper) in zip(segments, segments.dropFirst()) {
+            #expect(upper.top + upper.height == lower.top)
+            #expect(upper.layout.blend?.rows == ClimbLayout.band)
+            #expect(lower.layout.cropTop == ClimbLayout.band)
+            // The upper frame's bottom band is the lower frame's cropped top.
+            #expect(upper.layout.height - upper.layout.cropTop == upper.height)
+        }
+        #expect(segments.last?.layout.cropTop == 0)
+        #expect(segments[0].layout.blend == nil)
+        #expect(segments[0].layout.entries.first?.level.id == "shore-1")
+        #expect(segments.allSatisfy { $0.layout.width == campaign.width })
+    }
+
+    @Test func levelsKeepTheirZonePositions() {
+        let (segments, _) = campaign.climb
+        let stone = segments[1]
+        // The first stone level is the lowest (zone-local y 12).
+        #expect(stone.layout.entries.map(\.y) == [12, 8, 4, 0].map { $0 + stone.layout.cropTop + ClimbLayout.zonePad })
+        #expect(stone.levelOffset == stone.top + ClimbLayout.zonePad)
+        #expect(campaign.zones[1].voxelBiome.id == "stone")
     }
 }

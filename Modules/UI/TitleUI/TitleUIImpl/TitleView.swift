@@ -10,7 +10,7 @@ import SFSafeSymbols
 import SwiftUI
 import SwiftUIEx
 
-/// The title menu (`docs/design/game-structure.md#Title menu`). The Crete
+/// The title menu (`docs/design/game-structure.md#Title menu`). The climb
 /// map will sit behind it; for now a plain backdrop.
 public struct TitleView: HostedView {
     let viewModel: TitleViewModel
@@ -170,9 +170,9 @@ struct SlotCard: View {
                         .frame(width: 30)
                     if let summary {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(summary.biomeName ?? "Crete")
+                            Text(summary.zoneName ?? "The climb")
                                 .font(.system(.headline, design: .serif))
-                            Text("\(summary.solved)/\(summary.total) solved · \(summary.goldStars) gold · \(summary.wreaths) wreaths")
+                            Text("\(summary.solved)/\(summary.total) solved · \(summary.goldStars) gold")
                                 .font(.system(.caption, design: .rounded).monospacedDigit())
                                 .foregroundStyle(GameStyle.secondaryText)
                             if let date = summary.lastPlayed {

@@ -50,11 +50,11 @@ public enum LevelTool {
       config [--config FILE] [--set key=value]...
                                       print the generator configuration (defaults
                                       plus overrides): the keys generate accepts
-      maps CAMPAIGN [--biome ID]... [--force] [--preview DIR]
-                                      build the campaign's Crete map (--biome crete) and
-                                      biome maps that are missing or stale (--force:
-                                      all), saved in map/ and <biome>/map/; --preview
-                                      writes a top-down PNG of each
+      maps CAMPAIGN [--zone ID]... [--force] [--preview DIR]
+                                      build the climb's map segments that are missing
+                                      or stale (--force: all), one per zone, saved in
+                                      <zone>/map/; --preview writes a top-down PNG of
+                                      the whole climb
       help [edit]
     """
 

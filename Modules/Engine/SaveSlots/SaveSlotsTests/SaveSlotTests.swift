@@ -63,13 +63,19 @@ struct SaveSlotTests {
 
     @Test func locationsRoundTrip() throws {
         var slot = SaveSlot(campaign: "test", date: early)
-        let inLevel = SlotLocation(tier: .level, biome: "stone", level: "stone-04", history: "EEW.N", cursor: 3)
+        let inLevel = SlotLocation(tier: .level, zone: "stone", level: "stone-04", history: "EEW.N", cursor: 3)
         slot.location = inLevel
         #expect(try SaveSlot.decode(slot.encode()).location == inLevel)
 
-        slot.location = SlotLocation(tier: .biome, biome: "stone")
-        #expect(slot.location == SlotLocation(tier: .biome, biome: "stone"))
+        slot.location = SlotLocation(tier: .climb)
+        #expect(slot.location == SlotLocation(tier: .climb))
         #expect(slot["location"]?["history"] == nil)
+    }
+
+    @Test func oldMapLocationsReadAsTheClimb() {
+        #expect(SlotLocation(json: ["tier": "crete"]) == SlotLocation(tier: .climb))
+        #expect(SlotLocation(json: ["tier": "biome", "biome": "stone"]) == SlotLocation(tier: .climb, zone: "stone"))
+        #expect(SlotLocation(json: ["tier": "level", "biome": "stone", "level": "s1"])?.zone == "stone")
     }
 
     @Test func slotKeysArePerCampaign() {
@@ -89,15 +95,15 @@ struct SaveSlotMergeTests {
     }
 
     @Test func progressIsAUnionAndLocationComesFromTheNewer() {
-        let phone = slot(at: early, solves: ["a": 10, "b": 8], location: SlotLocation(tier: .level, biome: "x", level: "b", history: "NN", cursor: 2))
-        var tv = slot(at: late, solves: ["a": 12, "c": 5], location: SlotLocation(tier: .crete))
+        let phone = slot(at: early, solves: ["a": 10, "b": 8], location: SlotLocation(tier: .level, zone: "x", level: "b", history: "NN", cursor: 2))
+        var tv = slot(at: late, solves: ["a": 12, "c": 5], location: SlotLocation(tier: .climb))
         tv.created = late
 
         for merged in [SaveSlot.merged(phone, tv), SaveSlot.merged(tv, phone)] {
             #expect(merged.best("a") == 10)
             #expect(merged.best("b") == 8)
             #expect(merged.best("c") == 5)
-            #expect(merged.location == SlotLocation(tier: .crete))
+            #expect(merged.location == SlotLocation(tier: .climb))
             #expect(merged.lastPlayed == late)
             #expect(merged.created == early)
         }
@@ -121,7 +127,7 @@ struct SaveSlotMergeTests {
     }
 
     @Test func mergingIsIdempotent() {
-        let a = slot(at: early, solves: ["a": 3], location: SlotLocation(tier: .biome, biome: "x"))
+        let a = slot(at: early, solves: ["a": 3], location: SlotLocation(tier: .climb))
         #expect(SaveSlot.merged(a, a) == a)
     }
 }

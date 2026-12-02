@@ -165,6 +165,48 @@ public struct Atmosphere: Sendable, Equatable {
 
 extension Atmosphere: Codable {}
 
+public extension Atmosphere {
+    /// Part way from `a` to `b` (`t` in 0…1): colors mixed in display RGB,
+    /// the sun's direction re-normalized. For the sky and light across a
+    /// transition band on the climb.
+    static func mixed(_ a: Atmosphere, _ b: Atmosphere, _ t: Float) -> Atmosphere {
+        let t = min(max(t, 0), 1)
+        guard t > 0 else {
+            return a
+        }
+
+        guard t < 1 else {
+            return b
+        }
+
+        func color(_ x: Int, _ y: Int) -> Int {
+            var out = 0
+            for shift in [16, 8, 0] {
+                let p = Float((x >> shift) & 0xFF), q = Float((y >> shift) & 0xFF)
+                out |= Int((p + (q - p) * t).rounded()) << shift
+            }
+            return out
+        }
+        func mix(_ x: Float, _ y: Float) -> Float {
+            x + (y - x) * t
+        }
+        let sun = a.sunDirection + (b.sunDirection - a.sunDirection) * t
+        let length = (sun * sun).sum().squareRoot()
+        return Atmosphere(
+            background: color(a.background, b.background),
+            vignette: color(a.vignette, b.vignette),
+            vignetteAlpha: mix(a.vignetteAlpha, b.vignetteAlpha),
+            sunColor: color(a.sunColor, b.sunColor),
+            sunIntensity: mix(a.sunIntensity, b.sunIntensity),
+            sunDirection: length > 0 ? sun / length : b.sunDirection,
+            skyColor: color(a.skyColor, b.skyColor),
+            groundColor: color(a.groundColor, b.groundColor),
+            hemisphereIntensity: mix(a.hemisphereIntensity, b.hemisphereIntensity),
+            glow: mix(a.glow, b.glow),
+        )
+    }
+}
+
 extension VoxelLight: Codable {}
 
 extension AmbientEffect: Codable {}

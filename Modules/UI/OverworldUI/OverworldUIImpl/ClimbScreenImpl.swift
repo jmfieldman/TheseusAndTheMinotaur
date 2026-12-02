@@ -1,5 +1,5 @@
 //
-//  BiomeMapScreenImpl.swift
+//  ClimbScreenImpl.swift
 //  Copyright © 2026 Theseus.
 //
 
@@ -23,9 +23,9 @@ import UIKit
 import VoxelBoard
 
 @MainActor
-public final class BiomeMapScreenImpl: HostingScreen<BiomeMapScreenModel, BiomeMapView>, BiomeMapScreen {
-    public convenience init(builder: BiomeMapScreenBuilder) {
-        self.init(controllerModel: BiomeMapScreenModel(biomeID: builder.biomeID, openLevel: builder.openLevel))
+public final class ClimbScreenImpl: HostingScreen<ClimbScreenModel, ClimbView>, ClimbScreen {
+    public convenience init(builder: ClimbScreenBuilder) {
+        self.init(controllerModel: ClimbScreenModel(openLevel: builder.openLevel))
     }
 
     #if os(iOS)
@@ -48,7 +48,8 @@ public enum MapLevelState: Equatable, Sendable {
     case gold
 }
 
-/// A level's marker on the map: where it is (tiles) and how it stands.
+/// A level's marker on the map: where it is (tiles, rows from the climb's
+/// top) and how it stands.
 public struct MapLevelBadge: Equatable, Sendable, Identifiable {
     public var id: String
     public var name: String
@@ -61,17 +62,24 @@ public struct MapLevelBadge: Equatable, Sendable, Identifiable {
     public var isNext: Bool
 }
 
-/// The biome map's logic: which map to show, each level's state, and
-/// playing a level in the map's own scene: the camera zooms down to it, the
-/// level's game logic (a ``LevelPlayer``) drives the pieces and actors on
-/// the map, and its HUD sits over the scene. Back zooms out again; Next
-/// level pans to the next one.
+/// A zone's name on the climb, at the foot of the zone.
+public struct ZoneLabel: Equatable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    /// The row it sits on.
+    public var row: Double
+}
+
+/// The climb's logic: the map to show, each level's state, and playing a
+/// level in the map's own scene: the camera zooms down to it, the level's
+/// game logic (a ``LevelPlayer``) drives the pieces and actors on the map,
+/// and its HUD sits over the scene. Back zooms out again; Next level pans
+/// up to the next one.
 @MainActor
-public final class BiomeMapScreenModel: HostingScreenModel, LevelHost {
+public final class ClimbScreenModel: HostingScreenModel, LevelHost {
     public weak var viewController: UIViewController?
 
     private let campaigns: CampaignManager
-    private let biomeID: String
     private let source = MutableProperty<MapSource?>(nil)
     private let onPlay: (@MainActor (String) -> Void)?
     private let command = MutableProperty<MapCommand?>(nil)
@@ -87,29 +95,30 @@ public final class BiomeMapScreenModel: HostingScreenModel, LevelHost {
     /// A level to open as soon as the map is up (resuming into it).
     private var openLevel: String?
 
-    public private(set) lazy var viewModel = BiomeMapViewModel(
-        name: campaigns.campaign.value?.biome(biomeID)?.name ?? biomeID,
+    public private(set) lazy var viewModel = ClimbViewModel(
+        name: campaigns.campaign.value?.title ?? "",
         source: Property(mirroring: source),
-        badges: Property(tracking: { [campaigns, biomeID] in Self.badges(campaigns: campaigns, biomeID: biomeID) }),
+        badges: Property(tracking: { [campaigns] in Self.badges(campaigns: campaigns) }),
+        zones: Self.zoneLabels(campaigns: campaigns),
         command: Property(mirroring: command),
-        levels: Self.levels(campaigns: campaigns, biomeID: biomeID),
+        levels: Self.levels(campaigns: campaigns),
         player: Property(mirroring: player),
         arrived: Property(mirroring: arrived),
         openTask: .weak(self) { `self`, id in self.open(id) },
         backTask: .weak(self) { `self`, _ in self.back() },
+        revealTask: .weak(self) { `self`, row in self.issue(.reveal(row)) {} },
         commandFinishedTask: .weak(self) { `self`, token in self.afterCommand.removeValue(forKey: token)?() },
     )
 
-    public init(biomeID: String, openLevel: String? = nil, campaigns: CampaignManager = Inject(), onPlay: (@MainActor (String) -> Void)? = nil) {
-        self.biomeID = biomeID
+    public init(openLevel: String? = nil, campaigns: CampaignManager = Inject(), onPlay: (@MainActor (String) -> Void)? = nil) {
         self.openLevel = openLevel
         self.campaigns = campaigns
         self.onPlay = onPlay
         loadMap()
     }
 
-    /// The map is on screen (pushed from Crete, or resumed): open the level
-    /// being resumed, else save the map as the player's location.
+    /// The climb is on screen (from the title, or resumed): open the level
+    /// being resumed, else save the climb as the player's location.
     func appeared() {
         if let id = openLevel {
             openLevel = nil
@@ -118,7 +127,7 @@ public final class BiomeMapScreenModel: HostingScreenModel, LevelHost {
                 self?.arrive()
             }
         } else if player.value == nil {
-            campaigns.updateLocation(SlotLocation(tier: .biome, biome: biomeID))
+            campaigns.updateLocation(SlotLocation(tier: .climb))
         }
     }
 
@@ -150,7 +159,7 @@ public final class BiomeMapScreenModel: HostingScreenModel, LevelHost {
     /// Back from a level: the HUD fades and the map zooms out.
     public func leaveLevel(_ id: String) {
         stop()
-        campaigns.updateLocation(SlotLocation(tier: .biome, biome: biomeID))
+        campaigns.updateLocation(SlotLocation(tier: .climb))
         issue(.zoomOut(id)) {}
     }
 
@@ -169,57 +178,87 @@ public final class BiomeMapScreenModel: HostingScreenModel, LevelHost {
         command.value = MapCommand(token: commandToken, kind: kind)
     }
 
-    /// The saved map if it's current, else one built now (and a warning: run
-    /// `theseus-level maps` to save it).
+    /// The saved zone segments where they're current, else ones built now
+    /// (and a warning: run `theseus-level maps` to save them).
     private func loadMap() {
-        guard let campaign = campaigns.campaign.value, let biome = campaign.biome(biomeID) else {
+        guard let campaign = campaigns.campaign.value else {
             return
         }
 
-        if let header = CampaignMaps.currentHeader(campaign, biome: biome), let folder = campaign.folder(of: biome) {
-            source.value = MapSource(header: header, folder: VoxelMapFile.folder(in: folder))
+        let (segments, _) = campaign.climb
+        let headers = CampaignMaps.currentHeaders(campaign)
+        let band = ClimbLayout.band
+        func saved(_ i: Int) -> MapSource.Segment? {
+            guard let header = headers[i], let folder = campaign.mapFolder(of: campaign.zones[i]) else {
+                return nil
+            }
+
+            return MapSource.Segment(header: header, folder: folder, top: segments[i].top, band: i > 0 ? band : 0)
+        }
+        let ready = segments.indices.map(saved)
+        let slug = campaign.slug, width = campaign.width
+        if ready.allSatisfy({ $0 != nil }) {
+            source.value = MapSource(id: slug, width: width, segments: ready.compactMap(\.self))
             return
         }
 
-        Log(.game, .error, "Map for \(biomeID) is missing or stale; building it now. Run `bin/theseus-level maps Campaigns/\(campaign.slug)`.")
-        let layout = biome.mapLayout
-        let voxelBiome = biome.voxelBiome
+        let stale = segments.indices.filter { ready[$0] == nil }.map { segments[$0].id }
+        Log(.game, .error, "Map segments \(stale) are missing or stale; building them now. Run `bin/theseus-level maps Campaigns/\(slug)`.")
         Task {
-            let map = await Task.detached(priority: .userInitiated) { MapBoardBuilder().build(layout, biome: voxelBiome) }.value
-            self.source.value = MapSource(map: map)
+            let built = await Task.detached(priority: .userInitiated) {
+                segments.indices.map { i in
+                    ready[i] ?? MapSource.Segment(map: MapBoardBuilder().build(segments[i].layout, biome: segments[i].biome), top: segments[i].top, band: i > 0 ? band : 0)
+                }
+            }.value
+            self.source.value = MapSource(id: slug, width: width, segments: built)
         }
     }
 
-    /// The biome's levels by id (for their moving pieces on the map).
-    static func levels(campaigns: CampaignManager, biomeID: String) -> [String: Level] {
-        let levels = campaigns.campaign.value?.biome(biomeID)?.levels ?? []
+    /// Every level by id (for their moving pieces on the map).
+    static func levels(campaigns: CampaignManager) -> [String: Level] {
+        let levels = campaigns.campaign.value?.orderedLevels ?? []
         return Dictionary(levels.map { ($0.id, $0.level) }) { first, _ in first }
     }
 
-    static func badges(campaigns: CampaignManager, biomeID: String) -> [MapLevelBadge] {
-        guard let biome = campaigns.campaign.value?.biome(biomeID) else {
+    /// Each zone's name, at the foot of the zone.
+    static func zoneLabels(campaigns: CampaignManager) -> [ZoneLabel] {
+        guard let campaign = campaigns.campaign.value else {
+            return []
+        }
+
+        return zip(campaign.zones, campaign.climb.segments).map { zone, segment in
+            ZoneLabel(id: zone.id, name: zone.name, row: Double(segment.top + segment.height) - Double(ClimbLayout.band) / 2)
+        }
+    }
+
+    /// Every level's marker, bottom first; the lowest open, unsolved one is
+    /// next.
+    static func badges(campaigns: CampaignManager) -> [MapLevelBadge] {
+        guard let campaign = campaigns.campaign.value else {
             return []
         }
 
         let progress = campaigns.progress.value
-        var nextFound = false
-        return biome.levels.map { level in
-            let open = progress?.isOpen(level: level.id) ?? false
-            let stars = progress?.stars(level.id) ?? .unearned
-            let state: MapLevelState = !open ? .locked : stars == .gold ? .gold : stars == .white ? .solved : .open
-            let isNext = !nextFound && state == .open
-            nextFound = nextFound || isNext
-            return MapLevelBadge(
-                id: level.id,
-                name: level.level.name.isEmpty ? level.id : level.level.name,
-                x: Int(level.position.x.rounded()),
-                y: Int(level.position.y.rounded()),
-                width: level.level.width,
-                height: level.level.height,
-                state: state,
-                isNext: isNext,
-            )
+        let current = progress?.currentLevel
+        var badges: [MapLevelBadge] = []
+        for (zone, segment) in zip(campaign.zones, campaign.climb.segments) {
+            for level in zone.levels {
+                let open = progress?.isOpen(level: level.id) ?? false
+                let stars = progress?.stars(level.id) ?? .unearned
+                let state: MapLevelState = !open ? .locked : stars == .gold ? .gold : stars == .white ? .solved : .open
+                badges.append(MapLevelBadge(
+                    id: level.id,
+                    name: level.level.name.isEmpty ? level.id : level.level.name,
+                    x: Int(level.position.x.rounded()),
+                    y: segment.levelOffset + Int(level.position.y.rounded()),
+                    width: level.level.width,
+                    height: level.level.height,
+                    state: state,
+                    isNext: state == .open && level.id == current,
+                ))
+            }
         }
+        return badges
     }
 
     private func open(_ id: String) {
@@ -247,13 +286,14 @@ public final class BiomeMapScreenModel: HostingScreenModel, LevelHost {
 }
 
 @Observable @MainActor
-public final class BiomeMapViewModel {
+public final class ClimbViewModel {
     public let name: String
     public let source: Property<MapSource?>
     public let badges: Property<[MapLevelBadge]>
+    public let zones: [ZoneLabel]
     /// The camera move to run.
     public let command: Property<MapCommand?>
-    /// The biome's levels by id.
+    /// Every level by id.
     public let levels: [String: Level]
     /// The level being played, if any.
     public let player: Property<LevelPlayer?>
@@ -261,50 +301,57 @@ public final class BiomeMapViewModel {
     public let arrived: Property<Bool>
     public let openTask: SerialTask<String, Void>
     public let backTask: SerialTask<Void, Void>
+    /// Scrolls to a row (the jump-to-current button).
+    public let revealTask: SerialTask<Double, Void>
     public let commandFinishedTask: SerialTask<Int, Void>
 
     public init(
         name: String = "",
         source: Property<MapSource?> = .constant(nil),
         badges: Property<[MapLevelBadge]> = .constant([]),
+        zones: [ZoneLabel] = [],
         command: Property<MapCommand?> = .constant(nil),
         levels: [String: Level] = [:],
         player: Property<LevelPlayer?> = .constant(nil),
         arrived: Property<Bool> = .constant(false),
         openTask: SerialTask<String, Void> = SerialTask { _ in },
         backTask: SerialTask<Void, Void> = SerialTask { _ in },
+        revealTask: SerialTask<Double, Void> = SerialTask { _ in },
         commandFinishedTask: SerialTask<Int, Void> = SerialTask { _ in },
     ) {
         self.name = name
         self.source = source
         self.badges = badges
+        self.zones = zones
         self.command = command
         self.levels = levels
         self.player = player
         self.arrived = arrived
         self.openTask = openTask
         self.backTask = backTask
+        self.revealTask = revealTask
         self.commandFinishedTask = commandFinishedTask
     }
 
-    /// The row to center on first: the next level to play.
-    var initialRow: Double {
+    /// The row of the level to play next (else the highest open one).
+    var currentRow: Double {
         let badges = badges.value
         let focus = badges.first(where: \.isNext) ?? badges.last { $0.state != .locked } ?? badges.first
         return focus.map { Double($0.y) + Double($0.height) / 2 } ?? 0
     }
 }
 
-/// The biome map: the voxel map scrolling under a header, with a marker
-/// over each level (stars, a lock, or a glow on the next one).
-public struct BiomeMapView: HostedView {
-    let viewModel: BiomeMapViewModel
+/// The climb: the voxel map scrolling under a header, with a marker over
+/// each level (stars, a lock, or a glow on the next one) and each zone's
+/// name in the margin at its foot.
+public struct ClimbView: HostedView {
+    let viewModel: ClimbViewModel
     private let headerHeight: Double = 120
     /// What the level HUD and controls cover, points, and the screen height.
     @State private var levelInsets = BoardInsets()
     @State private var screenHeight: Double = 1
 
-    public init(viewModel: BiomeMapViewModel) {
+    public init(viewModel: ClimbViewModel) {
         self.viewModel = viewModel
     }
 
@@ -314,7 +361,7 @@ public struct BiomeMapView: HostedView {
                 MapSceneView(
                     source: source,
                     topInset: headerHeight,
-                    initialRow: viewModel.initialRow,
+                    initialRow: viewModel.currentRow,
                     command: viewModel.command.value,
                     levels: viewModel.levels,
                     play: play,
@@ -378,11 +425,24 @@ public struct BiomeMapView: HostedView {
                     .frame(width: 32, height: 32)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("Crete")
+            .accessibilityLabel("Title")
             #endif
             Text(viewModel.name)
                 .font(.system(.title3, design: .serif, weight: .semibold))
             Spacer()
+            #if os(iOS)
+            // tvOS: the remote's focus starts on the next level and scrolls
+            // the map, so the button would only steal that first focus.
+            Button {
+                viewModel.revealTask.fire(viewModel.currentRow)
+            } label: {
+                Image(systemSymbol: .scope)
+                    .font(.system(.headline, weight: .semibold))
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Current level")
+            #endif
             Label("\(solved)/\(badges.count)", systemSymbol: .starFill)
                 .font(.system(.subheadline, design: .rounded).monospacedDigit())
             if gold > 0 {
@@ -403,6 +463,21 @@ public struct BiomeMapView: HostedView {
 
     private func markers(_ framing: MapFraming) -> some View {
         ZStack(alignment: .topLeading) {
+            ForEach(viewModel.zones) { zone in
+                let point = framing.contentPoint(x: 0.6, z: zone.row)
+                Text(zone.name.localizedUppercase)
+                    .font(.system(.caption, design: .serif, weight: .bold))
+                    .tracking(2)
+                    .foregroundStyle(GameStyle.text)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(GameStyle.tint, in: Capsule())
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .fixedSize()
+                    .alignmentGuide(.leading) { _ in -point.x }
+                    .alignmentGuide(.top) { d in -point.y + d.height / 2 }
+                    .accessibilityAddTraits(.isHeader)
+            }
             ForEach(viewModel.badges.value) { badge in
                 let topLeft = framing.contentPoint(x: Double(badge.x), z: Double(badge.y))
                 let bottomRight = framing.contentPoint(x: Double(badge.x + badge.width), z: Double(badge.y + badge.height))

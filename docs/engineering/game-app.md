@@ -46,7 +46,7 @@ See [[open-questions]] for the table.
 |---|---|---|
 | `GameInput` | `{}` (+ tests) | `GameAction` (move, wait, undo, reset), `InputBuffer` (last press wins, fast-forward), `SwipeClassifier`, `HardwareInputMonitor` (keyboard via `GCKeyboard`; extended gamepads; the Siri Remote as a micro gamepad) |
 | `VoxelBoard` | `{}` (+ tests), Engine | pure Swift: level → `VoxelBoard` (plan, build passes, biomes, props), `.voxels` files, the light-baking mesher, voxel actors ([[voxel-board]]) |
-| `BoardScene` | `{}` (+ tests) | `BoardGeometry` (tile → world), `Choreography` / `Choreographer` (pure timelines from `TurnRecord`s), `LevelLayer` (one level's pieces, actors, effects and playback, with no camera), `BoardSceneController` + `BoardSceneView` (a level on its own), `MapSceneController` + `MapSceneView` (a biome map and the level being played, one scene), voxel rendering (`VoxelRender`, `VoxelActorBody`, `VoxelPostEffect`, `AmbientAnimators`) |
+| `BoardScene` | `{}` (+ tests) | `BoardGeometry` (tile → world), `Choreography` / `Choreographer` (pure timelines from `TurnRecord`s), `LevelLayer` (one level's pieces, actors, effects and playback, with no camera), `BoardSceneController` + `BoardSceneView` (a level on its own), `MapSceneController` + `MapSceneView` (the climb, from stacked zone segments with the sky following the camera, and the level being played, one scene), voxel rendering (`VoxelRender`, `VoxelActorBody`, `VoxelPostEffect`, `AmbientAnimators`) |
 | `LevelPlayUI` | `{}`: API, Impl, Tests | `LevelPlayScreen`: the screen model owns the `GameSession` and the input buffer; the view is the HUD, board and controls |
 | `TitleUI` | `{}`: API, Impl, Tests | `TitleScreen`: title menu, slot picker, settings ([[game-structure#Title menu]]) |
 | `SettingsManager`, `CampaignManager`, `SaveStoreManager` | `{}`: API, Impl, Tests | settings; current campaign and active slot; iCloud saves ([[game-structure#Code]]) |
@@ -132,13 +132,14 @@ bundle id, so both apps share the iCloud key-value store and saves).
   before). **Play/Pause** opens the action menu (Undo, Wait, Restart); it
   stays open after Undo and Wait and closes after Restart, and remote
   moves are ignored while it's open. **Menu** closes the menu, else goes
-  back to the biome map. Gamepads keep their buttons (A wait, B undo, Y
+  back to the climb. Gamepads keep their buttons (A wait, B undo, Y
   restart).
 - **Maps**: the markers are buttons, so the remote's focus is the cursor:
   it jumps between selectable levels (locked ones can't take focus), the
   scroll view follows it, and the next level starts focused. A focused
-  marker grows and gets a white outline. Menu goes back (Crete, then the
-  title, then the Home screen). The header back buttons are iPhone-only.
+  marker grows and gets a white outline. Menu goes back (the title, then
+  the Home screen). The header back and jump-to-current buttons are
+  iPhone-only.
 - **Landscape**: maps show at least 18 rows (`MapFraming.minimumRows`), so
   on a TV the map is centered with sky either side. Level boards carry
   scenery for a 16:9 TV too (`VoxelFraming.landscapeAspect`; on a TV the
@@ -153,9 +154,10 @@ bundle id, so both apps share the iCloud key-value store and saves).
   outline), Crete, a biome map, a level, the action menu. Remote input
   can't be sent from here, so focus moves, Menu and Play/Pause presses
   aren't exercised. Debug launch settings open any screen directly:
-  `THESEUS_OPEN=crete`, `biome:<id>` or `level:<id>`, and
-  `THESEUS_ACTIONS=1` for the action menu (with `xcrun simctl launch`,
-  prefix them `SIMCTL_CHILD_`).
+  `THESEUS_OPEN=climb`, `level:<id>` or `solo:<id>` (the level without
+  the map), and `THESEUS_ACTIONS=1` for the action menu (with
+  `xcrun simctl launch`, prefix them `SIMCTL_CHILD_`). Rechecked
+  2026-12-01 with the climb: it opens at the bottom on the next level.
 
 ## Look: the voxel board (2026-11-27)
 

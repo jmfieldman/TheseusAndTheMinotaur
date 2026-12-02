@@ -11,21 +11,19 @@ import SwiftAsyncEx
 /// What a slot card shows in the slot picker.
 public struct SlotSummary: Hashable, Sendable {
     public var number: Int
-    /// The biome the player is in (or last was).
-    public var biomeName: String?
+    /// The zone the player is in (or last was).
+    public var zoneName: String?
     public var solved: Int
     public var total: Int
     public var goldStars: Int
-    public var wreaths: Int
     public var lastPlayed: Date?
 
-    public init(number: Int, biomeName: String?, solved: Int, total: Int, goldStars: Int, wreaths: Int, lastPlayed: Date?) {
+    public init(number: Int, zoneName: String?, solved: Int, total: Int, goldStars: Int, lastPlayed: Date?) {
         self.number = number
-        self.biomeName = biomeName
+        self.zoneName = zoneName
         self.solved = solved
         self.total = total
         self.goldStars = goldStars
-        self.wreaths = wreaths
         self.lastPlayed = lastPlayed
     }
 }
@@ -78,8 +76,8 @@ public protocol CampaignManager: AnyObject, Sendable {
 }
 
 public extension CampaignManager {
-    /// The level a location plays: its level, or for a map location the
-    /// first open, unsolved level of its biome (the maps aren't built yet).
+    /// The level a location plays: its level, or for the climb the level
+    /// the player is on (the lowest open, unsolved one).
     func level(for location: SlotLocation) -> String? {
         guard let campaign = campaign.value else {
             return nil
@@ -89,9 +87,6 @@ public extension CampaignManager {
             return level
         }
 
-        let biome = campaign.biome(location.biome ?? campaign.start) ?? campaign.biome(campaign.start)
-        let progress = progress.value
-        return biome?.levels.first { progress?.isOpen(level: $0.id) == true && progress?.stars($0.id) == .unearned }?.id
-            ?? biome?.levels.first?.id
+        return progress.value?.currentLevel ?? campaign.orderedLevels.first?.id
     }
 }

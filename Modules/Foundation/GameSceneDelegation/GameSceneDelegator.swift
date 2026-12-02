@@ -85,7 +85,7 @@ public final class GameSceneDelegator {
     }
 
     #if DEBUG
-    /// Debug: `THESEUS_OPEN=crete`, `biome:<id>` or `level:<id>` opens that
+    /// Debug: `THESEUS_OPEN=climb`, `level:<id>` or `solo:<id>` opens that
     /// screen in slot 1 (or the last slot) at launch, for screenshots and
     /// checks on devices without input (the tvOS Simulator).
     private func openFromEnvironment(in navigation: UINavigationController) -> Bool {
@@ -101,18 +101,12 @@ public final class GameSceneDelegator {
             navigation.pushViewController(LevelPlayScreenBuilder(levelID: parts[1]).build(), animated: false)
             return true
         }
-        let location: SlotLocation
-        switch parts.first {
-        case "biome" where parts.count == 2:
-            location = SlotLocation(tier: .biome, biome: parts[1])
-
-        case "level" where parts.count == 2:
-            let biome = campaigns.campaign.value?.biome(containing: parts[1])?.id
-            location = SlotLocation(tier: .level, biome: biome, level: parts[1])
-
-        default:
-            location = SlotLocation(tier: .crete)
-        }
+        let location =
+            if parts.first == "level", parts.count == 2 {
+                SlotLocation(tier: .level, zone: campaigns.campaign.value?.zone(containing: parts[1])?.id, level: parts[1])
+            } else {
+                SlotLocation(tier: .climb)
+            }
         navigation.setViewControllers(navigation.viewControllers + OverworldNavigation.screens(for: location, level: location.level), animated: false)
         return true
     }
@@ -131,8 +125,7 @@ public final class GameSceneDelegator {
         InjectionManager.unsafeRegister(SettingsManager.self) { SettingsManagerImpl() }
         InjectionManager.unsafeRegister(CampaignManager.self) { CampaignManagerImpl() }
         BuilderManager.unsafeRegister(TitleScreenBuilder.self) { TitleScreenImpl(builder: $0 as! TitleScreenBuilder) }
-        BuilderManager.unsafeRegister(CreteMapScreenBuilder.self) { CreteMapScreenImpl(builder: $0 as! CreteMapScreenBuilder) }
-        BuilderManager.unsafeRegister(BiomeMapScreenBuilder.self) { BiomeMapScreenImpl(builder: $0 as! BiomeMapScreenBuilder) }
+        BuilderManager.unsafeRegister(ClimbScreenBuilder.self) { ClimbScreenImpl(builder: $0 as! ClimbScreenBuilder) }
         BuilderManager.unsafeRegister(LevelPlayScreenBuilder.self) { LevelPlayScreenImpl(builder: $0 as! LevelPlayScreenBuilder) }
         BuilderManager.unsafeRegister(LevelPlayerBuilder.self) { LevelPlayScreenModel(levelID: ($0 as! LevelPlayerBuilder).levelID, canGoBack: true) }
     }

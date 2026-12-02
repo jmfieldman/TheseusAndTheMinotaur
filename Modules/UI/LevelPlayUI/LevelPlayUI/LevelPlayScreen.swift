@@ -25,7 +25,7 @@ public struct LevelPlayScreenBuilder: Builder {
 }
 
 /// A level's game logic and HUD without a view of its own, for a screen
-/// that draws the level in its own scene (the biome map): it plays the
+/// that draws the level in its own scene (the climb): it plays the
 /// player's ``cue``s on the level and shows ``makeOverlay(onInsets:)`` over
 /// it.
 @MainActor
@@ -54,7 +54,7 @@ public struct LevelPlayerBuilder: Builder {
     }
 }
 
-/// Where a level being played reports leaving and moving on (the biome map,
+/// Where a level being played reports leaving and moving on (the climb,
 /// which owns the camera). Without a host, the level screen pops itself and
 /// loads the next level in place.
 @MainActor

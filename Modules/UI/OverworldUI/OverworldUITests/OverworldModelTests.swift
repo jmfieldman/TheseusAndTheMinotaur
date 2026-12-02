@@ -37,39 +37,28 @@ struct OverworldModelTests {
     }
 
     @Test func aNewGameShowsTheFirstLevelNextAndTheRestLocked() {
-        let badges = BiomeMapScreenModel.badges(campaigns: campaigns, biomeID: "shore")
-        #expect(badges.map(\.id) == ["shore-01", "shore-02", "shore-03"])
-        #expect(badges.map(\.state) == [.open, .locked, .locked])
-        #expect(badges.map(\.isNext) == [true, false, false])
+        let badges = ClimbScreenModel.badges(campaigns: campaigns)
+        #expect(badges.prefix(3).map(\.id) == ["shore-01", "shore-02", "shore-03"])
+        #expect(badges.map(\.state) == [.open] + Array(repeating: .locked, count: badges.count - 1))
+        #expect(badges.map(\.isNext) == [true] + Array(repeating: false, count: badges.count - 1))
+        // Up the climb: each level sits higher (a smaller row) than the one before.
+        let zones = ClimbScreenModel.zoneLabels(campaigns: campaigns)
+        #expect(zones.map(\.id) == ["shore", "stone", "forest"])
+        #expect(zip(zones, zones.dropFirst()).allSatisfy { $0.row > $1.row })
     }
 
     @Test func solvingMovesTheMarkers() throws {
         let optimal = try #require(campaigns.campaign.value?.level("shore-01")?.optimalMoves)
         campaigns.recordSolve(level: "shore-01", moves: optimal)
-        let badges = BiomeMapScreenModel.badges(campaigns: campaigns, biomeID: "shore")
-        #expect(badges.map(\.state) == [.gold, .open, .locked])
-        #expect(badges.map(\.isNext) == [false, true, false])
-    }
-
-    @Test func creteShowsWhichBiomesAreOpen() {
-        let cards = CreteMapScreenModel.cards(campaigns)
-        #expect(cards.map(\.id) == ["shore", "stone", "forest"])
-        #expect(cards.map(\.isOpen) == [true, false, false])
-        #expect(cards.map(\.wreathsNeeded) == [0, 1, 2])
-        #expect(cards.map(\.x) == [4, 8, 4])
+        let badges = ClimbScreenModel.badges(campaigns: campaigns)
+        #expect(badges.prefix(3).map(\.state) == [.gold, .open, .locked])
+        #expect(badges.prefix(3).map(\.isNext) == [false, true, false])
     }
 
     @Test func theSavedTestMapsAreCurrent() throws {
         let campaign = try #require(campaigns.campaign.value)
-        for biome in campaign.biomes {
-            #expect(CampaignMapsHelper.isCurrent(campaign, biome), "run bin/theseus-level maps Campaigns/test")
+        for (zone, header) in zip(campaign.zones, CampaignMaps.currentHeaders(campaign)) {
+            #expect(header != nil, "\(zone.id): run bin/theseus-level maps Campaigns/test")
         }
-        #expect(CampaignMaps.currentCreteHeader(campaign) != nil, "run bin/theseus-level maps Campaigns/test")
-    }
-}
-
-enum CampaignMapsHelper {
-    static func isCurrent(_ campaign: Campaign, _ biome: CampaignBiome) -> Bool {
-        CampaignMaps.currentHeader(campaign, biome: biome) != nil
     }
 }

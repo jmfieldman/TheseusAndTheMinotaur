@@ -52,12 +52,12 @@ struct CampaignManagerImplTests {
         #expect(manager.lastSlot == nil)
 
         let location = manager.open(slot: 2)
-        #expect(location == SlotLocation(tier: .level, biome: "shore", level: "shore-01"))
+        #expect(location == SlotLocation(tier: .level, zone: "shore", level: "shore-01"))
         #expect(manager.level(for: location) == "shore-01")
         #expect(manager.activeSlot.value == 2)
         #expect(manager.lastSlot == 2)
         let summary = try #require(manager.summaries.value[1])
-        #expect(summary.biomeName == "Shipwreck Shore")
+        #expect(summary.zoneName == "Shipwreck Shore")
         #expect(summary.solved == 0 && summary.total == 10)
     }
 
@@ -67,7 +67,7 @@ struct CampaignManagerImplTests {
         first.recordSolve(level: "shore-01", moves: 999)
         let optimal = try #require(first.campaign.value?.level("shore-02")?.optimalMoves)
         first.recordSolve(level: "shore-02", moves: optimal)
-        first.updateLocation(SlotLocation(tier: .level, biome: "shore", level: "shore-03", history: "EN", cursor: 1))
+        first.updateLocation(SlotLocation(tier: .level, zone: "shore", level: "shore-03", history: "EN", cursor: 1))
         #expect(first.progress.value?.stars("shore-01") == .white)
         #expect(first.progress.value?.stars("shore-02") == .gold)
         #expect(first.progress.value?.isOpen(level: "shore-03") == true)

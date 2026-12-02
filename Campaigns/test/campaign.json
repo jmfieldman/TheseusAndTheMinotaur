@@ -1,37 +1,11 @@
 {
   "title": "Test Campaign",
-  "start": "shore",
-  "biomes": [
-    {
-      "folder": "shore",
-      "position": {
-        "x": 5,
-        "y": 7
-      }
-    },
-    {
-      "folder": "stone",
-      "position": {
-        "x": 9,
-        "y": 19
-      },
-      "requires": {
-        "wreaths": 1
-      }
-    },
-    {
-      "folder": "forest",
-      "position": {
-        "x": 5,
-        "y": 31
-      },
-      "requires": {
-        "wreaths": 2
-      }
-    }
+  "zones": [
+    "shore",
+    "stone",
+    "forest"
   ],
-  "map": {
-    "width": 14,
-    "seed": 1
-  }
+  "width": 20,
+  "window": 3,
+  "seed": 1
 }

@@ -10,7 +10,7 @@ import SaveSlots
 /// One level as it sits in a campaign.
 public struct CampaignLevel: Hashable, Sendable {
     public let level: Level
-    /// Its north-west corner on the biome map.
+    /// Its north-west corner within its zone, tiles.
     public let position: MapPoint
 
     public init(level: Level, position: MapPoint) {
@@ -28,88 +28,89 @@ public struct CampaignLevel: Hashable, Sendable {
     }
 }
 
-/// One biome map with its levels.
-public struct CampaignBiome: Hashable, Sendable {
+/// One zone of the climb: a run of levels with a look.
+public struct CampaignZone: Hashable, Sendable {
     /// The folder name, relative to the campaign folder.
     public let id: String
     public let name: String
     /// A voxel `BiomeCatalog` id.
     public let style: String
-    /// The marker on the Crete map.
-    public let position: MapPoint
-    public let requires: BiomeGate
-    public let window: Int
-    public let wreathShare: Double
-    public let map: JSONValue?
-    /// In difficulty order.
+    /// Overrides the campaign's window inside the zone.
+    public let window: Int?
+    public let introduces: [String]
+    /// In play order (the first is the lowest).
     public let levels: [CampaignLevel]
 
-    public init(id: String, name: String, style: String, position: MapPoint, requires: BiomeGate = BiomeGate(), window: Int = BiomeManifest.defaultWindow, wreathShare: Double = BiomeManifest.defaultWreath, map: JSONValue? = nil, levels: [CampaignLevel]) {
+    public init(id: String, name: String, style: String, window: Int? = nil, introduces: [String] = [], levels: [CampaignLevel]) {
         self.id = id
         self.name = name
         self.style = style
-        self.position = position
-        self.requires = requires
         self.window = window
-        self.wreathShare = wreathShare
-        self.map = map
+        self.introduces = introduces
         self.levels = levels
-    }
-
-    /// Solves needed for the white wreath.
-    public var wreathTarget: Int {
-        Int((min(max(wreathShare, 0), 1) * Double(levels.count)).rounded(.up))
     }
 }
 
-/// A whole campaign: the Crete map, its biomes and their levels
-/// (`docs/design/game-structure.md#Campaign data`). Plain data: the game,
-/// the level tool and tests all read it the same way.
+/// A whole campaign: one climb of zones, bottom to top, holding every level
+/// (`docs/design/the-climb.md`). Plain data: the game, the level tool and
+/// tests all read it the same way.
 public struct Campaign: Hashable, Sendable {
     /// The campaign folder's name; save slots are kept per slug.
     public let slug: String
     public let title: String
-    public let start: String
-    public let map: JSONValue?
-    public let biomes: [CampaignBiome]
+    /// Bottom to top.
+    public let zones: [CampaignZone]
+    /// The climb's width, tiles.
+    public let width: Int
+    /// The unlock window over the whole climb.
+    public let window: Int
+    public let seed: Int
     /// The campaign folder, when it was loaded from one.
     public let directory: URL?
     /// Problems met while loading (missing or unreadable files); the parts
     /// they affect are left out. See ``validate()`` for the full check.
     public let loadIssues: [CampaignIssue]
+    /// Every level in play order (bottom to top).
+    public let orderedLevels: [CampaignLevel]
 
-    private let biomeIndex: [String: Int]
+    private let zoneIndex: [String: Int]
     private let levelIndex: [String: LevelPosition]
 
-    /// Where a level sits: biome and order within it.
+    /// Where a level sits: its zone, its index in the zone, and its place in
+    /// the whole climb's play order.
     public struct LevelPosition: Hashable, Sendable {
-        public let biome: Int
+        public let zone: Int
         public let index: Int
+        public let order: Int
     }
 
-    public init(slug: String, title: String, start: String, map: JSONValue? = nil, biomes: [CampaignBiome], directory: URL? = nil, loadIssues: [CampaignIssue] = []) {
+    public init(slug: String, title: String, zones: [CampaignZone], width: Int = CampaignManifest.defaultWidth, window: Int = CampaignManifest.defaultWindow, seed: Int = 0, directory: URL? = nil, loadIssues: [CampaignIssue] = []) {
         self.slug = slug
-        self.directory = directory
         self.title = title
-        self.start = start
-        self.map = map
-        self.biomes = biomes
+        self.zones = zones
+        self.width = width
+        self.window = window
+        self.seed = seed
+        self.directory = directory
         self.loadIssues = loadIssues
 
-        var biomeIndex: [String: Int] = [:]
+        var zoneIndex: [String: Int] = [:]
         var levelIndex: [String: LevelPosition] = [:]
-        for (b, biome) in biomes.enumerated() {
-            biomeIndex[biome.id] = biomeIndex[biome.id] ?? b
-            for (i, level) in biome.levels.enumerated() where levelIndex[level.id] == nil {
-                levelIndex[level.id] = LevelPosition(biome: b, index: i)
+        var ordered: [CampaignLevel] = []
+        for (z, zone) in zones.enumerated() {
+            zoneIndex[zone.id] = zoneIndex[zone.id] ?? z
+            for (i, level) in zone.levels.enumerated() where levelIndex[level.id] == nil {
+                levelIndex[level.id] = LevelPosition(zone: z, index: i, order: ordered.count)
+                ordered.append(level)
             }
         }
-        self.biomeIndex = biomeIndex
+        self.zoneIndex = zoneIndex
         self.levelIndex = levelIndex
+        self.orderedLevels = ordered
     }
 
-    public func biome(_ id: String) -> CampaignBiome? {
-        biomeIndex[id].map { biomes[$0] }
+    public func zone(_ id: String) -> CampaignZone? {
+        zoneIndex[id].map { zones[$0] }
     }
 
     public func position(of level: String) -> LevelPosition? {
@@ -117,23 +118,26 @@ public struct Campaign: Hashable, Sendable {
     }
 
     public func level(_ id: String) -> CampaignLevel? {
-        levelIndex[id].map { biomes[$0.biome].levels[$0.index] }
+        levelIndex[id].map { zones[$0.zone].levels[$0.index] }
     }
 
-    /// The biome a level belongs to.
-    public func biome(containing level: String) -> CampaignBiome? {
-        levelIndex[level].map { biomes[$0.biome] }
+    /// The zone a level belongs to.
+    public func zone(containing level: String) -> CampaignZone? {
+        levelIndex[level].map { zones[$0.zone] }
     }
 
-    /// A biome's folder on disk (its levels, boards and map).
-    public func folder(of biome: CampaignBiome) -> URL? {
-        directory?.appendingPathComponent(biome.id, isDirectory: true)
+    /// A zone's folder on disk (its levels, boards and map segment).
+    public func folder(of zone: CampaignZone) -> URL? {
+        directory?.appendingPathComponent(zone.id, isDirectory: true)
     }
 
-    /// Where a new game starts: the start biome's first level.
+    /// Where a new game starts: the first level, at the bottom.
     public var newGameLocation: SlotLocation {
-        let first = biome(start)?.levels.first?.id
-        return SlotLocation(tier: first == nil ? .crete : .level, biome: start, level: first)
+        guard let first = orderedLevels.first, let zone = zone(containing: first.id) else {
+            return SlotLocation(tier: .climb)
+        }
+
+        return SlotLocation(tier: .level, zone: zone.id, level: first.id)
     }
 }
 
@@ -151,7 +155,7 @@ public enum CampaignError: Error, Equatable, Sendable {
 
 public extension Campaign {
     static let manifestName = "campaign.json"
-    static let biomeManifestName = "biome.json"
+    static let zoneManifestName = "zone.json"
 
     /// The campaign slugs under `root`: folders holding a `campaign.json`,
     /// skipping hidden ones and ones starting with `_`. Sorted.
@@ -176,21 +180,21 @@ public extension Campaign {
         }
 
         var issues: [CampaignIssue] = []
-        var biomes: [CampaignBiome] = []
-        for entry in manifest.biomes {
-            let folder = directory.appendingPathComponent(entry.folder)
-            let biomePath = "\(entry.folder)/\(biomeManifestName)"
-            let biomeManifest: BiomeManifest
+        var zones: [CampaignZone] = []
+        for folderName in manifest.zones {
+            let folder = directory.appendingPathComponent(folderName)
+            let zonePath = "\(folderName)/\(zoneManifestName)"
+            let zoneManifest: ZoneManifest
             do {
-                biomeManifest = try JSONDecoder().decode(BiomeManifest.self, from: Data(contentsOf: folder.appendingPathComponent(biomeManifestName)))
+                zoneManifest = try JSONDecoder().decode(ZoneManifest.self, from: Data(contentsOf: folder.appendingPathComponent(zoneManifestName)))
             } catch {
-                issues.append(.unreadable(path: biomePath, reason: Self.reason(error)))
+                issues.append(.unreadable(path: zonePath, reason: Self.reason(error)))
                 continue
             }
 
             var levels: [CampaignLevel] = []
-            for slot in biomeManifest.levels {
-                let path = "\(entry.folder)/\(slot.id).\(LevelCoding.fileExtension)"
+            for slot in zoneManifest.levels {
+                let path = "\(folderName)/\(slot.id).\(LevelCoding.fileExtension)"
                 do {
                     let level = try LevelCoding.decode(Data(contentsOf: folder.appendingPathComponent("\(slot.id).\(LevelCoding.fileExtension)")))
                     if level.id != slot.id {
@@ -202,20 +206,26 @@ public extension Campaign {
                 }
             }
 
-            biomes.append(CampaignBiome(
-                id: entry.folder,
-                name: biomeManifest.name,
-                style: biomeManifest.style,
-                position: entry.position,
-                requires: entry.requires ?? BiomeGate(),
-                window: biomeManifest.window,
-                wreathShare: biomeManifest.wreath,
-                map: biomeManifest.map,
+            zones.append(CampaignZone(
+                id: folderName,
+                name: zoneManifest.name,
+                style: zoneManifest.style,
+                window: zoneManifest.window,
+                introduces: zoneManifest.introduces ?? [],
                 levels: levels,
             ))
         }
 
-        return Campaign(slug: directory.lastPathComponent, title: manifest.title, start: manifest.start, map: manifest.map, biomes: biomes, directory: directory, loadIssues: issues)
+        return Campaign(
+            slug: directory.lastPathComponent,
+            title: manifest.title,
+            zones: zones,
+            width: manifest.width,
+            window: manifest.window,
+            seed: manifest.seed,
+            directory: directory,
+            loadIssues: issues,
+        )
     }
 
     private static func reason(_ error: any Error) -> String {

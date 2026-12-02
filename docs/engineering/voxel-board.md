@@ -145,7 +145,35 @@ can animate them on the map. Details:
 In the game, `LevelLayer` (BoardScene) is one level's live layer with no
 camera: pieces, actors, effects and playback. `BoardSceneController`
 wraps one with a camera and the whole board for a level on its own;
-`MapSceneController` places one per level on a biome map.
+`MapSceneController` places one per level on the climb.
+
+## The climb's segments (2026-12-01)
+
+The climb ([[the-climb]]) is built as one map segment per zone, each a
+normal chunked map. `ClimbLayout.segments` (VoxelBoard) stacks the zones:
+each zone's frame has, top to bottom, `band` (6) rows it builds but crops
+(the zone above saves them), a pad (`topRoom` for the top zone, else
+`zonePad` 3), its levels at their zone-local positions, then `zonePad`
+and the 6-row transition band (`bottomRoom` 8 for the first zone).
+
+- **Blending** (`MapLayout.blend`, `MapBoardBuilder.blendBand`): the band
+  at the bottom of a zone takes, column by column, either its own terrain
+  or the zone below's terrain, rebuilt from the lower zone's own frame
+  (same seed and plinths), so the band's last row meets the lower
+  segment's first saved row with no seam. Which one wins is stretched
+  value noise against the row's depth in the band; the outer half-tiles
+  are pinned.
+- **Cropping** (`MapLayout.cropTop`): the rows above are dropped after
+  building; pieces, effects and lights are moved up with them.
+- **Paths across zones** (`MapLayout.links`): each zone also draws the
+  path from the last level below to its first level (and on up), in its
+  own frame; the out-of-frame part is clipped, so the two halves meet.
+- The hash of a segment covers the lower zone's frame (not its blend), so
+  a zone rebuilds when it or the zone below changes. Map generator
+  version 3.
+- **Known gap**: a chunk's baked light uses its own zone's atmosphere,
+  so a faint lighting step shows where the band meets the segment below.
+  Mixing the atmospheres per row in the mesher is the fix.
 
 ## Motion (making levels feel alive)
 

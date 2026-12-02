@@ -17,44 +17,26 @@ public enum LevelStars: Int, Comparable, Sendable {
     }
 }
 
-/// A biome's wreaths: white for solving its share of levels, gold for a gold
-/// star on every level.
-public struct BiomeWreaths: Hashable, Sendable {
-    public var white: Bool
-    public var gold: Bool
-
-    public init(white: Bool, gold: Bool) {
-        self.white = white
-        self.gold = gold
-    }
-
-    public var count: Int {
-        (white ? 1 : 0) + (gold ? 1 : 0)
-    }
-}
-
-/// What a save slot has earned in a campaign, and what's open
-/// (`docs/design/game-structure.md#Progress rules (decided 2026-11-28)`).
-/// Everything is derived from the slot's level records, so a re-tuned level
-/// (a new optimum) updates stars without touching saves.
+/// What a save slot has earned on the climb, and which levels are open
+/// (`docs/design/the-climb.md#Progress`). Everything is derived from the
+/// slot's level records, so a re-tuned level (a new optimum) updates stars
+/// without touching saves.
 public struct CampaignProgress: Sendable {
     public let campaign: Campaign
     public let slot: SaveSlot
-    /// Wreaths across the whole campaign.
-    public let wreathCount: Int
-    public let goldWreathCount: Int
+    /// Solved levels in the whole climb.
+    public let solvedCount: Int
+    /// The first zone (bottom up) with a window of 0 that isn't fully
+    /// solved: nothing above it opens until it is (the tutorial).
+    private let gateZone: Int?
 
     public init(campaign: Campaign, slot: SaveSlot) {
         self.campaign = campaign
         self.slot = slot
-        var total = 0, gold = 0
-        for biome in campaign.biomes {
-            let wreaths = Self.wreaths(of: biome, slot: slot)
-            total += wreaths.count
-            gold += wreaths.gold ? 1 : 0
+        self.solvedCount = campaign.orderedLevels.count { slot.isSolved($0.id) }
+        self.gateZone = campaign.zones.indices.first { z in
+            campaign.zones[z].window == 0 && !campaign.zones[z].levels.allSatisfy { slot.isSolved($0.id) }
         }
-        self.wreathCount = total
-        self.goldWreathCount = gold
     }
 
     // MARK: Levels
@@ -63,55 +45,53 @@ public struct CampaignProgress: Sendable {
         campaign.level(level).map { Self.stars($0, slot: slot) } ?? (slot.isSolved(level) ? .white : .unearned)
     }
 
-    public func solvedCount(in biome: CampaignBiome) -> Int {
-        biome.levels.count { slot.isSolved($0.id) }
+    /// Stars earned in a zone (white 1, gold 2 each).
+    public func starCount(in zone: CampaignZone) -> Int {
+        zone.levels.reduce(0) { $0 + Self.stars($1, slot: slot).rawValue }
     }
 
-    /// Stars earned in a biome (white 1, gold 2 each).
-    public func starCount(in biome: CampaignBiome) -> Int {
-        biome.levels.reduce(0) { $0 + Self.stars($1, slot: slot).rawValue }
+    public func solvedCount(in zone: CampaignZone) -> Int {
+        zone.levels.count { slot.isSolved($0.id) }
     }
 
-    /// Open: its biome is open, and it's solved or within the biome's
-    /// window past the solved count.
+    /// Open: solved, or within the window above the solved count (the
+    /// zone's window if it sets one), and not above an unfinished strictly
+    /// ordered zone.
     public func isOpen(level id: String) -> Bool {
         guard let position = campaign.position(of: id) else {
             return false
         }
 
-        let biome = campaign.biomes[position.biome]
-        guard isOpen(biome: biome.id) else {
+        if slot.isSolved(id) {
+            return true
+        }
+        if let gateZone, position.zone > gateZone {
             return false
         }
 
-        return slot.isSolved(id) || position.index <= solvedCount(in: biome) + biome.window
+        let zone = campaign.zones[position.zone]
+        if let window = zone.window, window == 0 {
+            // In order within the zone.
+            return position.index <= solvedCount(in: zone)
+        }
+
+        return position.order <= solvedCount + (zone.window ?? campaign.window)
     }
 
-    /// The level to pan to after solving `id`: the next open, unsolved level
-    /// in the biome's order (wrapping around), or `nil` to zoom out to the
-    /// biome map.
+    /// The level to move on to after solving `id`: the next open, unsolved
+    /// level above it, else the lowest open, unsolved level anywhere, else
+    /// `nil` (zoom out to the climb).
     public func nextLevel(after id: String) -> String? {
-        guard let position = campaign.position(of: id) else {
-            return nil
-        }
-
-        let levels = campaign.biomes[position.biome].levels
-        let order = levels[(position.index + 1)...] + levels[..<position.index]
-        return order.first { !slot.isSolved($0.id) && isOpen(level: $0.id) }?.id
+        let levels = campaign.orderedLevels
+        let start = campaign.position(of: id).map { $0.order + 1 } ?? 0
+        let candidates = levels[min(start, levels.count)...] + levels[..<min(start, levels.count)]
+        return candidates.first { $0.id != id && !slot.isSolved($0.id) && isOpen(level: $0.id) }?.id
     }
 
-    // MARK: Biomes
-
-    public func wreaths(of biome: CampaignBiome) -> BiomeWreaths {
-        Self.wreaths(of: biome, slot: slot)
-    }
-
-    public func isOpen(biome id: String) -> Bool {
-        guard let biome = campaign.biome(id) else {
-            return false
-        }
-
-        return id == campaign.start || (wreathCount >= biome.requires.wreaths && goldWreathCount >= biome.requires.gold)
+    /// The level the player is on: the lowest open, unsolved one, else the
+    /// last level.
+    public var currentLevel: String? {
+        campaign.orderedLevels.first { !slot.isSolved($0.id) && isOpen(level: $0.id) }?.id ?? campaign.orderedLevels.last?.id
     }
 
     // MARK: Rules
@@ -126,15 +106,5 @@ public struct CampaignProgress: Sendable {
         }
 
         return .white
-    }
-
-    static func wreaths(of biome: CampaignBiome, slot: SaveSlot) -> BiomeWreaths {
-        guard !biome.levels.isEmpty else {
-            return BiomeWreaths(white: false, gold: false)
-        }
-
-        let solved = biome.levels.count { slot.isSolved($0.id) }
-        let allGold = biome.levels.allSatisfy { stars($0, slot: slot) == .gold }
-        return BiomeWreaths(white: solved >= biome.wreathTarget, gold: allGold)
     }
 }

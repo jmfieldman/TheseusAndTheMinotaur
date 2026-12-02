@@ -75,10 +75,10 @@ Modules/
 │   ├── GameRules/                    CompiledLevel, GameState, step(), GameSession
 │   ├── LevelSolver/                  dense retrograde BFS, interest, SolveTable
 │   ├── LevelGenerator/               seeded GA over soft walls (+ benchmarks)
-│   ├── Campaign/                     campaign and biome files, loading, validation, progress (stars, wreaths, unlocks), session history
+│   ├── Campaign/                     campaign and zone files, loading, validation, progress (stars, the unlock window), the climb's map segments, session history
 │   ├── LevelTool/                    the `theseus-level` commands (executable in Tools/LevelTool/)
 │   ├── SaveSlots/                    save slots as open JSON dictionaries, merge
-│   └── VoxelBoard/                   level → voxel scenery: plan, build passes, biomes, props, .voxels files, light-baking mesher; biome maps (MapBoardBuilder, map/ folders)
+│   └── VoxelBoard/                   level → voxel scenery: plan, build passes, biomes, props, .voxels files, light-baking mesher; maps and the climb's segments (MapBoardBuilder, ClimbLayout, map/ folders)
 ├── Foundation/                       mainOnly modules
 │   ├── AppEnvironment/               levels folder; registered at launch
 │   ├── DesignSystem/                 tokens, text styles, Panel/StatTile/ToolButton
@@ -97,7 +97,7 @@ Modules/
 │   ├── BoardScene/                   game: voxel board rendering (CustomMaterial, bloom), voxel actors with SDL deform, choreography, ambient animators (+ tests)
 │   ├── GameInput/                    game: semantic actions, input buffer, swipe/keyboard/gamepad (+ tests)
 │   ├── TitleUI/                      game: TitleScreen, the title menu and slot picker (API, Impl, Tests; registered by hand)
-│   ├── OverworldUI/                  game: the Crete map and biome maps, OverworldNavigation (API, Impl, Tests; registered by hand)
+│   ├── OverworldUI/                  game: the climb screen (ClimbScreen), OverworldNavigation (API, Impl, Tests; registered by hand)
 │   └── LevelPlayUI/                  game: LevelPlayScreen (API, Impl, Tests; registered by hand)
 └── Injection/Injection/Injection.swift   generated
 ```
