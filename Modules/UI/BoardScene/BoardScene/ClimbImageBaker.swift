@@ -16,7 +16,9 @@ import VoxelBoard
 /// ``MapSceneController`` with every chunk meshed and every level's pieces
 /// at rest) through RealityKit's offscreen renderer, one strip at a time, at
 /// browsing zoom. Strips are the raw frame: the game's post-process (bloom,
-/// vignette, fades) runs over them live, as over the meshes.
+/// vignette, fades) runs over them live, as over the meshes. Each strip is
+/// rendered twice: the picture, then its motion mask (every voxel material
+/// swapped for `voxelMask`).
 @MainActor
 public enum ClimbImageBaker {
     /// Image pixels per tile across: about a phone's (a 20-tile climb fills
@@ -56,7 +58,13 @@ public enum ClimbImageBaker {
         let descriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm_srgb, width: width, height: stripPixels, mipmapped: false)
         descriptor.usage = [.renderTarget, .shaderRead]
         descriptor.storageMode = .shared
-        guard let texture = device.makeTexture(descriptor: descriptor) else {
+        // The mask is flat colors: stored as rendered, not sRGB-encoded.
+        let maskDescriptor = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: stripPixels, mipmapped: false)
+        maskDescriptor.usage = [.renderTarget, .shaderRead]
+        maskDescriptor.storageMode = .shared
+        guard let texture = device.makeTexture(descriptor: descriptor), let maskTexture = device.makeTexture(descriptor: maskDescriptor),
+              let maskMaterial = VoxelRender.maskMaterial
+        else {
             throw BakeError.noDevice
         }
 
@@ -81,7 +89,14 @@ public enum ClimbImageBaker {
             for _ in 0 ..< 3 {
                 try await render(renderer, into: texture)
             }
-            try write(texture, to: folder.appendingPathComponent(ClimbImages.stripName(index)))
+            try write(texture, to: folder.appendingPathComponent(ClimbImages.stripName(index)), type: .heic)
+
+            let saved = swapMaterials(controller.root, to: maskMaterial)
+            for _ in 0 ..< 2 {
+                try await render(renderer, into: maskTexture)
+            }
+            restoreMaterials(saved)
+            try write(maskTexture, to: folder.appendingPathComponent(ClimbImages.maskName(index)), type: .png)
         }
 
         let data = try JSONEncoder.pretty.encode(header)
@@ -99,8 +114,31 @@ public enum ClimbImageBaker {
         }
     }
 
-    /// The texture as a HEIC (sRGB).
-    private static func write(_ texture: any MTLTexture, to url: URL) throws {
+    /// Gives every model under `entity` the mask material (anything not
+    /// voxels draws black), returning what to put back.
+    private static func swapMaterials(_ entity: Entity, to mask: CustomMaterial) -> [(ModelEntity, [any RealityKit.Material])] {
+        var saved: [(ModelEntity, [any RealityKit.Material])] = []
+        func visit(_ entity: Entity) {
+            if let model = entity as? ModelEntity, let materials = model.model?.materials {
+                saved.append((model, materials))
+                model.model?.materials = materials.map { $0 is CustomMaterial ? mask as any RealityKit.Material : UnlitMaterial(color: .black) }
+            }
+            for child in entity.children {
+                visit(child)
+            }
+        }
+        visit(entity)
+        return saved
+    }
+
+    private static func restoreMaterials(_ saved: [(ModelEntity, [any RealityKit.Material])]) {
+        for (model, materials) in saved {
+            model.model?.materials = materials
+        }
+    }
+
+    /// The texture as an image file (sRGB).
+    private static func write(_ texture: any MTLTexture, to url: URL, type: UTType) throws {
         let width = texture.width, height = texture.height
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         texture.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
@@ -108,12 +146,12 @@ public enum ClimbImageBaker {
         guard let provider = CGDataProvider(data: Data(bytes) as CFData),
               let space = CGColorSpace(name: CGColorSpace.sRGB),
               let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space, bitmapInfo: info, provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent),
-              let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.heic.identifier as CFString, 1, nil)
+              let destination = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil)
         else {
             throw BakeError.writeFailed(url.lastPathComponent)
         }
 
-        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        CGImageDestinationAddImage(destination, image, type == .heic ? [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary : nil)
         guard CGImageDestinationFinalize(destination) else {
             throw BakeError.writeFailed(url.lastPathComponent)
         }

@@ -50,6 +50,39 @@ enum VoxelRender {
         }
     }
 
+    private static var otherMaterials: [String: CustomMaterial] = [:]
+
+    /// The motion mask material (`voxelMask`): what each voxel animates, as
+    /// flat colors, for the climb's baked strips.
+    static var maskMaterial: CustomMaterial? {
+        material(surface: "voxelMask", geometry: "voxelGeometry")
+    }
+
+    /// The climb strip material (`climbStrip`): a baked strip (base color)
+    /// moved by its motion mask (custom texture).
+    static var stripMaterial: CustomMaterial? {
+        material(surface: "climbStrip", geometry: nil)
+    }
+
+    private static func material(surface: String, geometry: String?) -> CustomMaterial? {
+        if let cached = otherMaterials[surface] {
+            return cached
+        }
+        guard let device = MTLCreateSystemDefaultDevice(), let library = try? VoxelShaders.library(device) else {
+            return nil
+        }
+
+        let shader = CustomMaterial.SurfaceShader(named: surface, in: library)
+        let material: CustomMaterial? =
+            if let geometry {
+                try? CustomMaterial(surfaceShader: shader, geometryModifier: .init(named: geometry, in: library), lightingModel: .unlit)
+            } else {
+                try? CustomMaterial(surfaceShader: shader, lightingModel: .unlit)
+            }
+        otherMaterials[surface] = material
+        return material
+    }
+
     static var descriptorAttributes: [LowLevelMesh.Attribute] {
         [
             .init(semantic: .position, format: .float3, offset: 0),

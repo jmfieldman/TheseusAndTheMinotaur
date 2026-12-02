@@ -13,10 +13,12 @@ import VoxelBoard
 /// at browsing zoom`): horizontal strips, top to bottom, each a picture of
 /// what the map's camera sees over a run of rows. While browsing, the scene
 /// draws these instead of meshing the ground; meshes load only around the
-/// level being zoomed into. Baked on the Mac (`make climb-images`).
+/// level being zoomed into. Baked on the Mac (`make climb-images`). Beside
+/// each strip is its motion mask: where water, foliage, flames and lava are,
+/// so the strip's shader can move them (`climbStrip`, VoxelBoard.metal).
 public struct ClimbImages: Sendable, Codable, Equatable {
     /// Bumped when the way strips are rendered or placed changes.
-    public static let currentVersion = 1
+    public static let currentVersion = 2
     public static let headerName = "climb.json"
     public static let folderName = "climb"
 
@@ -59,6 +61,10 @@ public struct ClimbImages: Sendable, Codable, Equatable {
         String(format: "strip-%03d.heic", index)
     }
 
+    public static func maskName(_ index: Int) -> String {
+        String(format: "motion-%03d.png", index)
+    }
+
     /// The saved images in `folder` if they show `source` as it is now.
     public static func current(in folder: URL, for source: MapSource) -> ClimbImageSet? {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent(headerName)),
@@ -84,7 +90,16 @@ public struct ClimbImageSet: Sendable {
 
     /// A strip's image, decoded (call off the main thread).
     public func image(_ index: Int) -> CGImage? {
-        let url = folder.appendingPathComponent(ClimbImages.stripName(index))
+        load(ClimbImages.stripName(index))
+    }
+
+    /// A strip's motion mask, decoded (call off the main thread).
+    public func mask(_ index: Int) -> CGImage? {
+        load(ClimbImages.maskName(index))
+    }
+
+    private func load(_ name: String) -> CGImage? {
+        let url = folder.appendingPathComponent(name)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
             return nil
         }

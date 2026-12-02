@@ -22,6 +22,8 @@ public struct MapSource: Sendable {
         public var top: Int
         public var height: Int
         public var atmosphere: Atmosphere
+        /// The biome's (``ClimbWeather``).
+        public var biomeID: String
         /// Rows at the segment's bottom that blend into the segment below.
         public var band: Int
         /// Levels, rows within the segment.
@@ -39,6 +41,7 @@ public struct MapSource: Sendable {
             self.top = top
             self.height = header.height
             self.atmosphere = header.atmosphere
+            self.biomeID = header.biomeID
             self.band = band
             self.levels = header.levels
             self.chunkCount = header.chunkCount
@@ -53,6 +56,7 @@ public struct MapSource: Sendable {
             self.top = top
             self.height = map.height
             self.atmosphere = map.atmosphere
+            self.biomeID = map.biomeID
             self.band = band
             self.levels = map.levels
             self.chunkCount = map.chunks.count
@@ -164,23 +168,86 @@ public struct MapSource: Sendable {
         return (below.atmosphere, Float(segment.height - segment.band) * t ..< Float(segment.height) * t)
     }
 
-    /// The sky and light at row `z`: a segment's own, mixed toward the
-    /// segment below across its transition band.
-    public func atmosphere(at z: Double) -> Atmosphere {
+    /// The weather over the baked strips at row `z`, mixed across bands as
+    /// the atmosphere is.
+    func weather(at z: Double) -> ClimbWeather {
+        guard let (segment, below, f) = place(z) else {
+            return ClimbWeather(segments.first?.biomeID ?? "")
+        }
+
+        let a = ClimbWeather(segment.biomeID)
+        guard let below else {
+            return a
+        }
+
+        let b = ClimbWeather(below.biomeID)
+        let t = Float(f * f * (3 - 2 * f))
+        return ClimbWeather(clouds: a.clouds + (b.clouds - a.clouds) * t, wind: a.wind + (b.wind - a.wind) * t)
+    }
+
+    /// The segment at row `z`, and, inside its band, the segment below and
+    /// how far across the band (0…1).
+    private func place(_ z: Double) -> (Segment, Segment?, Double)? {
         guard let s = segments.firstIndex(where: { z >= Double($0.top) && z < Double($0.top + $0.height) })
             ?? (z < 0 ? segments.indices.min { segments[$0].top < segments[$1].top } : segments.indices.max { segments[$0].top < segments[$1].top })
         else {
-            return atmosphere
+            return nil
         }
 
         let segment = segments[s]
         let bandTop = Double(segment.top + segment.height - segment.band)
         guard segment.band > 0, z > bandTop, let below = segments.first(where: { $0.top == segment.top + segment.height }) else {
+            return (segment, nil, 0)
+        }
+
+        return (segment, below, min(1, (z - bandTop) / Double(segment.band)))
+    }
+
+    /// The sky and light at row `z`: a segment's own, mixed toward the
+    /// segment below across its transition band.
+    public func atmosphere(at z: Double) -> Atmosphere {
+        guard let (segment, below, f) = place(z) else {
+            return atmosphere
+        }
+
+        guard let below else {
             return segment.atmosphere
         }
 
-        let f = (z - bandTop) / Double(segment.band)
         return Atmosphere.mixed(segment.atmosphere, below.atmosphere, Float(f * f * (3 - 2 * f)))
+    }
+}
+
+/// The weather drawn over the climb's baked strips, by biome: cloud shadows
+/// (how dark, 0…1) and wind wisps (how many). None where there's no open
+/// sky.
+struct ClimbWeather: Sendable {
+    var clouds: Float
+    var wind: Float
+
+    init(clouds: Float, wind: Float) {
+        self.clouds = clouds
+        self.wind = wind
+    }
+
+    init(_ biomeID: String) {
+        switch biomeID {
+        case "sky": self.init(clouds: 1, wind: 1)
+        case "frozen": self.init(clouds: 0.6, wind: 1)
+        case "shore": self.init(clouds: 0.9, wind: 0.7)
+        case "marble": self.init(clouds: 1, wind: 0.4)
+        case "stone": self.init(clouds: 0.8, wind: 0.3)
+        case "forest": self.init(clouds: 0.5, wind: 0.3)
+        case "temple": self.init(clouds: 0.6, wind: 0.2)
+        case "volcano": self.init(clouds: 0.5, wind: 0)
+        case "workshop": self.init(clouds: 0.3, wind: 0)
+        default: self.init(clouds: 0, wind: 0)
+        }
+    }
+
+    /// Packed for the strip shader: round(clouds * 1000) + wind * 0.999.
+    var packed: Float {
+        (min(max(clouds, 0), 1) * 1000).rounded() + min(max(wind, 0), 1) * 0.999
     }
 }
 
@@ -817,34 +884,53 @@ public final class MapSceneController {
             requestedStrips.insert(index)
             let generation = generation
             Task {
-                let image = await Task.detached(priority: .userInitiated) { images.image(index) }.value
+                let (image, maskImage) = await Task.detached(priority: .userInitiated) { (images.image(index), images.mask(index)) }.value
                 guard let image, generation == self.generation, self.images?.folder == images.folder, self.requestedStrips.contains(index),
                       let texture = try? await TextureResource(image: image, options: .init(semantic: .color, mipmapsMode: .none))
                 else {
                     return
                 }
 
-                self.installStrip(index, texture: texture, header: header)
+                var mask: TextureResource?
+                if let maskImage {
+                    mask = try? await TextureResource(image: maskImage, options: .init(semantic: .raw, mipmapsMode: .none))
+                }
+                guard generation == self.generation, self.requestedStrips.contains(index) else {
+                    return
+                }
+
+                self.installStrip(index, texture: texture, mask: mask, header: header)
             }
         }
     }
 
     /// A strip on a quad facing the camera, far behind the floor along the
     /// view, so it lands on screen exactly where the bake saw it.
-    private func installStrip(_ index: Int, texture: TextureResource, header: ClimbImages) {
+    private func installStrip(_ index: Int, texture: TextureResource, mask: TextureResource?, header: ClimbImages) {
         let pitch = Float(MapFraming.pitch)
         let rows = header.rows(index)
         let width = Float(header.width)
         // One pixel taller, so neighbors overlap rather than leave a hairline.
         let height = Float(rows.upperBound - rows.lowerBound) * sin(pitch) * (1 + 1 / Float(header.stripPixels))
-        var material = UnlitMaterial(applyPostProcessToneMap: false)
-        // Clamped, so the top edge doesn't filter in the bottom row.
-        let sampler = MTLSamplerDescriptor()
-        sampler.minFilter = .linear
-        sampler.magFilter = .linear
-        sampler.sAddressMode = .clampToEdge
-        sampler.tAddressMode = .clampToEdge
-        material.color = .init(tint: .white, texture: .init(texture, sampler: .init(sampler)))
+        let material: any RealityKit.Material
+        if let mask, var moving = VoxelRender.stripMaterial, let source {
+            // Moved by its motion mask, under the weather (`climbStrip`).
+            moving.baseColor.texture = .init(texture)
+            moving.custom.texture = .init(mask)
+            let top = source.weather(at: rows.lowerBound), bottom = source.weather(at: rows.upperBound)
+            moving.custom.value = SIMD4(Float(rows.lowerBound), width * 100 + Float(rows.upperBound - rows.lowerBound), top.packed, bottom.packed)
+            material = moving
+        } else {
+            var still = UnlitMaterial(applyPostProcessToneMap: false)
+            // Clamped, so the top edge doesn't filter in the bottom row.
+            let sampler = MTLSamplerDescriptor()
+            sampler.minFilter = .linear
+            sampler.magFilter = .linear
+            sampler.sAddressMode = .clampToEdge
+            sampler.tAddressMode = .clampToEdge
+            still.color = .init(tint: .white, texture: .init(texture, sampler: .init(sampler)))
+            material = still
+        }
         let quad = ModelEntity(mesh: .generatePlane(width: width, height: height), materials: [material])
         // Facing the camera: the plane's normal turned from +z up to the view.
         quad.orientation = simd_quatf(angle: -pitch, axis: SIMD3(1, 0, 0))

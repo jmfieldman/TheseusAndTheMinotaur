@@ -207,7 +207,7 @@ scrolls (which made the ground appear slowly).
   strip at a time. Strips are 64 pixels per tile across (a 20-tile climb
   is 1,280 pixels, about a phone's width and a 1080p TV's) and 512 pixels
   tall, saved as HEIC in `<campaign>/climb/` with `climb.json`. The test
-  climb is 15 strips, 1.6 MB, about 30 s to bake.
+  climb is 15 strips and their motion masks, 2 MB, about 30 s to bake.
 - **Raw frames**: strips hold the scene before the post-process. Bloom,
   the side vignette and the sky fades run live over them, as over meshes,
   so they match exactly and follow the zone's sky while scrolling.
@@ -224,11 +224,28 @@ scrolls (which made the ground appear slowly).
   ground as it scrolls, as before.
 - **Strip edges**: sampled clamp-to-edge, and each quad is one pixel taller
   than its strip, so neighbors overlap instead of leaving a hairline.
-- **Motion over the images** (to do): the per-voxel shader motion (water,
-  flames, swaying plants) and ambient props (birds, gears) only play once
-  meshed. At browsing zoom, choose effects that look right over a still
-  picture: lamp glows (bloom already makes them glow), wind gusts, cloud
-  shadows, birds, a shimmer over water.
+- **Motion over the images** (2026-12-01): each strip is baked a second
+  time as a *motion mask* (`motion-NNN.png`): every voxel material swapped
+  for `voxelMask`, which paints each voxel's animation channel as a flat
+  color (ripple red, sway green, flicker blue, churn magenta; anything
+  else black). In the game the strips draw with the `climbStrip` shader
+  (`VoxelBoard.metal`), which moves the picture where the mask says, the
+  way the voxel material moves the meshes:
+  - **Water** shimmers in brightness, with a few voxels glinting now and
+    then.
+  - **Foliage** leans with the same wind field as the meshes, by sampling
+    the picture a voxel or two upwind, only where foliage lands on
+    foliage, so silhouettes hold still and nothing smears.
+  - **Flames and lamps** flicker (bloom follows, since it runs after);
+    **lava** rolls in brightness.
+  - **Weather** over the whole picture, by biome (`ClimbWeather`,
+    `MapScene.swift`): cloud shadows (soft dark blobs drifting east) and
+    wind wisps (short, faint curling streaks in gusts that come and go).
+    None in the Underworld or the Sanctum; mixed across a zone's band.
+  - Not done: birds and other moving props over the picture.
+
+  The mask's "full" comes out of the bake's renderer at about 2/3 (0xAA),
+  so the shader rescales it. The test climb's masks add 0.4 MB.
 
 ## Open questions
 
