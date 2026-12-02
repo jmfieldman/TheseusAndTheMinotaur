@@ -192,10 +192,16 @@ shapes. The rules changed:
   brazier in the middle and torches on the north wall's face.
 - **Light**: warm, strong (intensity 90–100, reach 120 voxels), so fire
   makes pools on dark stone.
+- **Large pieces** (second pass): the great shrine (4 × 3 tiles: a dais
+  six high with a stair flight, a back wall 34 high with an arched niche,
+  a statue twice the size, tall banners, braziers, columns), placed in the
+  biggest room beside a board; an arcade of round arches (one bay a tile,
+  18 high, torches in the bays) along any hall's north wall of three or
+  more tiles; half the halls raised (big ones 6 voxels, small 3) with
+  stair flights on their open edges and lit ledges.
 
-Known gaps against the mockups (the scorecard can't see them): no stairs
-or height changes, set pieces still small at browsing zoom, halls' floors
-mostly empty, no chasm-and-bridge variant.
+Known gaps against the mockups (the scorecard can't see them): the great
+statue barely reads from above, no chasm-and-bridge variant.
 
 Rebaking after changing generator code needs `theseus-level maps --force`
 (or a `MapBoardBuilder.version` bump) and `make climb-images FORCE=1`.

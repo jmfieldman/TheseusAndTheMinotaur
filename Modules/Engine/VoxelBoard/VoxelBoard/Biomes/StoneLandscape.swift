@@ -47,8 +47,9 @@ extension StoneLabyrinth {
         let rooms = Self.rooms(plan, seed: ctx.seed)
         var occupied = Set<Int>()
         var lights = 0
-        Self.ground(ctx, plan: plan, rooms: rooms)
-        let walls = Self.walls(ctx, plan: plan, rooms: rooms, occupied: &occupied)
+        let walls = Self.wallMasks(ctx, plan: plan, rooms: rooms)
+        Self.ground(ctx, plan: plan, rooms: rooms, walls: walls)
+        Self.walls(ctx, plan: plan, rooms: rooms, walls: walls, occupied: &occupied)
         Self.torches(ctx, plan: plan, rooms: rooms, walls: walls, lights: &lights)
         Self.setPieces(ctx, plan: plan, rooms: rooms, occupied: &occupied, lights: &lights)
         Self.dress(ctx, plan: plan, rooms: rooms, walls: walls, occupied: occupied)
@@ -61,7 +62,14 @@ extension StoneLabyrinth {
     /// rooms are yards.
     static func rooms(_ plan: LandscapePlan, seed: Int) -> [Room] {
         var rooms = [Room](repeating: .yard, count: plan.regions.count)
-        let order = plan.regions.indices.sorted { (plan.regions[$0].count, -$0) > (plan.regions[$1].count, -$1) }
+        // Beside a board counts extra: set pieces frame the levels.
+        func besideBoard(_ k: Int) -> Bool {
+            plan.regions[k].contains { i in
+                [(1, 0), (-1, 0), (0, 1), (0, -1)].contains { d in plan.index(i % plan.columns + d.0, i / plan.columns + d.1).map { plan.use[$0] == .board } ?? false }
+            }
+        }
+        let weight = plan.regions.indices.map { plan.regions[$0].count + (besideBoard($0) ? 6 : 0) }
+        let order = plan.regions.indices.sorted { (weight[$0], -$0) > (weight[$1], -$1) }
         let quota = min(2, max(1, plan.rows / 18))
         var courts = 0, shrines = 0
         var random = VoxelRandom(seed: seed &* 3 &+ 11)
@@ -95,22 +103,62 @@ extension StoneLabyrinth {
 
     // MARK: Ground
 
-    static func ground(_ ctx: BuildContext, plan: LandscapePlan, rooms: [Room]) {
+    /// Voxels a room's floor is raised: half the halls stand on a dais.
+    static func lift(_ plan: LandscapePlan, _ rooms: [Room], _ cell: Int?, seed: Int) -> Int {
+        guard let cell, room(plan, rooms, cell) == .hall, !plan.seam[cell], VoxelNoise.hash(plan.region[cell], 31, 7, seed) < 0.5 else {
+            return 0
+        }
+
+        // Big halls are terraces, high enough to cast a shadow.
+        let rect = plan.rects[plan.region[cell]]
+        return rect.w >= 3 && rect.d >= 2 ? 6 : 3
+    }
+
+    /// Floors. A raised hall steps down wherever an open edge (no wall)
+    /// meets lower ground: a stair flight in the middle of the edge, a lit
+    /// ledge either side.
+    static func ground(_ ctx: BuildContext, plan: LandscapePlan, rooms: [Room], walls: [UInt8]) {
+        let cell = LandscapePlan.cell
         for z in 0 ..< ctx.sizeZ {
             for x in 0 ..< ctx.sizeX {
-                guard let r = room(plan, rooms, plan.cellAt(x, z)), !ctx.reserved.contains(z * ctx.sizeX + x) else {
+                let i = plan.cellAt(x, z)
+                guard let r = room(plan, rooms, i), let i, !ctx.reserved.contains(z * ctx.sizeX + x) else {
                     continue
                 }
 
                 ctx.vol.clearBox(x, 1, z, 1, 24, 1)
-                let top = baseTop
+                let up = lift(plan, rooms, i, seed: ctx.seed)
+                var top = baseTop + up
+                var stair = false, lip = false
+                if up > 0 {
+                    let lx = x % cell, lz = z % cell, c = i % plan.columns, row = i / plan.columns
+                    // (distance to the edge, position along it) per side.
+                    let sides = [(lz, lx), (cell - 1 - lx, lz), (cell - 1 - lz, lx), (lx, lz)]
+                    for side in 0 ..< 4 where walls[i] & (1 << UInt8(side)) == 0 {
+                        let step = PathRouter.steps[side]
+                        let n = plan.index(c + step.x, row + step.y)
+                        guard plan.region[n ?? i] != plan.region[i] || n == nil, lift(plan, rooms, n, seed: ctx.seed) < up else {
+                            continue
+                        }
+
+                        let (d, along) = sides[side]
+                        if along >= 4, along < 12, d < 2 * up {
+                            top = min(top, baseTop + d / 2)
+                            stair = true
+                        } else if d == 0 {
+                            lip = true
+                        }
+                    }
+                }
                 let color: Int =
                     switch r {
+                    case _ where stair: VoxelColor.jit(top % 2 == 0 ? 0x8A867D : 0x7E7A72, 0.04, VoxelNoise.hash(x, 9, z))
+                    case _ where lip: VoxelColor.jit(0x9E998E, 0.04, VoxelNoise.hash(x, 10, z))
                     case .court: paving(ctx, x, z)
                     case .ruin: VoxelNoise.vnoise(x, z, 5, ctx.seed + 3) > 0.7 ? VoxelColor.jit(0x4A4640, 0.1, VoxelNoise.hash(x, 8, z)) : cobble(ctx, x, z)
                     default: cobble(ctx, x, z)
                     }
-                ctx.fill(x, z, 0, top) { y in y == top ? color : 0x3A3A3C }
+                ctx.fill(x, z, 0, top) { y in y == top ? color : y > baseTop ? brick(ctx, x, y, z, along: x + z, top: false) : 0x3A3A3C }
             }
         }
     }
@@ -156,9 +204,8 @@ extension StoneLabyrinth {
     /// Walls only where a walled room meets something else (another room,
     /// a court, a path), never inside a room; whole walls are favored, so
     /// gaps are few: doorways and breaches.
-    static func walls(_ ctx: BuildContext, plan: LandscapePlan, rooms: [Room], occupied: inout Set<Int>) -> [UInt8] {
-        let cell = LandscapePlan.cell
-        let walls = TileStructure.walls(plan: plan, seed: ctx.seed &+ 41) { i, side in
+    static func wallMasks(_ ctx: BuildContext, plan: LandscapePlan, rooms: [Room]) -> [UInt8] {
+        TileStructure.walls(plan: plan, seed: ctx.seed &+ 41) { i, side in
             let step = PathRouter.steps[side]
             guard let n = plan.index(i % plan.columns + step.x, i / plan.columns + step.y), !plan.low[i], !plan.low[n] else {
                 return false
@@ -175,6 +222,10 @@ extension StoneLabyrinth {
             // Each wall edge triples the weight: boundaries close up.
             Foundation.pow(3, Double(walls.nonzeroBitCount))
         }
+    }
+
+    static func walls(_ ctx: BuildContext, plan: LandscapePlan, rooms: [Room], walls: [UInt8], occupied: inout Set<Int>) {
+        let cell = LandscapePlan.cell
         for (i, w) in walls.enumerated() where w != 0 {
             occupied.insert(i)
         }
@@ -239,7 +290,6 @@ extension StoneLabyrinth {
                 }
             }
         }
-        return walls
     }
 
     /// Torches on the south faces of walled rooms' north walls (the faces
@@ -254,13 +304,29 @@ extension StoneLabyrinth {
             }
 
             let rect = plan.rects[k]
+            // A hall whose top row has three or more walled cells in a row:
+            // an arcade along it.
+            if rooms[k] == .hall {
+                let top = north.filter { $0 / plan.columns == rect.row }.map { $0 % plan.columns }.sorted()
+                var best = (start: 0, count: 0), run = (start: 0, count: 0)
+                for (n, c) in top.enumerated() {
+                    run = n > 0 && c == top[n - 1] + 1 ? (run.start, run.count + 1) : (c, 1)
+                    if run.count > best.count {
+                        best = run
+                    }
+                }
+                if best.count >= 3, let first = plan.index(best.start, rect.row), !plan.low[first] {
+                    arcade(ctx, best.start * cell, rect.row * cell, bays: best.count, floor: baseTop + lift(plan, rooms, first, seed: ctx.seed), lights: &lights)
+                    continue
+                }
+            }
             // Every other hall: a lit arched alcove in the middle of its
             // north wall (and no torches); the rest a brazier.
             if rooms[k] == .hall, k % 2 == 0, north.count >= 2, lights < 28 {
                 let i = north[north.count / 2]
                 if !plan.low[i] {
                     let odd = north.count % 2 == 1
-                    alcove(ctx, (i % plan.columns) * cell + (odd ? cell / 2 : 0), (i / plan.columns) * cell, seed: k)
+                    alcove(ctx, (i % plan.columns) * cell + (odd ? cell / 2 : 0), (i / plan.columns) * cell, floor: baseTop + lift(plan, rooms, i, seed: ctx.seed), seed: k)
                     lights += 1
                     continue
                 }
@@ -268,7 +334,15 @@ extension StoneLabyrinth {
             if rooms[k] == .hall, rect.w >= 2, rect.d >= 2, lights < 28 {
                 let c = rect.col + rect.w / 2, r = rect.row + rect.d / 2
                 if let i = plan.index(c, r), plan.region[i] == k, !plan.low[i] {
-                    brazier(ctx, c * cell + (rect.w % 2 == 0 ? 0 : cell / 2), r * cell + (rect.d % 2 == 0 ? 0 : cell / 2), baseTop + 1, seed: k)
+                    let g = baseTop + lift(plan, rooms, i, seed: ctx.seed)
+                    let bx = c * cell + (rect.w % 2 == 0 ? 0 : cell / 2), bz = r * cell + (rect.d % 2 == 0 ? 0 : cell / 2)
+                    brazier(ctx, bx, bz, g + 1, seed: k)
+                    // Columns either side, in a wide enough hall.
+                    if rect.w >= 3 {
+                        for cx in [bx - 18, bx + 18] {
+                            Props.column(&ctx.vol, cx, bz, g, w: 5, h: 15, col: 0xCFC8B8, fluted: true, seed: cx)
+                        }
+                    }
                     lights += 1
                 }
             }
@@ -284,7 +358,7 @@ extension StoneLabyrinth {
     /// A tall block on a wall line at `wallZ`, centered on `cx`, with an
     /// arched recess facing south, a fire inside and banners either side
     /// (the mockups' torchlit alcove).
-    static func alcove(_ ctx: BuildContext, _ cx: Int, _ wallZ: Int, seed: Int) {
+    static func alcove(_ ctx: BuildContext, _ cx: Int, _ wallZ: Int, floor: Int, seed: Int) {
         let g = baseTop, top = g + 22
         for z in wallZ - 5 ..< wallZ + 8 {
             for x in cx - 13 ..< cx + 13 where x >= 0 && x < ctx.sizeX && z >= 0 && z < ctx.sizeZ {
@@ -308,10 +382,149 @@ extension StoneLabyrinth {
             let y = g + 11 + Int(max(0, 42.25 - dx * dx).squareRoot())
             ctx.vol.set(x, y, wallZ + 7, VoxelColor.jit(capStone, 0.04, VoxelNoise.hash(x, y, 1)))
         }
-        Props.fireBowl(&ctx.vol, cx, wallZ + 3, g + 1, w: 6, seed: seed)
+        Props.fireBowl(&ctx.vol, cx, wallZ + 3, floor + 1, w: 6, seed: seed)
         ctx.addLight(x: Double(cx), y: Double(g + 7), z: Double(wallZ + 8), color: warm, intensity: 100, distance: 120)
         for bx in [cx - 17, cx + 16] {
             Props.banner(&ctx.vol, bx, wallZ + 4, g + 3, h: 15, col: 0x8E2A26, trim: 0xD8A84A, emblem: 0xE8C060)
+        }
+    }
+
+    /// A run of round arches in front of a north wall at `wallZ`, one bay a
+    /// tile, from `x0`: piers and a capped top 18 high, dark bays, a torch
+    /// in every other bay.
+    static func arcade(_ ctx: BuildContext, _ x0: Int, _ wallZ: Int, bays: Int, floor g: Int, lights: inout Int) {
+        let cell = LandscapePlan.cell, top = g + 18
+        for x in x0 ..< x0 + bays * cell where x >= 0 && x < ctx.sizeX {
+            let lx = x - x0 - ((x - x0) / cell) * cell
+            let dx = Double(lx) - 7.5
+            for z in wallZ + 4 ..< wallZ + 11 {
+                for y in g + 1 ... top {
+                    let opening = abs(dx) < 5 && Double(y) < Double(g + 10) + (25 - min(25, dx * dx)).squareRoot()
+                    if opening {
+                        if z == wallZ + 4 {
+                            ctx.vol.set(x, y, z, VoxelColor.jit(0x1C1A18, 0.05, VoxelNoise.hash(x, y, z)))
+                        }
+                        continue
+                    }
+                    ctx.vol.set(x, y, z, brick(ctx, x, y, z, along: x, top: y == top))
+                }
+            }
+            // The arch's rim on the face.
+            if abs(dx) < 6 {
+                let y = g + 10 + Int(max(0, 36 - dx * dx).squareRoot())
+                ctx.vol.set(x, y, wallZ + 10, VoxelColor.jit(capStone, 0.04, VoxelNoise.hash(x, y, 2)))
+            }
+        }
+        for bay in stride(from: 0, to: bays, by: 2) where lights < 30 {
+            torch(ctx, x0 + bay * cell + cell / 2, g + 4, wallZ + 6)
+            lights += 1
+        }
+    }
+
+    /// The great shrine (64 × 48 voxels): a dais six high with a broad stair
+    /// flight to the south, a back wall 34 high with an arched niche, a
+    /// statue twice life size in it, tall banners, braziers on the dais and
+    /// columns at its front corners.
+    static func grandShrine(_ ctx: BuildContext, _ x0: Int, _ z0: Int, _ seed: Int) {
+        let g = baseTop, dais = g + 6, mid = x0 + 32
+        func stone(_ x: Int, _ y: Int, _ z: Int, top: Bool) -> Int {
+            top ? VoxelColor.jit(0x9E998E, 0.04, VoxelNoise.hash(x, y, z)) : brick(ctx, x, y, z, along: x + z, top: false)
+        }
+        // The dais.
+        for z in z0 + 8 ..< z0 + 40 {
+            for x in x0 + 3 ..< x0 + 61 {
+                for y in g + 1 ... dais {
+                    ctx.vol.set(x, y, z, stone(x, y, z, top: y == dais))
+                }
+            }
+        }
+        // The stair flight: five steps down to the south.
+        for k in 0 ..< 5 {
+            for x in x0 + 18 ..< x0 + 46 {
+                for y in g + 1 ... dais - k - 1 {
+                    ctx.vol.set(x, y, z0 + 40 + k, stone(x, y, k, top: y == dais - k - 1))
+                }
+            }
+        }
+        // The back wall with its niche.
+        for z in z0 + 1 ..< z0 + 8 {
+            for x in x0 + 1 ..< x0 + 63 {
+                let dx = Double(x - mid) + 0.5
+                let height = g + 34 - (abs(dx) > 24 ? 8 : 0)
+                for y in g + 1 ... height {
+                    let niche = z >= z0 + 3 && abs(dx) < 9.5 && y > dais && Double(y) < Double(dais + 20) + (90.25 - min(90.25, dx * dx)).squareRoot()
+                    if niche {
+                        if z == z0 + 3 {
+                            ctx.vol.set(x, y, z, VoxelColor.jit(0x22201D, 0.05, VoxelNoise.hash(x, y, z)))
+                        }
+                        continue
+                    }
+                    ctx.vol.set(x, y, z, brick(ctx, x, y, z, along: x, top: y == height))
+                }
+            }
+        }
+        // The niche's floor at the dais, its rim lighter.
+        ctx.vol.box(mid - 9, g + 1, z0 + 3, 18, dais - g, 5) { x, y, z in stone(x, y, z, top: y == dais) }
+        for x in mid - 10 ..< mid + 10 {
+            let dx = Double(x - mid) + 0.5
+            let y = dais + 20 + Int(max(0, 110.25 - dx * dx).squareRoot())
+            ctx.vol.set(x, y, z0 + 7, VoxelColor.jit(capStone, 0.04, VoxelNoise.hash(x, y, 3)))
+        }
+        bigStatue(ctx, mid, z0 + 6, dais)
+        ctx.addLight(x: Double(mid), y: Double(dais + 14), z: Double(z0 + 14), color: warm, intensity: 70, distance: 110)
+        for bx in [mid - 17, mid + 16] {
+            Props.banner(&ctx.vol, bx, z0 + 8, dais + 2, h: 26, col: 0x8E2A26, trim: 0xD8A84A, emblem: 0xE8C060)
+        }
+        for bx in [x0 + 10, x0 + 53] {
+            brazier(ctx, bx, z0 + 16, dais + 1, seed: seed)
+        }
+        for cx in [x0 + 7, x0 + 56] {
+            Props.column(&ctx.vol, cx, z0 + 35, dais, w: 6, h: 20, col: 0xCFC8B8, fluted: true, seed: cx)
+        }
+        Props.amphora(&ctx.vol, x0 + 22, z0 + 12, dais, col: 0xB8643A)
+        Props.amphora(&ctx.vol, x0 + 42, z0 + 12, dais, col: 0xA8583A)
+    }
+
+    /// The robed statue at twice the size (``statue(_:_:_:_:)``'s shape).
+    static func bigStatue(_ ctx: BuildContext, _ cx: Int, _ cz: Int, _ g: Int) {
+        let marble = 0xD9D2C2
+        func put(_ dx: Int, _ y: Int, _ dz: Int) {
+            for a in 0 ..< 2 {
+                for b in 0 ..< 2 {
+                    for c in 0 ..< 2 {
+                        let x = cx + dx * 2 + a, yy = g + y * 2 + b, z = cz + dz * 2 + c
+                        ctx.vol.set(x, yy, z, VoxelColor.jit(marble, 0.04, VoxelNoise.hash(x, yy, z)))
+                    }
+                }
+            }
+        }
+        ctx.vol.box(cx - 6, g + 1, cz - 4, 12, 2, 6, 0xA89E88)
+        for y in 1 ..< 10 {
+            let half = y < 5 ? 2 : 1
+            for dx in -half ... half {
+                for dz in -1 ... 0 {
+                    put(dx, y, dz)
+                }
+            }
+        }
+        for dx in -2 ... 2 {
+            put(dx, 10, -1)
+            put(dx, 10, 0)
+        }
+        for s in [-2, 2] {
+            for y in 5 ..< 10 {
+                put(s, y, 0)
+            }
+        }
+        for y in 11 ..< 14 {
+            for dx in -1 ... 1 {
+                for dz in -1 ... 0 {
+                    put(dx, y, dz)
+                }
+            }
+        }
+        for dz in -2 ... 1 {
+            put(0, 14, dz)
         }
     }
 
@@ -347,6 +560,10 @@ extension StoneLabyrinth {
             }
             // Centered in the room, the nearest that fits.
             func center(_ w: Int, _ d: Int, tall: Bool) -> (Int, Int)? {
+                guard rect.w >= w, rect.d >= d else {
+                    return nil
+                }
+
                 let cc = rect.col + (rect.w - w) / 2, cr = rect.row + (rect.d - d) / 2
                 var best: (Int, Int, Int)?
                 for r in rect.row ... rect.row + rect.d - d {
@@ -361,7 +578,10 @@ extension StoneLabyrinth {
             }
             switch rooms[k] {
             case .shrine:
-                if let (c, r) = center(3, 2, tall: true) {
+                if let (c, r) = center(4, 3, tall: true) {
+                    grandShrine(ctx, c * cell, r * cell, ctx.seed &+ k)
+                    lights += 4
+                } else if let (c, r) = center(3, 2, tall: true) {
                     shrine(ctx, c * cell, r * cell, ctx.seed &+ k)
                     lights += 3
                 }
@@ -635,7 +855,7 @@ extension StoneLabyrinth {
 
             case .hall:
                 if w != 0, h < 0.15 {
-                    Props.urns(&ctx.vol, x, z, baseTop)
+                    Props.urns(&ctx.vol, x, z, baseTop + lift(plan, rooms, i, seed: ctx.seed))
                 }
 
             default:
