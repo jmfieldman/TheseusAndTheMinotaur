@@ -18,8 +18,8 @@
   "biomeID" : "shore",
   "chunkCount" : 3,
   "chunkTiles" : 12,
-  "fingerprint" : "f179462f171fec2a",
-  "generatorVersion" : 5003,
+  "fingerprint" : "3a4939a95f2403bd",
+  "generatorVersion" : 5007,
   "height" : 34,
   "id" : "shore",
   "levels" : [
@@ -27,21 +27,21 @@
       "height" : 5,
       "id" : "shore-01",
       "width" : 5,
-      "x" : 3,
+      "x" : 10,
       "y" : 21
     },
     {
       "height" : 5,
       "id" : "shore-02",
       "width" : 5,
-      "x" : 12,
-      "y" : 12
+      "x" : 11,
+      "y" : 13
     },
     {
       "height" : 5,
       "id" : "shore-03",
       "width" : 5,
-      "x" : 3,
+      "x" : 7,
       "y" : 3
     }
   ],

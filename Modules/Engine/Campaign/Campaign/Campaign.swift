@@ -192,7 +192,7 @@ public extension Campaign {
                 continue
             }
 
-            var levels: [CampaignLevel] = []
+            var loaded: [(level: Level, position: MapPoint?)] = []
             for slot in zoneManifest.levels {
                 let path = "\(folderName)/\(slot.id).\(LevelCoding.fileExtension)"
                 do {
@@ -200,11 +200,21 @@ public extension Campaign {
                     if level.id != slot.id {
                         issues.append(.levelIDMismatch(path: path, listed: slot.id, found: level.id))
                     }
-                    levels.append(CampaignLevel(level: level, position: slot.position))
+                    loaded.append((level, slot.position))
                 } catch {
                     issues.append(.unreadable(path: path, reason: Self.reason(error)))
                 }
             }
+
+            // Positions: all given, or (none given) laid out automatically.
+            let given = loaded.compactMap(\.position)
+            if !given.isEmpty, given.count < loaded.count {
+                issues.append(.partialPositions(zone: folderName))
+            }
+            let positions = given.count == loaded.count
+                ? given
+                : ZoneLayout.place(loaded.map(\.level), width: manifest.width, seed: Self.layoutSeed(campaign: manifest.seed, zone: folderName))
+            let levels = zip(loaded, positions).map { CampaignLevel(level: $0.level, position: $1) }
 
             zones.append(CampaignZone(
                 id: folderName,
@@ -226,6 +236,16 @@ public extension Campaign {
             directory: directory,
             loadIssues: issues,
         )
+    }
+
+    /// The seed a zone's automatic layout uses.
+    static func layoutSeed(campaign seed: Int, zone: String) -> UInt64 {
+        var h: UInt64 = 0xCBF2_9CE4_8422_2325
+        for byte in "layout:\(zone)".utf8 {
+            h ^= UInt64(byte)
+            h = h &* 0x100_0000_01B3
+        }
+        return h ^ UInt64(bitPattern: Int64(seed))
     }
 
     private static func reason(_ error: any Error) -> String {

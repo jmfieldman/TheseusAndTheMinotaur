@@ -16,6 +16,9 @@ public enum CampaignIssue: Hashable, Sendable {
     case badWidth(Int)
     case levelOutsideWidth(zone: String, level: String)
     case overlappingLevels(zone: String, String, String)
+    /// Some of a zone's levels have positions and some don't (all are laid
+    /// out automatically).
+    case partialPositions(zone: String)
 
     public var message: String {
         switch self {
@@ -30,6 +33,7 @@ public enum CampaignIssue: Hashable, Sendable {
         case let .badWidth(width): "the climb's width \(width) is too small"
         case let .levelOutsideWidth(zone, level): "zone “\(zone)”: level “\(level)” runs past the climb's width"
         case let .overlappingLevels(zone, a, b): "zone “\(zone)”: levels “\(a)” and “\(b)” overlap"
+        case let .partialPositions(zone): "zone “\(zone)”: only some levels have positions (give all or none; laid out automatically)"
         }
     }
 }

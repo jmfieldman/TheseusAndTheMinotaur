@@ -17,7 +17,7 @@ import VoxelBoard
 @MainActor
 final class VoxelActorBody {
     let entity = ModelEntity()
-    /// Footprint width in tiles.
+    /// Plot width in tiles.
     let width: Float
     /// Body height in tiles.
     let height: Float

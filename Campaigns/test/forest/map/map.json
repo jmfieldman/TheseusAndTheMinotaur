@@ -18,9 +18,9 @@
   "biomeID" : "forest",
   "chunkCount" : 4,
   "chunkTiles" : 12,
-  "fingerprint" : "4c562812a47406cf",
-  "generatorVersion" : 5003,
-  "height" : 41,
+  "fingerprint" : "76c82f8216aba246",
+  "generatorVersion" : 5007,
+  "height" : 39,
   "id" : "forest",
   "levels" : [
     {
@@ -28,20 +28,20 @@
       "id" : "forest-01",
       "width" : 7,
       "x" : 3,
-      "y" : 26
+      "y" : 24
     },
     {
       "height" : 6,
       "id" : "forest-02",
       "width" : 7,
       "x" : 10,
-      "y" : 16
+      "y" : 15
     },
     {
       "height" : 6,
       "id" : "forest-03",
       "width" : 7,
-      "x" : 3,
+      "x" : 7,
       "y" : 6
     }
   ],

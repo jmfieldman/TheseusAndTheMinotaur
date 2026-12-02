@@ -3,25 +3,13 @@
   "style": "forest",
   "levels": [
     {
-      "id": "forest-01",
-      "position": {
-        "x": 3,
-        "y": 20
-      }
+      "id": "forest-01"
     },
     {
-      "id": "forest-02",
-      "position": {
-        "x": 10,
-        "y": 10
-      }
+      "id": "forest-02"
     },
     {
-      "id": "forest-03",
-      "position": {
-        "x": 3,
-        "y": 0
-      }
+      "id": "forest-03"
     }
   ]
 }

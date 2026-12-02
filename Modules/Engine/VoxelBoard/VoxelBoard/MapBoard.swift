@@ -124,7 +124,7 @@ public struct VoxelMap: Sendable, Equatable {
 /// Deterministic for a layout and biome.
 public struct MapBoardBuilder: Sendable {
     /// Bumped when the map output for the same layout changes.
-    public static let version = 3
+    public static let version = 7
     /// How far door corridors run out on a map, voxels.
     public static let corridorLength = 28
     /// Chunk height, tiles.
@@ -164,6 +164,7 @@ public struct MapBoardBuilder: Sendable {
             Self.blendBand(into: ctx, rows: blend.rows, below: Self.terrainContext(below, biome: blend.biome))
         }
         drawPaths(ctx, layout: layout)
+        biome.landscape(ctx, plan: LandscapePlan(ctx, layout: layout))
 
         // Which pieces each level's passes made.
         var pieceRanges: [String: Range<Int>] = [:]
@@ -231,75 +232,83 @@ public struct MapBoardBuilder: Sendable {
 
     // MARK: Paths
 
-    /// Paths as a band of the biome's path color laid on the ground.
+    /// Plans the paths on the tile grid (`docs/design/landscape-generator.md#Paths`)
+    /// before the landscape, so its wave function collapse grows around
+    /// them; the biome draws each path tile.
     private func drawPaths(_ ctx: BuildContext, layout: MapLayout) {
         let t = VoxelScale.tile
-        var polylines: [[SIMD2<Int>]] = layout.paths.map { $0.map { $0 &* t &+ t / 2 } }
-        var pairs: [(from: MapLayout.Entry, to: MapLayout.Entry)] = layout.links
-        if polylines.isEmpty {
-            pairs += zip(layout.entries, layout.entries.dropFirst()).map { ($0, $1) }
-        }
-        for (a, b) in pairs {
-            let start = Self.doorEnd(a, door: a.level.exit)
-            let end = Self.doorEnd(b, door: b.level.entrance)
-            // Through the gap between the two levels: up or down from the
-            // exit, across, then on to the entrance.
-            let middle =
-                if b.y >= a.y + a.level.height {
-                    ((a.y + a.level.height) * t + b.y * t) / 2
-                } else if a.y >= b.y + b.level.height {
-                    ((b.y + b.level.height) * t + a.y * t) / 2
-                } else {
-                    (start.y + end.y) / 2
-                }
-            polylines.append([start, SIMD2(start.x, middle), SIMD2(end.x, middle), end])
-        }
+        let seed = Int(truncatingIfNeeded: layout.seed &* 31 &+ 7)
+        var paths = PathTiles()
 
-        let palette = ctx.palette
-        let color = palette.path ?? palette.floorB
-        let radius = 3
-        for line in polylines {
-            for (p, q) in zip(line, line.dropFirst()) {
-                let steps = max(abs(q.x - p.x), abs(q.y - p.y), 1)
-                for i in 0 ... steps {
-                    let cx = p.x + (q.x - p.x) * i / steps, cz = p.y + (q.y - p.y) * i / steps
-                    for dz in -radius ... radius {
-                        for dx in -radius ... radius where dx * dx + dz * dz <= radius * radius + 1 {
-                            let x = cx + dx, z = cz + dz
-                            guard x >= 0, z >= 0, x < ctx.sizeX, z < ctx.sizeZ, !ctx.inPlinth(x, z) else {
-                                continue
-                            }
-
-                            let key = z * ctx.sizeX + x
-                            guard ctx.reserved.insert(key).inserted else {
-                                continue
-                            }
-
-                            let g = max(ctx.ground(x, z), VoxelScale.floorY - 5)
-                            ctx.fill(x, z, 0, g, palette.under)
-                            ctx.vol.set(x, g, z, VoxelColor.jit(color, 0.08, VoxelNoise.hash(x, 5, z, ctx.seed)))
-                        }
+        // Hand-drawn paths: straight runs between their points.
+        for line in layout.paths {
+            var tiles: [SIMD2<Int>] = line.isEmpty ? [] : [line[0]]
+            for q in line.dropFirst() {
+                while var p = tiles.last, p != q {
+                    if p.x != q.x {
+                        p.x += p.x < q.x ? 1 : -1
+                    } else {
+                        p.y += p.y < q.y ? 1 : -1
                     }
+                    tiles.append(p)
                 }
             }
+            paths.add(tiles)
+        }
+
+        func board(_ entry: MapLayout.Entry) -> PathRouter.Rect {
+            PathRouter.Rect(x0: entry.x, y0: entry.y, x1: entry.x + entry.level.width, y1: entry.y + entry.level.height)
+        }
+        // Between levels on this map: around every board, joining paths
+        // already laid. A link to a zone above or below: around its two
+        // boards only, laid first, so both zones route the same tiles
+        // (each sees only its own levels).
+        var routes: [(from: MapLayout.Entry, to: MapLayout.Entry, boards: [MapLayout.Entry], merge: Bool)] = layout.links.map { ($0.from, $0.to, [$0.from, $0.to], false) }
+        if layout.paths.isEmpty {
+            routes += zip(layout.entries, layout.entries.dropFirst()).map { ($0, $1, layout.entries, true) }
+        }
+        for route in routes {
+            let a = Self.doorTiles(route.from, door: route.from.level.exit)
+            let b = Self.doorTiles(route.to, door: route.to.level.entrance)
+            let rects = route.boards.map(board)
+            // Keep off other doors' corridors.
+            var corridors = Set<SIMD2<Int>>()
+            for entry in route.boards {
+                for door in [entry.level.entrance, entry.level.exit] {
+                    let d = Self.doorTiles(entry, door: door)
+                    corridors.formUnion([d.first, d.anchor])
+                }
+            }
+            corridors.subtract([a.anchor, b.anchor])
+            let merge = route.merge
+            guard let tiles = PathRouter.route(
+                from: a.anchor, out: a.out, to: b.anchor, into: (b.out + 2) % 4, width: layout.width, seed: seed,
+                blocked: { p in corridors.contains(p) || rects.contains { $0.contains(p) } },
+                shared: { merge && paths[$0] != nil },
+            ) else {
+                continue
+            }
+
+            paths.add([a.first] + tiles + [b.first])
+            paths.open(a.first, toward: (a.out + 2) % 4)
+            paths.open(b.first, toward: (b.out + 2) % 4)
+        }
+
+        ctx.mapPaths = paths
+        for (tile, arms) in paths.arms.sorted(by: { ($0.key.y, $0.key.x) < ($1.key.y, $1.key.x) }) where tile.x >= 0 && tile.x < layout.width && tile.y >= 0 && tile.y < layout.height {
+            ctx.biome.pathTile(ctx, x0: tile.x * t, z0: tile.y * t, arms: arms)
         }
     }
 
-    /// The voxel point a path leaves from or arrives at: just past a door's
-    /// corridor.
-    static func doorEnd(_ entry: MapLayout.Entry, door: Door) -> SIMD2<Int> {
-        let t = VoxelScale.tile
-        let level = entry.level
+    /// The tiles outside a door: `first` (its corridor's tile), `anchor`
+    /// (where the path proper starts), and the direction out (0 north, 1
+    /// east, 2 south, 3 west).
+    static func doorTiles(_ entry: MapLayout.Entry, door: Door) -> (first: SIMD2<Int>, anchor: SIMD2<Int>, out: Int) {
         // Level tiles count y up from the south; map rows go down.
-        let column = door.tile.x, row = level.height - 1 - door.tile.y
-        let cx = (entry.x + column) * t + t / 2, cz = (entry.y + row) * t + t / 2
-        let reach = t / 2 + corridorLength
-        return switch door.side {
-        case .north: SIMD2(cx, cz - reach)
-        case .south: SIMD2(cx, cz + reach)
-        case .west: SIMD2(cx - reach, cz)
-        case .east: SIMD2(cx + reach, cz)
-        }
+        let tile = SIMD2(entry.x + door.tile.x, entry.y + entry.level.height - 1 - door.tile.y)
+        let out = Int(door.side.rawValue)
+        let step = PathRouter.steps[out]
+        return (tile &+ step, tile &+ step &* 2, out)
     }
 
     // MARK: Pieces

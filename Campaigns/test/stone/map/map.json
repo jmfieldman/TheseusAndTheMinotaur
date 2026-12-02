@@ -18,31 +18,31 @@
   "biomeID" : "stone",
   "chunkCount" : 4,
   "chunkTiles" : 12,
-  "fingerprint" : "34d5cfd31223a901",
-  "generatorVersion" : 5003,
-  "height" : 48,
+  "fingerprint" : "1a5c081b671858bb",
+  "generatorVersion" : 5007,
+  "height" : 45,
   "id" : "stone",
   "levels" : [
     {
       "height" : 6,
       "id" : "stone-04",
       "width" : 6,
-      "x" : 3,
-      "y" : 33
+      "x" : 2,
+      "y" : 30
     },
     {
       "height" : 6,
       "id" : "stone-01",
       "width" : 6,
-      "x" : 11,
-      "y" : 23
+      "x" : 5,
+      "y" : 21
     },
     {
       "height" : 6,
       "id" : "stone-02",
       "width" : 6,
-      "x" : 3,
-      "y" : 13
+      "x" : 9,
+      "y" : 12
     },
     {
       "height" : 6,

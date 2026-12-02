@@ -94,6 +94,9 @@ public final class BuildContext {
     private(set) var mapPlinths: [MapPlinth] = []
     /// Map columns kept free of props (paths).
     var reserved = Set<Int>()
+    /// A map's path tiles (``MapBoardBuilder``), planned before the
+    /// landscape.
+    public internal(set) var mapPaths = PathTiles()
 
     struct MapPlinth {
         var x0, x1, z0, z1: Int

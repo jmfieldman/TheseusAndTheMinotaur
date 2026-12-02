@@ -47,6 +47,10 @@ public enum ClimbImageBaker {
         var header = ClimbImages(fingerprint: source.fingerprint, pixelsPerTile: ppt, stripPixels: stripPixels, firstRow: firstRow, count: 0, width: source.width)
         header.count = Int(((Double(source.height) + 1 - firstRow) / header.stripRows).rounded(.up))
 
+        // Always from meshes: a source that carries images (a forced
+        // rebake of current ones) would show those instead.
+        var source = source
+        source.images = nil
         let controller = MapSceneController()
         controller.load(source)
         controller.setLevels(levels)

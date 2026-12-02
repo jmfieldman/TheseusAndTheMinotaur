@@ -91,6 +91,14 @@ public protocol Biome: Sendable {
     /// One corridor cross-section voxel column outside a door; returns
     /// false to use the default (plinth under the path).
     func corridorBase(_ ctx: BuildContext, frame: DoorFrame, door: BoardDoor, a: Int, k: Int, s: Int) -> Bool
+    /// The ground of a map between its levels, after terrain and paths
+    /// (`docs/design/landscape-generator.md`). Maps only.
+    func landscape(_ ctx: BuildContext, plan: LandscapePlan)
+    /// One path tile of a map (16 × 16 voxels from `x0`, `z0`), leaving in
+    /// the directions `arms` holds (north 1, east 2, south 4, west 8). Drawn
+    /// before the landscape; reserve the voxels the landscape must keep
+    /// off (`docs/design/landscape-generator.md#Paths`). Maps only.
+    func pathTile(_ ctx: BuildContext, x0: Int, z0: Int, arms: UInt8)
 }
 
 public extension Biome {
@@ -121,6 +129,30 @@ public extension Biome {
     }
 
     func underside(_: BuildContext) {}
+    func landscape(_: BuildContext, plan _: LandscapePlan) {}
+
+    /// A 6-voxel lane of the path color along the tile's arms, ragged at
+    /// the sides, laid on the ground.
+    func pathTile(_ ctx: BuildContext, x0: Int, z0: Int, arms: UInt8) {
+        let t = VoxelScale.tile, lo = 5, hi = 11
+        let color = palette.path ?? palette.floorB
+        for lz in 0 ..< t {
+            for lx in 0 ..< t {
+                let lane = PathTiles.inLane(lx, lz, arms: arms, lo: lo, hi: hi)
+                let x = x0 + lx, z = z0 + lz
+                // Ragged: a voxel either side of the lane, sometimes.
+                let edge = !lane && PathTiles.near(lx, lz, arms: arms, lo: lo, hi: hi) && VoxelNoise.hash(x, 3, z, ctx.seed) < 0.4
+                guard lane || edge, x >= 0, z >= 0, x < ctx.sizeX, z < ctx.sizeZ, !ctx.inPlinth(x, z), ctx.reserved.insert(z * ctx.sizeX + x).inserted else {
+                    continue
+                }
+
+                let g = max(ctx.ground(x, z), VoxelScale.floorY - 5)
+                ctx.fill(x, z, 0, g, palette.under)
+                ctx.vol.set(x, g, z, VoxelColor.jit(color, 0.08, VoxelNoise.hash(x, 5, z, ctx.seed)))
+            }
+        }
+    }
+
     func corridorBase(_: BuildContext, frame _: DoorFrame, door _: BoardDoor, a _: Int, k _: Int, s _: Int) -> Bool {
         false
     }

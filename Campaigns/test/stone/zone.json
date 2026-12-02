@@ -3,32 +3,16 @@
   "style": "stone",
   "levels": [
     {
-      "id": "stone-04",
-      "position": {
-        "x": 3,
-        "y": 30
-      }
+      "id": "stone-04"
     },
     {
-      "id": "stone-01",
-      "position": {
-        "x": 11,
-        "y": 20
-      }
+      "id": "stone-01"
     },
     {
-      "id": "stone-02",
-      "position": {
-        "x": 3,
-        "y": 10
-      }
+      "id": "stone-02"
     },
     {
-      "id": "stone-03",
-      "position": {
-        "x": 11,
-        "y": 0
-      }
+      "id": "stone-03"
     }
   ]
 }

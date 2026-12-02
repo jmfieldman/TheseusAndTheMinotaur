@@ -54,10 +54,11 @@ public struct ZoneManifest: Hashable, Codable, Sendable {
     public struct Slot: Hashable, Codable, Sendable {
         public var id: String
         /// The level's north-west corner within the zone, tiles (y down
-        /// from the zone's top).
-        public var position: MapPoint
+        /// from the zone's top). Leave every level's out to have the zone
+        /// laid out automatically (``ZoneLayout``).
+        public var position: MapPoint?
 
-        public init(id: String, position: MapPoint) {
+        public init(id: String, position: MapPoint? = nil) {
             self.id = id
             self.position = position
         }

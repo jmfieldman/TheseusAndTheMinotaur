@@ -4,25 +4,13 @@
   "window": 0,
   "levels": [
     {
-      "id": "shore-01",
-      "position": {
-        "x": 3,
-        "y": 18
-      }
+      "id": "shore-01"
     },
     {
-      "id": "shore-02",
-      "position": {
-        "x": 12,
-        "y": 9
-      }
+      "id": "shore-02"
     },
     {
-      "id": "shore-03",
-      "position": {
-        "x": 3,
-        "y": 0
-      }
+      "id": "shore-03"
     }
   ]
 }

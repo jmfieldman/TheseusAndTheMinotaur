@@ -49,6 +49,7 @@ work starts from known ground.
 - [[concept-art]]: images from the ideas PDF
 - [[biomes]]: themed worlds and their features
 - [[the-climb]]: **current direction (2026-12-01)**, one vertically scrolling map of every level, zones that blend into each other, a single unlock window
+- [[landscape-generator]]: **prototype (2026-12-02)**, the layered ground generator for the climb (regions, heights, WFC walls, set pieces, light); Stone first
 - [[zoom-overworld]]: superseded by [[the-climb]]: three zoom tiers (Crete, biome map, level)
 - [[progression-and-overworld]]: stars, overworld graph, tutorial, saves
 - [[game-structure]]: title menu, three iCloud save slots, settings, resuming, and the campaign data and map engine (its Crete map and wreaths are superseded by [[the-climb]])

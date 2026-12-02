@@ -65,7 +65,7 @@ navigation.
 |---|---|
 | `name` | shown in the margin and on slot cards ("Stone Labyrinth") |
 | `style` | a `BiomeCatalog` id: palette, terrain, props, lamps, sky |
-| `levels[]` | `{ "id", "position" }` in play order; the position is the level's north-west tile **within the zone** |
+| `levels[]` | `{ "id", "position" }` in play order; the position is the level's north-west tile **within the zone**. Leave out every position to have the zone laid out automatically ([[#Level layout]]) |
 | `introduces` | optional: the mechanics this zone teaches (for the generator and level design; the game shows nothing yet) |
 | `window` | optional: overrides the unlock window inside this zone (0 = linear, for the tutorial zone) |
 | `music` | later |
@@ -191,6 +191,39 @@ All five steps were built on 2026-12-01:
 - Not done yet: the zone-complete flourish; motion over the browsing
   images (below).
 
+## Level layout
+
+Decided 2026-12-02. Hand-placed levels on two columns a fixed distance
+apart read like rows of a table. A zone whose `zone.json` gives no
+positions is laid out automatically (`ZoneLayout`, Campaign module),
+the same way on every load (seeded by the campaign's seed and the zone's
+id). Positions are all given or all automatic; a mix is a load issue and
+is laid out automatically.
+
+- **A winding line**: a sine across the climb with its own pace and phase
+  per zone, so the swing from side to side is uneven, never a strict
+  left, right, left. Each level aims at the line, jittered about a tile
+  and a half.
+- **Placement**: levels go up in play order. For every column the level
+  takes the lowest row where it fits; candidates up to 4 rows higher are
+  scored by distance from the line, height (lightly), path length from the
+  last level's exit, a little noise, and a penalty for sitting straight
+  above the last level (or the one before it).
+- **Fitting**: boards keep 3 tiles apart (`boardGap`); each door needs 3
+  tiles beyond its board for its corridor and path (`doorRoom`), clear of
+  other boards and inside the climb's width. Each level starts at least 4
+  rows above the last and its top is at least 3 rows higher, so the climb
+  always reads upward. Levels may share rows when side by side.
+- **Paths** between levels are routed on the levels' tile grid, in
+  straight runs with right-angle turns, and the landscape grows around
+  them (see [[landscape-generator#Paths]]). A path to a level in the next
+  zone avoids only its two boards, so the two zones (each building its
+  own frame) draw the same tiles across the band.
+
+The test campaign uses automatic layout everywhere. With 20 tiles of width
+and doors on both sides, levels rarely fit side by side; a wider climb
+(an open question below) would give the line more room.
+
 ## Images at browsing zoom
 
 Decided 2026-12-01. At browsing zoom the camera is orthographic, at a
@@ -252,6 +285,7 @@ scrolls (which made the ground appear slowly).
 - [ ] Window size: 3 over the whole climb?
 - [ ] Transition band height: 6 tiles?
 - [ ] Climb width: 20 tiles for every zone (fits 16-wide levels with room)?
+  Wider (24–28) would let automatic layout set levels side by side.
   Narrower boards would leave more ground beside them.
 - [ ] Zone names in the margin while scrolling: wanted?
 - [ ] A "zone complete" flourish later, or nothing?
