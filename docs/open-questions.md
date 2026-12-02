@@ -16,8 +16,8 @@ date and reasoning.
 | 2026-11-27 | Prefer **orthographic 3D** (over pure 2D or perspective); confirmed feasible in RealityKit | [[apple-native-port#Orthographic camera in RealityKit]] |
 | 2026-11-27 | Biomes use only **generic parametric props**, with no bespoke sculptures | [[biomes#Generic prop kit]] |
 | 2026-11-27 | Mechanics are **unlocked** by biomes, then shared across all biomes (affinity-weighted); one look per mechanic | [[biomes#Mechanic unlocks & affinity]] |
-| 2026-11-27 | Overworld = **three zoom tiers**: Crete map → biome map (all levels on one screen, freeform) → level. Back/Menu zooms out one tier; a win pans to the next level. No neighbor peeking during play. | [[zoom-overworld]] |
-| 2026-11-27 | **Fog-of-war unlocks with look-ahead**: solving can open several levels; never fully stuck; biomes gated by partial completion | [[zoom-overworld#Unlocks & fog of war]] |
+| 2026-11-27 | ~~Overworld = **three zoom tiers**: Crete map → biome map (all levels on one screen, freeform) → level. Back/Menu zooms out one tier; a win pans to the next level. No neighbor peeking during play.~~ Superseded 2026-12-01 by [[the-climb]]. | [[zoom-overworld]] |
+| 2026-11-27 | ~~**Fog-of-war unlocks with look-ahead**: solving can open several levels; never fully stuck; biomes gated by partial completion~~ Superseded 2026-12-01 by [[the-climb]]. | [[zoom-overworld#Unlocks & fog of war]] |
 | 2026-11-27 | **Start and exit are always edge tiles with doors**. Win = step out through the exit door after surviving on the exit tile | [[core-rules#Entrance and exit]] |
 | 2026-11-27 | The exit step-out **counts as a move**; **no legacy level import**. Doors on **any edge**, including the bottom (revised); entrance and exit chosen by the designer, may share a side, never moved by the generator | [[core-rules#Entrance and exit]] |
 | 2026-11-27 | No-op actions are ignored and not counted | [[rule-variants]] |
@@ -44,9 +44,9 @@ date and reasoning.
 | 2026-11-28 | **Resume exactly where the player quit**: Crete map, biome map, or mid-level at the same turn (the slot stores the level's action history) | [[game-structure#Resuming]] |
 | 2026-11-28 | **Save slots are flexible JSON dictionaries**, three per campaign slug, in iCloud key-value storage with a local copy. Progress merges as a union; `location` comes from the most recent copy. Offline play warns, then merges | [[game-structure#Save data]] |
 | 2026-11-28 | **Campaigns are raw data folders** (`Campaigns/<slug>/`: `campaign.json`, biome folders with `biome.json` and levels). All are bundled; Debug builds pick one in a debug menu. Crete and biome maps are hand-authored data rendered by the voxel engine; a biome map is its glue data plus the level boards, so zooming into a level is one scene | [[game-structure#Campaign data]] |
-| 2026-11-28 | **Progress: sliding window per biome; white star = solved, gold star = optimal; biomes open with wreaths**, earned by solving a set share of a biome's levels | [[game-structure#Progress rules (decided 2026-11-28)]] |
+| 2026-11-28 | ~~**Progress: sliding window per biome; white star = solved, gold star = optimal; biomes open with wreaths**, earned by solving a set share of a biome's levels~~ Superseded 2026-12-01 by [[the-climb]]. | [[game-structure#Progress rules (decided 2026-11-28)]] |
 | 2026-11-28 | **Settings per device**: music volume, SFX volume, handedness (iOS swaps D-pad and buttons). **tvOS has no pause menu**: Play/Pause opens Undo/Reset/Wait (stays open after Undo); Menu/Back zooms out | [[game-structure#Settings]] |
-| 2026-11-28 | **Two wreaths per biome**: white for solving a set share of its levels, gold for a gold star on every level | [[game-structure#Progress rules (decided 2026-11-28)]] |
+| 2026-11-28 | ~~**Two wreaths per biome**: white for solving a set share of its levels, gold for a gold star on every level~~ Superseded 2026-12-01 by [[the-climb]]. | [[game-structure#Progress rules (decided 2026-11-28)]] |
 | 2026-11-28 | **Level boards mesh a square of scenery** big enough to fill any screen around the level: portrait iPhone and iPad, landscape Apple TV. The camera crops per device | [[game-structure#Level boards fill any screen]] |
 | 2026-11-28 | **Biome maps show captured images of levels**, with live motion on top (ambient pieces, particles; a motion-mask trick for water and foliage) | [[game-structure#Biome maps: images plus live motion]] |
 | 2026-11-28 | **tvOS action menu by controller**: on the Siri Remote, Play/Pause opens Undo/Reset/Wait, which stays open after Undo and Wait and closes after Reset; gamepads get dedicated Undo and Wait buttons | [[game-structure#Controls outside the board]] |
@@ -54,6 +54,7 @@ date and reasoning.
 | 2026-11-28 | **Map ground is generated, then frozen.** The ground between levels is generated from the biome's terrain and props, with tools to iterate (props, parameters) and regenerate from the raw level data; once it looks right it's saved to a data file and used as is until regenerated | [[game-structure#Maps (decided 2026-11-28)]] |
 | 2026-11-28 | **Map paths are decorative**; the cursor (tvOS, gamepads) jumps between selectable levels | [[game-structure#Maps (decided 2026-11-28)]] |
 | 2026-12-01 | **The biome map and the level are one RealityKit scene.** Playing a level is the map's camera holding at the level with the level's game logic driving its pieces and actors on the map; the HUD is an overlay. A level's surroundings while playing are the real biome map. Replaces the two-view hand-off (crossfades, readiness probe, hidden loading) | [[game-structure#Maps (decided 2026-11-28)]] |
+| 2026-12-01 | **One scrolling climb replaces the overworld.** Every level is on one vertically scrolling map, first at the bottom, progress upward. Biomes become **zones** (a look, mechanic pacing) whose ground **blends** across a transition band. No Crete map, no separate biome maps, **no wreaths or gates**: one sliding window over the whole list (zones may override it; tutorial linear). Stars, saves, resume and the one-scene zoom stay. The map opens on the current level, with a jump-to-current button | [[the-climb]] |
 | 2026-11-27 | **Doors are flat**: entrance and exit corridors at floor height running off screen, no stairs. The entrance **portcullis rises behind Theseus** once he is on the board | [[voxel-art-study#Decisions from the rounds]] |
 | 2026-11-27 | **The finish line is outside the exit door**: a subtle checkerboard on the tile-sized patch of corridor Theseus steps out onto (he wins by leaving the board), plus gold lanterns on the gateposts; the exit tile itself is plain floor (revised the same day from a checkerboard on the exit tile). Theseus steps out, then scoots off | [[voxel-art-study]] |
 | 2026-11-27 | **Blocked tiles become biome scenery**; neighbors merge and edge tiles open the boundary into the biome. Prefer pits cut into the floor over mounds | [[voxel-art-study]] |
@@ -85,6 +86,8 @@ date and reasoning.
 - [ ] Items and tools (keys, whip, Icarus boots), multi-switch puzzles.
 
 ## Open: content & progression
+
+- [ ] The climb: window size, transition band height, climb width, zone names while scrolling, a zone-complete flourish ([[the-climb#Open questions]]).
 
 
 - [x] ~~Unlock window and biome gates~~: sliding window per biome, biomes opened by wreaths (decided 2026-11-28, [[game-structure#Progress rules (decided 2026-11-28)]]).

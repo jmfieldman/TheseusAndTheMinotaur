@@ -6,6 +6,8 @@ sources: [SDL/design/04-overworld.md, SDL/design/03-level-design.md, SDL/design/
 
 # Progression & overworld
 
+> **Superseded 2026-12-01** by [[the-climb]]: the overworld is one scrolling climb of every level with blended zones and a single unlock window.
+
 > **Current direction (2026-11-27):** a seamless zoom between the live level and a grid map of level snapshots. See [[zoom-overworld]]. The SDL diorama-map design below is kept for reference.
 
 How the player moves between levels. Three models exist:

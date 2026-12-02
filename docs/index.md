@@ -48,9 +48,10 @@ work starts from known ground.
 - [[visual-style]]: voxel diorama, camera, lighting, animation language (SDL era)
 - [[concept-art]]: images from the ideas PDF
 - [[biomes]]: themed worlds and their features
-- [[zoom-overworld]]: **current overworld direction**, a seamless orthographic zoom from the live level to a map of level snapshots
+- [[the-climb]]: **current direction (2026-12-01)**, one vertically scrolling map of every level, zones that blend into each other, a single unlock window
+- [[zoom-overworld]]: superseded by [[the-climb]]: three zoom tiers (Crete, biome map, level)
 - [[progression-and-overworld]]: stars, overworld graph, tutorial, saves
-- [[game-structure]]: **draft** title menu, three iCloud save slots, and the data-driven campaign (Crete map, biome maps, level order, unlocks)
+- [[game-structure]]: title menu, three iCloud save slots, settings, resuming, and the campaign data and map engine (its Crete map and wreaths are superseded by [[the-climb]])
 - [[ui-and-input]]: semantic actions, platform bindings, HUD, audio
 
 ## Ideas

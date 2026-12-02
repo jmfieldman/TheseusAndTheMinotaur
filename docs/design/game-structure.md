@@ -7,6 +7,11 @@ sources: [user brief and answers 2026-11-28, zoom-overworld.md, progression-and-
 
 # Game structure
 
+> **Update 2026-12-01:** the Crete map, separate biome maps and wreaths
+> are replaced by **one scrolling climb** of every level with blended
+> zones ([[the-climb]]). The title menu, save slots, iCloud, settings,
+> resuming, stars and the one-scene map engine below still apply.
+
 How the whole game hangs together around the level screen: the title menu,
 save slots synced through iCloud, the Crete map, biome maps, and the
 **campaign data** that drives all of it. Builds on [[zoom-overworld]]
@@ -75,6 +80,8 @@ Per device, not synced:
   is needed for them; Reset can stay in the menu.
 
 ## Campaign data
+
+> **Superseded 2026-12-01** by [[the-climb]]: campaigns are zones (`zone.json`) stacked into one climb; there is no Crete map and no `biome.json` gates.
 
 A **campaign** is a folder under `Campaigns/`; the folder name is the
 **campaign slug**. The app bundles every campaign folder as raw data and
@@ -157,6 +164,8 @@ it as the camera zooms in. Motion stays on top of the images:
   that isn't enough, liquids can stay live meshes (they're flat and cheap).
 
 ### Maps (decided 2026-11-28)
+
+> **Superseded 2026-12-01** by [[the-climb]]: there is one map, the climb, scrolling upward through every zone; the zoom, the level on the map and the one-scene engine carry over.
 
 - **Vertical scrolling, no pinch or zoom.** The Crete map and every biome
   map are tall maps the player scrolls up and down. Earlier biomes (on
@@ -262,6 +271,8 @@ real biomes, every biome can be reached with the wreaths available before
 it, and slot positions don't overlap.
 
 ## Progress rules (decided 2026-11-28)
+
+> **Superseded 2026-12-01** by [[the-climb]]: one sliding window over the whole climb (default 3); stars unchanged; wreaths and biome gates dropped.
 
 - **Within a biome: a sliding window.** Levels unlock in difficulty
   order; level *k* (from 0) is open when `solved ≥ k − window`.

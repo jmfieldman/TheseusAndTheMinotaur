@@ -6,6 +6,8 @@ status: direction decided 2026-11-27 — not prototyped
 
 # Zoom overworld
 
+> **Superseded 2026-12-01** by [[the-climb]]: there are no tiers: one vertically scrolling map of every level, with zones blending into each other. The seamless zoom from the map into a level carries over.
+
 Navigation has **three fixed zoom tiers** connected by animated orthographic
 zooms. There's no free pinch or pan. Inspired by Baba Is You.
 
