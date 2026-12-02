@@ -653,6 +653,7 @@ let package = Package(
         .testTarget(
             name: "OverworldUITests",
             dependencies: [
+                "BoardScene",
                 "Campaign",
                 "CampaignManagerImpl",
                 "OverworldUIImpl",

@@ -651,9 +651,15 @@ struct PreparedBoard: Sendable {
     let mesh: VoxelMesh
     let pieceMeshes: [VoxelMesh]
 
-    init(_ board: VoxelBoard) {
+    /// `blend`: the light of the zone below across a climb band (z in
+    /// voxels, as the board's volume).
+    init(_ board: VoxelBoard, blend: (atmosphere: Atmosphere, z: Range<Float>)? = nil) {
         self.board = board
-        let mesher = VoxelMesher(lighting: VoxelLighting(atmosphere: board.atmosphere, lights: board.lights), occluder: board.volume)
+        let mesher = VoxelMesher(
+            lighting: VoxelLighting(atmosphere: board.atmosphere, lights: board.lights),
+            occluder: board.volume,
+            blend: blend.map { VoxelMesher.Blend(lighting: VoxelLighting(atmosphere: $0.atmosphere, lights: []), z0: $0.z.lowerBound, z1: $0.z.upperBound) },
+        )
         self.mesh = mesher.mesh(board.volume)
         self.pieceMeshes = board.pieces.map { mesher.mesh($0.volume) }
     }

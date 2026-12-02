@@ -188,9 +188,47 @@ All five steps were built on 2026-12-01:
   jump-to-current button (iPhone) scrolls back to the next level.
 - Test content: `Campaigns/test` is shore (window 0), stone, forest, 20
   tiles wide, about 123 tiles tall.
-- Not done yet: the zone-complete flourish; baked light that follows the
-  band (a faint lighting step shows where a band meets the segment
-  below).
+- Not done yet: the zone-complete flourish; motion over the browsing
+  images (below).
+
+## Images at browsing zoom
+
+Decided 2026-12-01. At browsing zoom the camera is orthographic, at a
+fixed pitch and zoom, and scrolling only slides it: every frame is a window
+onto one long, still picture. So the climb is drawn from that picture,
+baked once on the Mac, instead of meshing and lighting voxels as the player
+scrolls (which made the ground appear slowly).
+
+- **Baking** (`make climb-images`, also run by `make maps`): a Mac Catalyst
+  test (`OverworldUITests/ClimbImageExport`) drives the game's own
+  `MapSceneController` through RealityKit's offscreen renderer
+  (`ClimbImageBaker`, BoardScene). Every chunk is meshed with its band light
+  and every level's pieces are at rest; the camera steps down the climb one
+  strip at a time. Strips are 64 pixels per tile across (a 20-tile climb
+  is 1,280 pixels, about a phone's width and a 1080p TV's) and 512 pixels
+  tall, saved as HEIC in `<campaign>/climb/` with `climb.json`. The test
+  climb is 15 strips, 1.6 MB, about 30 s to bake.
+- **Raw frames**: strips hold the scene before the post-process. Bloom,
+  the side vignette and the sky fades run live over them, as over meshes,
+  so they match exactly and follow the zone's sky while scrolling.
+- **In the game** (`MapSceneController` with `MapSource.images`): strips
+  are textured quads facing the camera, set far behind the floor along the
+  view, so they land on screen exactly where the bake saw them and any mesh
+  draws in front. Only strips near the screen are loaded (decoded off the
+  main thread). While browsing no chunk is meshed. Zooming into a level, or
+  playing one, meshes only the chunks around it (and around the next
+  level while travelling); until they arrive the strip shows, scaled with
+  the camera. Back at browsing zoom the meshes are dropped.
+- **Stale images**: `climb.json` records the map's fingerprint (every
+  segment's). If it doesn't match, the game logs a warning and meshes the
+  ground as it scrolls, as before.
+- **Strip edges**: sampled clamp-to-edge, and each quad is one pixel taller
+  than its strip, so neighbors overlap instead of leaving a hairline.
+- **Motion over the images** (to do): the per-voxel shader motion (water,
+  flames, swaying plants) and ambient props (birds, gears) only play once
+  meshed. At browsing zoom, choose effects that look right over a still
+  picture: lamp glows (bloom already makes them glow), wind gusts, cloud
+  shadows, birds, a shimmer over water.
 
 ## Open questions
 

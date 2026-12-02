@@ -1,10 +1,12 @@
 - CoreGraphics
 - Foundation
 - GameRules
+- ImageIO
 - LevelModel
 - Metal
 - RealityKit
 - SwiftUI
 - UIKit
+- UniformTypeIdentifiers
 - VoxelBoard
 - simd

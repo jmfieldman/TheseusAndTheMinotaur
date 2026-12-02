@@ -185,22 +185,19 @@ public final class ClimbScreenModel: HostingScreenModel, LevelHost {
             return
         }
 
+        if let saved = Self.savedSource(campaign) {
+            source.value = saved
+            if saved.images == nil {
+                Log(.game, .error, "Climb images are missing or stale; meshing the ground as it scrolls. Run `make climb-images`.")
+            }
+            return
+        }
+
         let (segments, _) = campaign.climb
         let headers = CampaignMaps.currentHeaders(campaign)
         let band = ClimbLayout.band
-        func saved(_ i: Int) -> MapSource.Segment? {
-            guard let header = headers[i], let folder = campaign.mapFolder(of: campaign.zones[i]) else {
-                return nil
-            }
-
-            return MapSource.Segment(header: header, folder: folder, top: segments[i].top, band: i > 0 ? band : 0)
-        }
-        let ready = segments.indices.map(saved)
+        let ready = segments.indices.map { Self.savedSegment(campaign, segments: segments, headers: headers, index: $0) }
         let slug = campaign.slug, width = campaign.width
-        if ready.allSatisfy({ $0 != nil }) {
-            source.value = MapSource(id: slug, width: width, segments: ready.compactMap(\.self))
-            return
-        }
 
         let stale = segments.indices.filter { ready[$0] == nil }.map { segments[$0].id }
         Log(.game, .error, "Map segments \(stale) are missing or stale; building them now. Run `bin/theseus-level maps Campaigns/\(slug)`.")
@@ -212,6 +209,34 @@ public final class ClimbScreenModel: HostingScreenModel, LevelHost {
             }.value
             self.source.value = MapSource(id: slug, width: width, segments: built)
         }
+    }
+
+    /// The climb from its saved segments, with its baked images if they're
+    /// current; `nil` if a segment is missing or stale.
+    public static func savedSource(_ campaign: Campaign) -> MapSource? {
+        let (segments, _) = campaign.climb
+        let headers = CampaignMaps.currentHeaders(campaign)
+        let saved = segments.indices.compactMap { savedSegment(campaign, segments: segments, headers: headers, index: $0) }
+        guard saved.count == segments.count else {
+            return nil
+        }
+
+        var source = MapSource(id: campaign.slug, width: campaign.width, segments: saved)
+        source.images = imagesFolder(campaign).flatMap { ClimbImages.current(in: $0, for: source) }
+        return source
+    }
+
+    /// Where a campaign's climb images are saved: `<campaign>/climb/`.
+    public static func imagesFolder(_ campaign: Campaign) -> URL? {
+        campaign.directory?.appendingPathComponent(ClimbImages.folderName, isDirectory: true)
+    }
+
+    private static func savedSegment(_ campaign: Campaign, segments: [ClimbLayout.Segment], headers: [VoxelMapHeader?], index i: Int) -> MapSource.Segment? {
+        guard let header = headers[i], let folder = campaign.mapFolder(of: campaign.zones[i]) else {
+            return nil
+        }
+
+        return MapSource.Segment(header: header, folder: folder, top: segments[i].top, band: i > 0 ? ClimbLayout.band : 0)
     }
 
     /// Every level by id (for their moving pieces on the map).

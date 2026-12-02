@@ -73,7 +73,9 @@ top-down PNG of the whole climb (`<slug>-climb.png`, segments stacked as
 the game shows them). `make maps` runs it for every campaign. A zone's
 segment depends on its own levels and on the zone below (its transition
 band), so changing a zone's levels rebuilds that zone and the one above.
-See [[the-climb#Data]].
+See [[the-climb#Data]]. `make maps` then bakes the climb's browsing
+images (`make climb-images`, a Mac Catalyst test, since it renders with
+RealityKit): [[the-climb#Images at browsing zoom]].
 
 ## Level folders
 

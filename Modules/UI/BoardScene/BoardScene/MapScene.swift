@@ -6,6 +6,7 @@
 import Foundation
 import GameRules
 import LevelModel
+import Metal
 import RealityKit
 import SwiftUI
 import VoxelBoard
@@ -29,9 +30,12 @@ public struct MapSource: Sendable {
         public var chunkTiles: Int
         public var chunk: @Sendable (Int) -> VoxelBoard?
         public var levelPieces: @Sendable (String) -> VoxelBoard?
+        /// What the segment was built from (hex, as the map's).
+        public var fingerprint: String
 
         public init(header: VoxelMapHeader, folder: URL, top: Int = 0, band: Int = 0) {
             self.id = header.id
+            self.fingerprint = header.fingerprint
             self.top = top
             self.height = header.height
             self.atmosphere = header.atmosphere
@@ -45,6 +49,7 @@ public struct MapSource: Sendable {
 
         public init(map: VoxelMap, top: Int = 0, band: Int = 0) {
             self.id = map.id
+            self.fingerprint = String(map.fingerprint, radix: 16)
             self.top = top
             self.height = map.height
             self.atmosphere = map.atmosphere
@@ -72,6 +77,8 @@ public struct MapSource: Sendable {
     public var width: Int
     public var height: Int
     public var segments: [Segment]
+    /// Baked strips to browse with, if current (``ClimbImages``).
+    public var images: ClimbImageSet?
     /// Every level, rows in the whole map.
     public var levels: [MapLevel]
     let chunks: [Chunk]
@@ -110,6 +117,21 @@ public struct MapSource: Sendable {
         self.init(id: map.id, width: map.width, segments: [Segment(map: map)])
     }
 
+    /// What the whole map was built from: every segment's fingerprint and
+    /// place (baked images record it, to tell when they're stale).
+    public var fingerprint: String {
+        var text = "\(id)|\(width)|\(MapBoardBuilder.combinedVersion)"
+        for segment in segments {
+            text += "|\(segment.id)@\(segment.top)+\(segment.band):\(segment.fingerprint)"
+        }
+        var h: UInt64 = 0xCBF2_9CE4_8422_2325
+        for byte in text.utf8 {
+            h ^= UInt64(byte)
+            h = h &* 0x100_0000_01B3
+        }
+        return String(h, radix: 16)
+    }
+
     /// The first segment's atmosphere.
     public var atmosphere: Atmosphere {
         segments.first?.atmosphere ?? BiomeCatalog.fallback.atmosphere
@@ -124,6 +146,22 @@ public struct MapSource: Sendable {
     func chunk(_ index: Int) -> VoxelBoard? {
         let chunk = chunks[index]
         return segments[chunk.segment].chunk(chunk.index)
+    }
+
+    /// A chunk meshed and lit, its band (if any) lit toward the segment below.
+    func prepareChunk(_ index: Int) -> PreparedBoard? {
+        chunk(index).map { PreparedBoard($0, blend: bandLight(segments[chunks[index].segment])) }
+    }
+
+    /// The light across a segment's band: the segment below's atmosphere,
+    /// over the band's rows (segment voxels).
+    func bandLight(_ segment: Segment) -> (atmosphere: Atmosphere, z: Range<Float>)? {
+        guard segment.band > 0, let below = segments.first(where: { $0.top == segment.top + segment.height }) else {
+            return nil
+        }
+
+        let t = Float(VoxelScale.tile)
+        return (below.atmosphere, Float(segment.height - segment.band) * t ..< Float(segment.height) * t)
     }
 
     /// The sky and light at row `z`: a segment's own, mixed toward the
@@ -161,12 +199,16 @@ public struct MapFraming: Equatable, Sendable {
 
     public static let pitch = VoxelFraming.pitchDegrees * .pi / 180
 
-    public init(viewWidth: Double, viewHeight: Double, mapWidth: Double, mapHeight: Double, topInset: Double = 0) {
+    /// Overrides the scale (the bake renders strips at a fixed scale).
+    public var fixedPointsPerTile: Double?
+
+    public init(viewWidth: Double, viewHeight: Double, mapWidth: Double, mapHeight: Double, topInset: Double = 0, fixedPointsPerTile: Double? = nil) {
         self.viewWidth = max(viewWidth, 1)
         self.viewHeight = max(viewHeight, 1)
         self.mapWidth = max(mapWidth, 1)
         self.mapHeight = mapHeight
         self.topInset = topInset
+        self.fixedPointsPerTile = fixedPointsPerTile
     }
 
     /// At least this many rows of map show at once (a wide screen would
@@ -176,7 +218,7 @@ public struct MapFraming: Equatable, Sendable {
 
     /// Points per tile.
     public var pointsPerTile: Double {
-        min(viewWidth / mapWidth, viewHeight / Self.minimumRows)
+        fixedPointsPerTile ?? min(viewWidth / mapWidth, viewHeight / Self.minimumRows)
     }
 
     /// The map's left edge on screen, points.
@@ -281,16 +323,22 @@ public struct MapPlay: Equatable {
     }
 }
 
-/// The one RealityKit scene of a biome map: the map's ground in chunks
-/// (meshed off the main thread as they scroll into view), a ``LevelLayer``
+/// The one RealityKit scene of the climb: the map's ground, a ``LevelLayer``
 /// for every level at its place (its moving pieces at rest), the camera,
 /// and the level being played. Playing a level adds actors to its layer and
 /// holds the camera at the level screen's framing; zooming in and out,
 /// panning between levels and scrolling are all moves of the same camera.
+///
+/// The ground comes two ways. With baked ``ClimbImages``, browsing draws
+/// only those: strips on camera-facing quads far behind the floor, so they
+/// show exactly what the meshes would. Meshes (chunks, meshed off the main
+/// thread) load only around the level being zoomed into or played, and draw
+/// in front of the strips. Without images, the chunks on screen are meshed
+/// as they scroll into view.
 @MainActor
 public final class MapSceneController {
     public let root = Entity()
-    private let camera = Entity()
+    let camera = Entity()
     private let backdrop: ModelEntity
     private var mapRoot = Entity()
     private var source: MapSource?
@@ -308,6 +356,16 @@ public final class MapSceneController {
             }
         }
     }
+
+    /// Baked strips, and the quads showing them.
+    private var images: ClimbImageSet?
+    private var imageRoot = Entity()
+    private var strips: [Int: ModelEntity] = [:]
+    private var requestedStrips = Set<Int>()
+    private var wantedStrips = Set<Int>()
+    /// How far behind the floor the strips sit, along the view (tiles), so
+    /// any mesh draws in front of them.
+    static let stripDepth: Float = 60
 
     /// Installed chunks: their entities (under one root) and animators.
     private var chunks: [Int: (root: Entity, ambient: [any AmbientAnimator])] = [:]
@@ -349,9 +407,35 @@ public final class MapSceneController {
     public init() {
         camera.components.set(OrthographicCameraComponent())
         root.addChild(camera)
-        self.backdrop = ModelEntity(mesh: .generatePlane(width: 2000, depth: 2000), materials: [UnlitMaterial(color: .black)])
-        backdrop.position = SIMD3(0, -3, 0)
-        root.addChild(backdrop)
+        // The sky: a screen-filling plane behind everything, carried by the
+        // camera.
+        self.backdrop = ModelEntity(mesh: .generatePlane(width: 4000, height: 4000), materials: [UnlitMaterial(color: .black)])
+        backdrop.position = SIMD3(0, 0, -300)
+        camera.addChild(backdrop)
+        root.addChild(imageRoot)
+    }
+
+    /// Draws the ground from baked strips while browsing (`nil`: mesh it).
+    public func setImages(_ images: ClimbImageSet?) {
+        guard images?.folder != self.images?.folder || images?.header != self.images?.header else {
+            return
+        }
+
+        self.images = images
+        imageRoot.removeFromParent()
+        imageRoot = Entity()
+        root.addChild(imageRoot)
+        strips = [:]
+        requestedStrips = []
+        wantedStrips = []
+        isReady = false
+        refresh()
+    }
+
+    /// Whether every level layer is loaded and every chunk and strip the
+    /// view needs is drawn (the bake waits for this).
+    var isSettled: Bool {
+        loadingLayers.isEmpty && (wanted ?? []).allSatisfy { chunks[$0] != nil } && wantedStrips.allSatisfy { strips[$0] != nil }
     }
 
     public func load(_ source: MapSource) {
@@ -375,7 +459,8 @@ public final class MapSceneController {
         chunks = [:]
         isReady = false
         shownAtmosphere = nil
-        backdrop.position = SIMD3(Float(source.width) / 2, -3, Float(source.height) / 2)
+        images = nil
+        setImages(source.images)
         loadLayers()
         refresh()
     }
@@ -415,7 +500,7 @@ public final class MapSceneController {
             let id = level.id
             let stage = BoardStage(level: data)
             Task { [weak self] in
-                let prepared = await Task.detached(priority: .userInitiated) { source.levelPieces(id).map(PreparedBoard.init) }.value
+                let prepared = await Task.detached(priority: .userInitiated) { source.levelPieces(id).map { PreparedBoard($0) } }.value
                 guard let self, generation == self.generation else {
                     return
                 }
@@ -624,16 +709,46 @@ public final class MapSceneController {
 
         applyAtmosphere(source.atmosphere(at: shot.z))
 
-        // Mesh the chunks on screen (and about one either side).
-        let rowPoints = framing.viewWidth / (2 * shot.halfWidth) * sin(MapFraming.pitch)
-        let half = framing.viewHeight / 2 / rowPoints
         let chunkTiles = Double(MapBoardBuilder.chunkTiles)
-        let rows = (shot.z - half - 2 - chunkTiles) ... (shot.z + half + 4 + chunkTiles)
+        func visibleRows(_ camera: MapCamera) -> ClosedRange<Double> {
+            let rowPoints = framing.viewWidth / (2 * camera.halfWidth) * sin(MapFraming.pitch)
+            let half = framing.viewHeight / 2 / rowPoints
+            return (camera.z - half - 2) ... (camera.z + half + 4)
+        }
         func overlaps(_ index: Int, _ range: ClosedRange<Double>) -> Bool {
             let r = source.chunks[index].rows
             return Double(r.upperBound) > range.lowerBound && Double(r.lowerBound) < range.upperBound
         }
-        let needed = Set(source.chunks.indices.filter { overlaps($0, rows) })
+
+        let needed: Set<Int>
+        let rows: ClosedRange<Double>
+        if let images {
+            showStrips(images, rows: visibleRows(shot))
+            // Meshes only around the level in focus: the one held, or the
+            // one the camera is moving to (and, travelling, from).
+            let focus = [heldLevel, move?.toLevel].compactMap(\.self).compactMap(playCamera).map(visibleRows)
+            guard let first = focus.first else {
+                // Browsing: the strips show everything.
+                if move == nil {
+                    for (index, chunk) in chunks {
+                        chunk.root.removeFromParent()
+                        requested.remove(index)
+                    }
+                    chunks = [:]
+                    wanted = []
+                }
+                checkReady()
+                return
+            }
+
+            rows = focus.dropFirst().reduce(first) { min($0.lowerBound, $1.lowerBound) ... max($0.upperBound, $1.upperBound) }
+            needed = Set(source.chunks.indices.filter { overlaps($0, rows) })
+        } else {
+            // Mesh the chunks on screen (and about one either side).
+            let visible = visibleRows(shot)
+            rows = (visible.lowerBound - chunkTiles) ... (visible.upperBound + chunkTiles)
+            needed = Set(source.chunks.indices.filter { overlaps($0, rows) })
+        }
         guard !needed.isEmpty else {
             return
         }
@@ -650,7 +765,7 @@ public final class MapSceneController {
             let generation = generation
             let top = source.segments[source.chunks[index].segment].top
             Task {
-                let prepared = await Task.detached(priority: .userInitiated) { source.chunk(index).map(PreparedBoard.init) }.value
+                let prepared = await Task.detached(priority: .userInitiated) { source.prepareChunk(index) }.value
                 guard generation == self.generation, self.requested.contains(index), let prepared else {
                     return
                 }
@@ -661,9 +776,21 @@ public final class MapSceneController {
         checkReady()
     }
 
-    /// Calls `onReady` the first time every chunk on screen is drawn.
+    /// Calls `onReady` the first time every chunk (or strip) on screen is
+    /// drawn.
     private func checkReady() {
-        guard !isReady, let wanted else {
+        guard !isReady else {
+            return
+        }
+
+        if images != nil {
+            if !wantedStrips.isEmpty, wantedStrips.allSatisfy({ strips[$0] != nil }) {
+                isReady = true
+                onReady?()
+            }
+            return
+        }
+        guard let wanted else {
             return
         }
 
@@ -671,6 +798,62 @@ public final class MapSceneController {
             isReady = true
             onReady?()
         }
+    }
+
+    // MARK: Strips
+
+    /// Puts up the strips over `rows` (and one either side), loading their
+    /// images off the main thread, and drops ones well off screen.
+    private func showStrips(_ images: ClimbImageSet, rows: ClosedRange<Double>) {
+        let header = images.header
+        let first = max(0, Int(((rows.lowerBound - header.firstRow) / header.stripRows).rounded(.down)) - 1)
+        let last = min(header.count - 1, Int(((rows.upperBound - header.firstRow) / header.stripRows).rounded(.down)) + 1)
+        wantedStrips = first <= last ? Set(first ... last) : []
+        for index in Array(strips.keys) where index < first - 2 || index > last + 2 {
+            strips.removeValue(forKey: index)?.removeFromParent()
+            requestedStrips.remove(index)
+        }
+        for index in wantedStrips where !requestedStrips.contains(index) {
+            requestedStrips.insert(index)
+            let generation = generation
+            Task {
+                let image = await Task.detached(priority: .userInitiated) { images.image(index) }.value
+                guard let image, generation == self.generation, self.images?.folder == images.folder, self.requestedStrips.contains(index),
+                      let texture = try? await TextureResource(image: image, options: .init(semantic: .color, mipmapsMode: .none))
+                else {
+                    return
+                }
+
+                self.installStrip(index, texture: texture, header: header)
+            }
+        }
+    }
+
+    /// A strip on a quad facing the camera, far behind the floor along the
+    /// view, so it lands on screen exactly where the bake saw it.
+    private func installStrip(_ index: Int, texture: TextureResource, header: ClimbImages) {
+        let pitch = Float(MapFraming.pitch)
+        let rows = header.rows(index)
+        let width = Float(header.width)
+        // One pixel taller, so neighbors overlap rather than leave a hairline.
+        let height = Float(rows.upperBound - rows.lowerBound) * sin(pitch) * (1 + 1 / Float(header.stripPixels))
+        var material = UnlitMaterial(applyPostProcessToneMap: false)
+        // Clamped, so the top edge doesn't filter in the bottom row.
+        let sampler = MTLSamplerDescriptor()
+        sampler.minFilter = .linear
+        sampler.magFilter = .linear
+        sampler.sAddressMode = .clampToEdge
+        sampler.tAddressMode = .clampToEdge
+        material.color = .init(tint: .white, texture: .init(texture, sampler: .init(sampler)))
+        let quad = ModelEntity(mesh: .generatePlane(width: width, height: height), materials: [material])
+        // Facing the camera: the plane's normal turned from +z up to the view.
+        quad.orientation = simd_quatf(angle: -pitch, axis: SIMD3(1, 0, 0))
+        let toCamera = SIMD3<Float>(0, sin(pitch), cos(pitch))
+        let center = SIMD3<Float>(width / 2, 0, Float((rows.lowerBound + rows.upperBound) / 2))
+        quad.position = center - toCamera * Self.stripDepth
+        imageRoot.addChild(quad)
+        strips[index] = quad
+        checkReady()
     }
 
     /// The sky behind the map and the post-process colors for the row in

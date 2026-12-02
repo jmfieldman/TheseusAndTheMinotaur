@@ -100,10 +100,29 @@ public struct VoxelMesher {
     public let occluder: VoxelVolume
     private let shared: MeshShared
 
-    public init(lighting: VoxelLighting, occluder: VoxelVolume) {
+    /// A second light that takes over across a range of z: the sky and sun
+    /// of the zone below, across a climb segment's transition band, so the
+    /// band's last row is lit exactly like the segment below it.
+    public struct Blend: Sendable {
+        /// The lighting at `z1` and beyond (its point lights are ignored;
+        /// the mesher's own are used throughout).
+        public var lighting: VoxelLighting
+        /// World voxels: `lighting` starts to mix in at `z0` and has fully
+        /// taken over at `z1`.
+        public var z0: Float
+        public var z1: Float
+
+        public init(lighting: VoxelLighting, z0: Float, z1: Float) {
+            self.lighting = lighting
+            self.z0 = z0
+            self.z1 = z1
+        }
+    }
+
+    public init(lighting: VoxelLighting, occluder: VoxelVolume, blend: Blend? = nil) {
         self.lighting = lighting
         self.occluder = occluder
-        self.shared = MeshShared(lighting: lighting, occluder: occluder)
+        self.shared = MeshShared(lighting: lighting, occluder: occluder, blend: blend.map { ($0, MeshShared(lighting: $0.lighting, occluder: occluder, blend: nil)) })
     }
 
     /// sRGB byte → linear, and linear (4096 steps) → sRGB byte.
@@ -190,9 +209,12 @@ private final class MeshShared: @unchecked Sendable {
     let toLinear: UnsafeMutablePointer<Float>
     let toDisplay: UnsafeMutablePointer<UInt8>
     let occlusion: UnsafeMutablePointer<Float>
+    /// The second light across a band, with its own sun cache.
+    let blend: (blend: VoxelMesher.Blend, shared: MeshShared)?
 
-    init(lighting: VoxelLighting, occluder: VoxelVolume) {
+    init(lighting: VoxelLighting, occluder: VoxelVolume, blend: (VoxelMesher.Blend, MeshShared)?) {
         self.lighting = lighting
+        self.blend = blend
         self.occluderSize = SIMD3(occluder.sizeX, occluder.sizeY, occluder.sizeZ)
         self.occluderOrigin = occluder.origin
         let count = max(1, occluder.cells.count)
@@ -259,6 +281,11 @@ private final class MeshShared: @unchecked Sendable {
         let ox = g.origin.x, oy = g.origin.y, oz = g.origin.z
         let invPi = 1 / Float.pi
         let sky = lighting.sky, ground = lighting.ground, sunColor = lighting.sun, sunDirection = lighting.sunDirection
+        // The band's second light, hoisted out of the loop.
+        let other = blend?.shared
+        let bandZ0 = blend?.blend.z0 ?? .infinity, bandDepth = max((blend?.blend.z1 ?? 1) - bandZ0, 1)
+        let otherSky = other?.lighting.sky ?? .zero, otherGround = other?.lighting.ground ?? .zero
+        let otherSun = other?.lighting.sun ?? .zero, otherDirection = other?.lighting.sunDirection ?? .zero
         var lo = SIMD3<Float>(repeating: .infinity), hi = SIMD3<Float>(repeating: -.infinity)
         @inline(__always) func solid(_ x: Int, _ y: Int, _ z: Int) -> Bool {
             let lx = x - ox, ly = y - oy, lz = z - oz
@@ -311,25 +338,18 @@ private final class MeshShared: @unchecked Sendable {
                             aos[k] = ao
                             var irradiance = hemisphere
                             if sunDot > 0 {
-                                var shadow: Float = 1
-                                if g.shadows {
-                                    // Average sunlight over the open cells around this corner.
-                                    var sum = sunlight(px + n.x, py + n.y, pz + n.z), count: Float = 1
-                                    if !a1 {
-                                        sum += sunlight(px + s1.x, py + s1.y, pz + s1.z)
-                                        count += 1
-                                    }
-                                    if !a2 {
-                                        sum += sunlight(px + s2.x, py + s2.y, pz + s2.z)
-                                        count += 1
-                                    }
-                                    if !a3 {
-                                        sum += sunlight(px + cc.x, py + cc.y, pz + cc.z)
-                                        count += 1
-                                    }
-                                    shadow = sum / count
+                                irradiance += sunColor * (sunDot * (g.shadows ? shade(px, py, pz, n, s1, s2, cc, a1, a2, a3) : 1))
+                            }
+                            if corner.z > bandZ0, let other {
+                                // The zone below's sky and sun take over across the band.
+                                let f = min(1, (corner.z - bandZ0) / bandDepth)
+                                let t = f * f * (3 - 2 * f)
+                                var below = otherGround + (otherSky - otherGround) * (normal.y * 0.5 + 0.5)
+                                let otherDot = simd_dot(normal, otherDirection)
+                                if otherDot > 0 {
+                                    below += otherSun * (otherDot * (g.shadows ? other.shade(px, py, pz, n, s1, s2, cc, a1, a2, a3) : 1))
                                 }
-                                irradiance += sunColor * (sunDot * shadow)
+                                irradiance += (below - irradiance) * t
                             }
                             for i in 0 ..< lightCount {
                                 let toLight = lightPositions[i] - corner
@@ -375,6 +395,25 @@ private final class MeshShared: @unchecked Sendable {
         out.boundsMin = lo
         out.boundsMax = hi
         return out
+    }
+
+    /// Sunlight at a corner: averaged over the open cells around it.
+    @inline(__always)
+    func shade(_ px: Int, _ py: Int, _ pz: Int, _ n: SIMD3<Int>, _ s1: SIMD3<Int>, _ s2: SIMD3<Int>, _ cc: SIMD3<Int>, _ a1: Bool, _ a2: Bool, _ a3: Bool) -> Float {
+        var sum = sunlight(px + n.x, py + n.y, pz + n.z), count: Float = 1
+        if !a1 {
+            sum += sunlight(px + s1.x, py + s1.y, pz + s1.z)
+            count += 1
+        }
+        if !a2 {
+            sum += sunlight(px + s2.x, py + s2.y, pz + s2.z)
+            count += 1
+        }
+        if !a3 {
+            sum += sunlight(px + cc.x, py + cc.y, pz + cc.z)
+            count += 1
+        }
+        return sum / count
     }
 
     /// 1 if an open cell sees the sun through the occluder, else 0 (cached).

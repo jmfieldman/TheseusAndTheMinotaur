@@ -107,6 +107,16 @@ maps:
 	@for dir in "$(CURDIR)"/Campaigns/*/; do \
 		[ -f "$$dir/campaign.json" ] && bin/theseus-level maps "$$dir" || true; \
 	done
+	@$(MAKE) climb-images
+
+# Bake the climb's browsing images that are missing or stale (Campaigns/<slug>/climb/),
+# through the game's own scene on the Mac. FORCE=1 rebakes them all.
+climb-images:
+	@cd Modules && TEST_RUNNER_THESEUS_CLIMB_BAKE="$(CURDIR)/Campaigns" TEST_RUNNER_THESEUS_CLIMB_BAKE_FORCE="$(FORCE)" xcodebuild test -quiet \
+		-scheme Modules-Package \
+		-destination '$(TEST_DESTINATION)' \
+		-only-testing:OverworldUITests/ClimbImageExport \
+		CODE_SIGNING_ALLOWED=NO
 
 bench:
 	@cd Modules && xcodebuild test -quiet \
@@ -117,7 +127,7 @@ bench:
 		CODE_SIGNING_ALLOWED=NO
 
 .PHONY: project xcodegen format formatAll modules package imports injection voxels maps \
-		resources test bench pulldeps dynamic bootstrap
+		resources test bench climb-images pulldeps dynamic bootstrap
 
 xcodeproj_file := "Theseus.xcodeproj"
 xcodeproj_path := $(abspath $(xcodeproj_file))

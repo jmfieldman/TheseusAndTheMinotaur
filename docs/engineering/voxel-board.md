@@ -171,9 +171,12 @@ and the 6-row transition band (`bottomRoom` 8 for the first zone).
 - The hash of a segment covers the lower zone's frame (not its blend), so
   a zone rebuilds when it or the zone below changes. Map generator
   version 3.
-- **Known gap**: a chunk's baked light uses its own zone's atmosphere,
-  so a faint lighting step shows where the band meets the segment below.
-  Mixing the atmospheres per row in the mesher is the fix.
+- **Band light**: `VoxelMesher.Blend` mixes in the zone below's sky and
+  sun (with its own shadow cache) across the band, smoothstepped from the
+  band's top to its bottom, so the band's last row is lit exactly like the
+  segment below (`MapSource.bandLight`).
+- At browsing zoom the climb is drawn from baked images, not these
+  chunks: [[the-climb#Images at browsing zoom]].
 
 ## Motion (making levels feel alive)
 
